@@ -185,3 +185,8 @@ both file size and modification time are not detectable with this option.
 CI runs Offline on Linux and Windows, and Package on Windows, then uploads JSON,
 JUnit and stage logs as `operational-reports-*` artifacts. Live profiles are never
 scheduled automatically.
+
+The runner explicitly exits 0 for a passing report and 1 for a failing report.
+OFF-09 checks both failure reporting and successful invocation from callers with
+unset or stale nonzero `$LASTEXITCODE`, preventing a passing package lifecycle
+report from failing its enclosing CI step.

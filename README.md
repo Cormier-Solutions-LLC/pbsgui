@@ -136,6 +136,11 @@ See [SERVER-CORE.md](docs/SERVER-CORE.md) and [ARCHITECTURE.md](docs/ARCHITECTUR
 - **Always On:** give each replica's job the same backup id (it defaults to the
   Availability Group name) so they share one continuous chain.
 
+## PBS plugin integration
+
+This branch begins the standardized PBS remote-agent integration. See
+[the integration guide](docs/PBS-PLUGIN.md) for implemented discovery and pending enrollment.
+
 ## Documentation
 
 - [docs/](docs/README.md) - index, overview, why pbsgui exists, and the guides below.
