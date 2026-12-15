@@ -142,3 +142,4 @@ switch ($Profile) {
 }
 $failures = Write-OperationalReport $Profile
 if ($failures) { exit 1 }
+exit 0

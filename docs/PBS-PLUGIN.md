@@ -4,7 +4,9 @@ This branch starts at `f65934451caa6c80998a2545042ef538af6607d5` on
 `codex/development`. It is the first reference integration for the
 [PBS framework fork](https://github.com/cormierconsulting/proxmox-backup/tree/codex/plugin-protocol).
 The [framework wiki](https://github.com/cormierconsulting/proxmox-backup/wiki)
-tracks the protocol and implementation status.
+is the publication target for protocol and implementation status. Until its
+first page is initialized, the reviewed source is available in the
+[framework documentation](https://github.com/cormierconsulting/proxmox-backup/tree/codex/plugin-protocol/docs/wiki).
 
 ## Implemented
 
