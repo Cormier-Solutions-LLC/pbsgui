@@ -86,6 +86,10 @@ pub fn router(config: Config) -> Router {
         )
         .route("/api/session", post(login).delete(logout).get(session))
         .route("/api/info", get(info))
+        .route(
+            "/api/plugin/manifest",
+            get(|| async { Json(crate::plugin::manifest()) }),
+        )
         .route("/api/request", post(engine_request))
         .route(
             "/health/live",
