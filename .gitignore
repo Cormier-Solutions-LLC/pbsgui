@@ -6,6 +6,7 @@
 /artifacts/
 **/target/
 Cargo.lock.orig
+/vendor/tiberius/Cargo.lock
 
 # Node / Tauri frontend
 node_modules/
