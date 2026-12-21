@@ -4,7 +4,7 @@
   const $ = id => document.getElementById(id);
   const invoke = (...args) => window.pbsgui.invoke(...args);
   const native = !!window.__TAURI__?.core;
-  let replicas = [], preview = null, revision = 0, savedId = null;
+  let replicas = [], preview = null, revision = 0, savedId = null, lastView = {}, stale = false;
   const section = document.createElement("fieldset");
   section.id = "sql-native";
   section.innerHTML = `<legend>Native SQL backup setup</legend>
@@ -40,7 +40,10 @@
         <p id="sqln-status" role="status" aria-live="polite"></p>
         <button id="sqln-clear" type="button">Clear temporary credentials</button>
       </details>
-      <pre id="sqln-output" role="status" style="white-space:pre-wrap"></pre>
+      <p id="sqln-message" role="status" aria-live="polite"></p>
+      <div id="sqln-guide" aria-label="SQL setup instructions"></div>
+      <button id="sqln-json-toggle" type="button" aria-expanded="false" aria-controls="sqln-output">See JSON</button>
+      <pre id="sqln-output" class="hidden" style="white-space:pre-wrap"></pre>
     </div>`;
   $("sqlc-form").insertBefore(section, $("sqlc-checks"));
   if (native) {
@@ -48,8 +51,17 @@
     $("sqln-admin-kind").prepend(opt); $("sqln-admin-kind").value = "integrated";
   }
   const lines = id => $(id).value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-  const output = value => { $("sqln-output").textContent = typeof value === "string" ? value : JSON.stringify(value, null, 2); };
-  function invalidate() { revision++; preview = null; $("sqln-confirm").checked = false; $("sqln-confirm").disabled = true; $("sqln-apply").disabled = true; $("sqln-status").textContent = "Preview credential creation and grants before confirming this account."; }
+  function guide() {
+    window.SqlSetupGuide.render($("sqln-guide"), {view:lastView,staging:fields().staging || {},replicas,server:$("sqlc-server").value.trim(),port:Number($("sqlc-port").value)||null,login:$("sqln-login").value.trim(),windowsAccount:$("sqln-windows").value.trim(),windowsMode:$("sqln-runtime").value==="windows_account",repair:$("sqln-repair").checked,savedId,stale});
+  }
+  const output = value => {
+    $("sqln-output").textContent = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+    $("sqln-message").textContent = typeof value === "string" ? value : "";
+    if(value && typeof value === "object" && "can_apply" in value) { lastView=value;stale=false; }
+    guide();
+  };
+  $("sqln-json-toggle").onclick=()=>{const show=$("sqln-json-toggle").ariaExpanded!=="true";$("sqln-json-toggle").ariaExpanded=String(show);$("sqln-json-toggle").textContent=show?"Hide JSON":"See JSON";$("sqln-output").classList.toggle("hidden",!show);};
+  function invalidate() { revision++; preview = null; stale=true; $("sqln-confirm").checked = false; $("sqln-confirm").disabled = true; $("sqln-apply").disabled = true; $("sqln-status").textContent = "Preview credential creation and grants before confirming this account."; guide(); }
   function previewStatus(view, discover) {
     const reasons = [];
     const repair = $("sqln-repair").checked;
@@ -189,7 +201,7 @@
     for(const [id,key] of [["sqln-sqlpath","sql_path"],["sqln-readpath","read_path"]])$(id).value=stage?.[key]||"";
     $("sqln-writers").value=(stage?.writer_identities||[]).join("\n");$("sqln-databases").value=(stage?.databases||[]).join("\n");
     $("sqln-log").checked=!!stage?.log_backups;$("sqln-follow").checked=stage?.follow_primary??true;
-    replicas=structuredClone(connection?.replicas||[]);renderReplicas();output("");$("sqln-dbchoices").replaceChildren();
+    replicas=structuredClone(connection?.replicas||[]);lastView={};stale=false;$("sqln-json-toggle").ariaExpanded="false";$("sqln-json-toggle").textContent="See JSON";$("sqln-output").classList.add("hidden");renderReplicas();output("");$("sqln-dbchoices").replaceChildren();
     if(!stage&&connection?.relay_agent){const opened=revision;
       invoke("get_backup_service_config",{name:connection.relay_agent}).then(setup=>{
         if(revision!==opened||$("sqln-sqlpath").value||$("sqln-readpath").value)return;

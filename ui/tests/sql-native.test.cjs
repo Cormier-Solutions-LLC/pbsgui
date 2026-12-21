@@ -6,6 +6,7 @@ function page(handler=async()=>({}),https=true,native=false,acceptReplica=false)
  function element(){return {value:"",checked:false,disabled:false,children:[],listeners:{},style:{},classList:{toggle(){},add(){},remove(){}},append(...children){this.children.push(...children);},prepend(child){this.children.unshift(child);},replaceChildren(...children){this.children=children;},insertBefore(child){this.children.push(child);},addEventListener(type,handler){(this.listeners[type]??=[]).push(handler);},dispatchEvent(event){for(const handler of this.listeners[event.type]||[])handler(event);}};}
  const el=id=>{if(!elements.has(id))elements.set(id,element());return elements.get(id);};
  const context=vm.createContext({console,structuredClone,location:{protocol:https?"https:":"http:"},Option:function(text,value){return {text,value};},window:{...(native?{__TAURI__:{core:{}}}:{}),confirm:message=>{prompts.push(message);return acceptReplica;},pbsgui:{invoke:async(name,args)=>{calls.push({name,args:structuredClone(args)});return handler(name,args);}}},document:{getElementById:el,createElement:element,createTextNode:text=>({text})},gatherSqlConnForm:()=>({connection:{id:"single-profile",name:"SQL",server:"DB01",port:1433,auth:{kind:"integrated"},...context.window.SqlNative.fields()}}),openSqlConnForm:connection=>context.window.SqlNative.open(connection),loadSqlConnections:async()=>{}});
+ vm.runInContext(fs.readFileSync(require.resolve("../sql-setup-guide.js"),"utf8"),context);
  vm.runInContext(fs.readFileSync(require.resolve("../sql-native.js"),"utf8"),context);
  const connection={id:"single-profile",server:"DB01",replicas:[],staging:{sql_path:"\\\\DB01\\PBSGuiSqlStaging$",read_path:"C:\\PBSGuiSqlStaging",databases:["Orders"],writer_identities:["DOMAIN\\DB02$"],log_backups:true,follow_primary:true}};
  context.window.SqlNative.open(connection);
@@ -14,6 +15,17 @@ function page(handler=async()=>({}),https=true,native=false,acceptReplica=false)
 }
 test("browser provisioning refuses HTTP before sending temporary credentials",async()=>{
  const app=page(undefined,false);await app.el("sqln-preview").onclick();assert.equal(app.calls.length,0);assert.match(app.output(),/Enable TLS/);
+});
+
+test("numbered setup guide is shown by default and raw preview requires See JSON",async()=>{
+ const app=page(async()=>({can_apply:false,databases:[],targets:[{server:'DB01',login_exists:true}]}));
+ const guide=app.el('sqln-guide');assert.equal(guide.children[0].children.length,5);
+ await app.el('sqln-preview').onclick();
+ assert.match(guide.children[0].children[1].children[1].textContent,/already exists on DB01/);
+ assert.notEqual(app.el('sqln-json-toggle').ariaExpanded,'true');
+ app.el('sqln-json-toggle').onclick();assert.equal(app.el('sqln-json-toggle').ariaExpanded,'true');assert.equal(app.el('sqln-json-toggle').textContent,'Hide JSON');
+ app.el('sqln-json-toggle').onclick();assert.equal(app.el('sqln-json-toggle').ariaExpanded,'false');assert.equal(app.el('sqln-json-toggle').textContent,'See JSON');
+ const serialized=JSON.stringify(guide.children);assert.doesNotMatch(serialized,/temporary-credential/);
 });
 test("invoking desktop identity is distinct from engine integrated backup identity",async()=>{
  const app=page(async()=>({can_apply:false,unreviewed_replicas:[],available_databases:["Orders"],identity:"DOMAIN\\InvokingUser"}),true,true);

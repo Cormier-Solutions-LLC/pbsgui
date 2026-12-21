@@ -1,10 +1,21 @@
-# PBSGui Cormier Core 0.4.0-cormier-core.19.1
+# PBSGui Cormier Core 0.4.0-cormier-core.19.2
 
-Rebuild of Core 19 with the same application functionality. Core 19's empty
-published release became immutable before assets could be attached. This version
-uploads all files to a draft before publication, retains recovery artifacts and
-uses the existing Windows dependency cache. No Core 19 tag or release was moved
-or replaced.
+Fixes the installer error opening `sql-metadata/metadata-*.sql` for writing.
+A backslash escaped the Tauri template expression used to create the parent
+folder. Both installers now create the actual nested folder, and every packaged
+installer must pass extraction-only verification with resource/sidecar hashes
+before publication. Verification does not install services or modify application
+configuration. The old hand-rendered fixture is replaced with Tauri's actual
+generated extraction instructions.
+
+SQL credential setup now shows numbered instructions, explanations and copyable
+PowerShell scripts by default. Known paths, database scope, replica endpoints and
+Windows writers are prefilled; missing information is requested with Read-Host.
+See JSON reveals the raw preview. Existing-login conflicts explain helper repair
+and preserve accounts/passwords; scripts never execute automatically. Also fixes
+password complexity in the offline metadata certificate generator.
+
+Includes Core 19 automatic updates and Core 19.1 draft-first release publication.
 
 Adds automatic application updates from Cormier-Solutions-LLC/pbsgui GitHub
 releases. The repository remote, service download links and maintenance links
@@ -34,7 +45,7 @@ unless schedules are explicitly resumed.
 
 Includes Core 18 global TLS certificate policy and existing-account SQL helper
 repair, Core 17 SQL password-complexity repair, and Core 15 console/local-admin
-recovery, installer extraction fixes and configuration backup/recovery.
+recovery and configuration backup/recovery.
 
 Windows service stop/replacement/restart was not performed on a live installation
 as part of development. Fork artifacts remain unsigned.
