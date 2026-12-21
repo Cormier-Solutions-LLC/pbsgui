@@ -1866,10 +1866,10 @@ function acceptSqlCertificate() {
 const sqlAuthHelp = {
   integrated:
     "Connects as the pbsgui service account. As LocalSystem, a remote SQL Server sees the " +
-    "computer account (DOMAIN\\HOSTNAME$), so give that a login with sysadmin.",
+    "computer account (DOMAIN\\HOSTNAME$). Routine backups need selected-database backup grants and scoped metadata helpers; use the credential setup below.",
   windows_account:
     "Connects as this domain account (DOMAIN\\user) using NTLM. The account needs a SQL " +
-    "Server login with sysadmin. The pbsgui service stays on LocalSystem.",
+    "Server login with selected-database backup grants and scoped metadata helper access. The pbsgui service stays on LocalSystem.",
   sql_login: "A SQL Server login (the instance must allow mixed-mode authentication).",
 };
 
