@@ -9,6 +9,7 @@ Assert ($script.Contains("GRANT CONNECT,BACKUP DATABASE,BACKUP LOG TO [backup''l
 Assert ($script.Contains('USE [Quoted]]Db]')) 'Database identifier escaping failed.'
 Assert ($script.Contains("SUSER_ID(N'backup''login')")) 'Login literal escaping failed.'
 Assert ($script.Contains('CRYPT_GEN_RANDOM(32)')) 'Runtime password is not generated cryptographically.'
+Assert ($script.Contains("@certificatePassword nvarchar(128)=N'Pbs9!'+")) 'Metadata certificate password lacks complexity classes.'
 Assert ($script.Contains('Login already exists; nothing was reset or adopted')) 'Existing-login conflict guard missing.'
 Assert ($script.Contains('DENY SELECT,INSERT,UPDATE,DELETE,EXECUTE')) 'Runtime table/execute restrictions missing.'
 Assert (-not $script.Contains('ADD SERVER ROLE') -and -not $script.Contains('ALTER SERVER ROLE')) 'Runtime account received a server role.'

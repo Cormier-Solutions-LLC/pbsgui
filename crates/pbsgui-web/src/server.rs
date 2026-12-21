@@ -100,6 +100,15 @@ fn configured_router(config: Config, settings: Option<crate::settings::Context>)
             }),
         )
         .route(
+            "/sql-setup-guide.js",
+            get(|| async {
+                asset(
+                    "text/javascript; charset=utf-8",
+                    include_str!("../../../ui/sql-setup-guide.js"),
+                )
+            }),
+        )
+        .route(
             "/sql-native.js",
             get(|| async {
                 asset(
