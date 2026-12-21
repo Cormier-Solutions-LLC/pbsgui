@@ -117,6 +117,9 @@ pub fn save(
     keep_last: u32,
     retention_days: u32,
 ) -> anyhow::Result<Value> {
+    if let Some(error) = store.load_error() {
+        anyhow::bail!("{error}");
+    }
     ensure!(
         job.id == ID && matches!(job.source, JobSource::Configuration),
         "Expected the Settings automatic configuration job"
@@ -134,6 +137,23 @@ pub fn save(
     crate::scheduler::validate_job(&job)?;
     if let JobDestination::Folder { path } = &job.destination {
         validate_folder(Path::new(path))?;
+    } else if let JobDestination::Pbs {
+        server_id,
+        backup_id,
+    } = &job.destination
+    {
+        ensure!(
+            crate::connstore::pbs_servers().get(server_id).is_some(),
+            "Choose a saved PBS server first"
+        );
+        ensure!(
+            !backup_id.is_empty()
+                && backup_id.len() <= 128
+                && backup_id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)),
+            "Choose a PBS backup group using letters, numbers, dots, hyphens or underscores"
+        );
     }
     crate::backup::validate_pbs_groups(&job, &store.list())?;
     let old_job = store.get(ID);
@@ -165,21 +185,23 @@ pub fn save(
         Ok(())
     })();
     if let Err(e) = result {
-        let rollback = (|| -> anyhow::Result<()> {
-            write(&previous)?;
-            match old_job {
-                Some(job) => store.save_job(job)?,
-                None => store.delete(ID)?,
-            };
-            if password.is_some() {
-                match old_password {
-                    Some(p) => crate::secrets::set(&key, &p)?,
-                    None => crate::secrets::delete(&key)?,
-                }
+        // Attempt every rollback independently: disk trouble must not skip restoring the password.
+        let password_rollback = if password.is_some() {
+            match old_password {
+                Some(p) => crate::secrets::set(&key, &p),
+                None => crate::secrets::delete(&key),
             }
+        } else {
             Ok(())
-        })();
-        rollback.context(format!("Save failed ({e:#}); rollback also failed"))?;
+        };
+        let settings_rollback = write(&previous);
+        let job_rollback = match old_job {
+            Some(job) => store.save_job(job),
+            None => store.delete(ID),
+        };
+        for rollback in [password_rollback, settings_rollback, job_rollback] {
+            rollback.context(format!("Save failed ({e:#}); rollback also failed"))?;
+        }
         return Err(e);
     }
     view(store)
@@ -266,8 +288,56 @@ pub fn write_backup(job: &Job, data: &str) -> anyhow::Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    static SAVE_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    #[test]
+    fn job_write_failure_still_restores_the_previous_recovery_password() {
+        let _guard = SAVE_TESTS.lock().unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("jobs.json");
+        let store = crate::jobstore::JobStore::with_path(path.clone());
+        std::fs::create_dir(&path).unwrap(); // Force final file replacement and its rollback to fail.
+        let key = crate::configuration::password_key(ID);
+        let previous = crate::secrets::get(&key).unwrap();
+        crate::secrets::set(&key, "original recovery password").unwrap();
+        assert!(save(
+            &store,
+            default_job(),
+            Some("replacement recovery password".into()),
+            14,
+            30
+        )
+        .is_err());
+        assert_eq!(
+            crate::secrets::get(&key).unwrap().as_deref(),
+            Some("original recovery password")
+        );
+        match previous {
+            Some(p) => crate::secrets::set(&key, &p).unwrap(),
+            None => crate::secrets::delete(&key).unwrap(),
+        }
+    }
+    #[test]
+    fn an_unreadable_job_store_never_changes_the_recovery_password() {
+        let _guard = SAVE_TESTS.lock().unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("jobs.json");
+        std::fs::write(&path, b"damaged store").unwrap();
+        let store = crate::jobstore::JobStore::with_path(path);
+        let key = crate::configuration::password_key(ID);
+        let previous = crate::secrets::get(&key).unwrap();
+        assert!(save(
+            &store,
+            default_job(),
+            Some("replacement recovery password".into()),
+            14,
+            30
+        )
+        .is_err());
+        assert_eq!(crate::secrets::get(&key).unwrap(), previous);
+    }
     #[tokio::test]
     async fn saved_schedule_creates_an_encrypted_folder_backup_and_reports_success() {
+        let _guard = SAVE_TESTS.lock().unwrap();
         let temp = tempfile::tempdir().unwrap();
         let store = crate::jobstore::JobStore::with_path(temp.path().join("jobs.json"));
         let mut job = default_job();
