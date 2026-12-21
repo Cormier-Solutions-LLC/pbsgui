@@ -77,7 +77,7 @@
     register($("metrics-form"), {title:"Prometheus metrics",card:true,description:"Configure the metrics endpoint or exporter textfile."});
     function settings() {
       for (const panel of $("settings-view").querySelectorAll(".settings-panel:not(.cui-editor-card)")) {
-        const record=register(panel, {card:true,permission:true,status:"settings-status",summary:()=>panel.querySelector("#configuration-auto-summary, #updates-version, #settings-active, #settings-cert-summary, #settings-firewall-target")});
+        const record=register(panel, {card:true,permission:true,status:"settings-status",summary:()=>panel.querySelector("#configuration-auto-summary, #updates-version, #engine-control-summary, #settings-active, #settings-cert-summary, #settings-firewall-target")});
         const grid=$("settings-view").querySelector(".settings-layout");
         if(record?.card&&grid)grid.append(record.card);
       }

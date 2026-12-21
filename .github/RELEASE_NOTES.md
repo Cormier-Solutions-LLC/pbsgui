@@ -1,61 +1,37 @@
-# PBSGui Cormier Core 0.4.0-cormier-core.19.3
+Core 19.4: guided setup, uncluttered Settings and runtime recovery controls.
 
-Fixes native SQL backups failing after 30 seconds of SQL Server silence. The
-driver's normal command-result timeout is disabled only while issuing and
-consuming BACKUP DATABASE / BACKUP LOG. The configured timeout is restored after
-success or error; metadata and connection-handshake bounds remain unchanged.
-Cancellation still drops the SQL connection and preserves the pending journal.
-Retry the original job after updating so its existing operation can be reconciled;
-completed staging files and backup history must be retained.
+Editors open in modals, with step-by-step SQL and PBS connection setup, responsive
+inputs, and two-column Settings cards on desktop. Apply Changes replaces the old
+reload/apply controls and confirms that the web GUI service will restart. Outbound
+TLS policy is now in Certificates.
 
-Includes Core 19.2 installer extraction and default guided SQL instructions.
+Settings can schedule password-encrypted application configuration backups to a
+local/network folder or PBS. Daily, weekly, monthly and interval schedules use the
+engine host's clock. Local cleanup supports count and age limits, affects only
+this automatic job's completed recovery files, and retains the newest copy. PBS
+retention uses the server's pruning policy. The card shows auto-backup state,
+last successful backup and schedule. Passwords remain in the OS credential store.
 
-Fixes the installer error opening `sql-metadata/metadata-*.sql` for writing.
-A backslash escaped the Tauri template expression used to create the parent
-folder. Both installers now create the actual nested folder, and every packaged
-installer must pass extraction-only verification with resource/sidecar hashes
-before publication. Verification does not install services or modify application
-configuration. The old hand-rendered fixture is replaced with Tauri's actual
-generated extraction instructions.
+Application updates shows last checked, current version and new version, with
+version links to release notes. The GitHub repository source is editable. Changing
+source invalidates the previous available/downloaded update selection; package
+checksum verification remains enabled.
 
-SQL credential setup now shows numbered instructions, explanations and copyable
-PowerShell scripts by default. Known paths, database scope, replica endpoints and
-Windows writers are prefilled; missing information is requested with Read-Host.
-See JSON reveals the raw preview. Existing-login conflicts explain helper repair
-and preserve accounts/passwords; scripts never execute automatically. Also fixes
-password complexity in the offline metadata certificate generator.
+SQL BACKUP result waits can be configured globally or per connection. Blank
+inherits the global setting, zero is unlimited, and positive seconds bound silence
+between results. Metadata query timeouts remain unchanged. Existing pending SQL
+operations can be reconciled after changing the timeout without deleting files.
 
-Includes Core 19 automatic updates and Core 19.1 draft-first release publication.
+Running jobs can be cancelled from the job card or active run view. Failed and
+cancelled runs stop displaying Running; cancellation is recorded as cancelled.
 
-Adds automatic application updates from Cormier-Solutions-LLC/pbsgui GitHub
-releases. The repository remote, service download links and maintenance links
-also use the new organization.
+Restart engine is available in Settings and in elevated pbsgui-config.exe via
+restart-engine --yes or menu option 18. Local recovery does not require application
+sign-in or a reachable Proxmox server. The web service is reconnected when running;
+active operations block web-triggered restart. Pending SQL files are preserved.
 
-Settings > Application updates provides automatic checks, release channels,
-automatic downloads, automatic installation and manual check/download/install.
-Checks default to every six hours, including Cormier prereleases; automatic
-download and installation remain off until configured.
-
-Installation schedules support every day, selected weekdays, a numbered day of
-the month, and first/second/third/fourth/last weekday of the month. Times use the
-server's local timezone. The installation window defaults to two hours, with
-busy work deferred within that window and one installation per occurrence.
-
-Windows downloads require the completed release ZIP and checksum. Verify SHA-256
-against the release checksum and GitHub asset digest before staging; reverify
-before execution. A separate hidden helper validates archive paths, preserves
-the installed component combination and previous program files, restarts services,
-and attempts program-file rollback on failure. Active operations, pending SQL
-uploads, open desktop/console windows and SQL provisioning helpers defer install.
-
-The CLI adds updates status/check/download/install/configure. Update settings
-are included in configuration backups, while package caches and transient state
-are excluded. Normal configuration restoration disables automatic installation
-unless schedules are explicitly resumed.
-
-Includes Core 18 global TLS certificate policy and existing-account SQL helper
-repair, Core 17 SQL password-complexity repair, and Core 15 console/local-admin
-recovery and configuration backup/recovery.
-
-Windows service stop/replacement/restart was not performed on a live installation
-as part of development. Fork artifacts remain unsigned.
+Includes the Core 19.2 installer metadata-folder extraction fix and Core 19.3
+long-running SQL backup fix. Installer payload extraction/hash verification remains
+mandatory. Optional release validation is skipped for this requested expedited
+build. Live Windows service restart was not exercised during development.
+Fork artifacts remain unsigned.

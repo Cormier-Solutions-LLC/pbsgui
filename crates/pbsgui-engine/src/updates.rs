@@ -12,7 +12,6 @@ use std::{
     time::Duration,
 };
 
-const REPOSITORY: &str = "Cormier-Solutions-LLC/pbsgui";
 const MAX_PACKAGE: u64 = 128 * 1024 * 1024;
 const SETTINGS: &str = "update-settings.json";
 const STATE: &str = "updates-state.json";
@@ -31,6 +30,7 @@ struct Release {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 struct State {
+    repository: String,
     checked_at: i64,
     available: Option<Release>,
     downloaded_sha256: Option<String>,
@@ -42,6 +42,36 @@ struct State {
 }
 fn current() -> &'static str {
     option_env!("PBSGUI_BUILD").unwrap_or(env!("CARGO_PKG_VERSION"))
+}
+fn repository(value: &str) -> anyhow::Result<String> {
+    let value = value.trim().trim_end_matches('/');
+    let value = value.strip_prefix("https://github.com/").unwrap_or(value);
+    let value = value.strip_suffix(".git").unwrap_or(value);
+    let parts: Vec<_> = value.split('/').collect();
+    ensure!(
+        parts.len() == 2
+            && parts.iter().all(|part| !part.is_empty()
+                && *part != "."
+                && *part != ".."
+                && part.len() <= 100
+                && part
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))),
+        "Enter a GitHub owner/repository or its HTTPS GitHub URL"
+    );
+    Ok(value.to_owned())
+}
+fn bind_source(state: &mut State, repository: &str) {
+    if state.repository.is_empty() {
+        state.repository = "Cormier-Solutions-LLC/pbsgui".into();
+    }
+    if state.repository != repository {
+        *state = State {
+            repository: repository.into(),
+            message: "Repository changed; check for updates from this source.".into(),
+            ..State::default()
+        };
+    }
 }
 fn version(value: &str) -> Option<semver::Version> {
     semver::Version::parse(value.split_whitespace().next()?.trim_start_matches('v')).ok()
@@ -79,6 +109,7 @@ pub fn is_request(request: &pbsgui_ipc::Request) -> bool {
     )
 }
 pub fn validate(settings: &UpdateSettings) -> anyhow::Result<()> {
+    repository(&settings.repository)?;
     ensure!(
         (15..=10080).contains(&settings.check_interval_minutes),
         "Check interval must be 15 minutes to 7 days"
@@ -273,11 +304,15 @@ async fn bytes(url: &str, limit: usize) -> anyhow::Result<Vec<u8>> {
     Ok(result)
 }
 async fn check_inner(settings: &UpdateSettings, state: &mut State) -> anyhow::Result<()> {
+    bind_source(state, &settings.repository);
     state.checked_at = crate::config::unix_now();
     state.message = "Checking GitHub releases".into();
     save_state(state)?;
     let body = bytes(
-        &format!("https://api.github.com/repos/{REPOSITORY}/releases?per_page=100"),
+        &format!(
+            "https://api.github.com/repos/{}/releases?per_page=100",
+            settings.repository
+        ),
         4 * 1024 * 1024,
     )
     .await?;
@@ -319,6 +354,7 @@ fn file_hash(path: &Path) -> anyhow::Result<String> {
     Ok(format!("{:x}", hash.finalize()))
 }
 async fn download_inner(settings: &UpdateSettings, state: &mut State) -> anyhow::Result<()> {
+    bind_source(state, &settings.repository);
     if state.available.is_none() {
         check_inner(settings, state).await?;
     }
@@ -343,8 +379,8 @@ async fn download_inner(settings: &UpdateSettings, state: &mut State) -> anyhow:
     state.message = format!("Downloading {}", release.tag);
     save_state(state)?;
     let base = format!(
-        "https://github.com/{REPOSITORY}/releases/download/{}/{}",
-        release.tag, release.asset
+        "https://github.com/{}/releases/download/{}/{}",
+        settings.repository, release.tag, release.asset
     );
     let expected = checksum(
         &bytes(&format!("{base}.sha256"), 4096).await?,
@@ -437,6 +473,10 @@ async fn install_inner(
     state: &mut State,
     slot: Option<String>,
 ) -> anyhow::Result<()> {
+    ensure!(
+        !crate::engine_control::restarting(),
+        "Engine restart is in progress"
+    );
     ensure!(
         !installing() && !state.installing,
         "An update installation is already in progress"
@@ -577,23 +617,28 @@ pub fn initialize() {
 }
 pub fn status() -> anyhow::Result<Value> {
     let settings: UpdateSettings = load(SETTINGS)?;
-    let state: State = load(STATE)?;
+    let mut state: State = load(STATE)?;
+    bind_source(&mut state, &settings.repository);
     let support = install_directory();
     Ok(
-        json!({"repository":format!("https://github.com/{REPOSITORY}"),"current_version":current(),"settings":settings,
+        json!({"repository":format!("https://github.com/{}",settings.repository),"current_version":current(),"current_changelog":version(current()).map(|v|format!("https://github.com/{}/releases/tag/v{v}",settings.repository)),"settings":settings,
         "server_time":Timestamp::now().to_zoned_datetime(TimeZone::system()).to_string(),"available":state.available,
         "checked_at":state.checked_at,"downloaded":state.downloaded_sha256.is_some(),"installing":state.installing,
         "message":state.message,"can_install":support.is_ok(),"installation_note":support.err().map(|e|e.to_string())}),
     )
 }
-pub async fn configure(settings: UpdateSettings) -> anyhow::Result<Value> {
+pub async fn configure(mut settings: UpdateSettings) -> anyhow::Result<Value> {
+    settings.repository = repository(&settings.repository)?;
     validate(&settings)?;
     let _operation = OPERATIONS.lock().await;
     let _configuration = crate::configuration::GATE.write().await;
     if settings.auto_install {
         install_directory()?;
     }
-    let _: UpdateSettings = load(SETTINGS)?;
+    let mut state: State = load(STATE)?;
+    ensure!(!state.installing, "An update installation is in progress");
+    bind_source(&mut state, &settings.repository);
+    save_state(&state)?;
     crate::signed::write_atomic(
         &crate::config::config_dir().join(SETTINGS),
         &crate::signed::serialize(&settings)?,
@@ -604,6 +649,7 @@ pub async fn action(action: &str) -> anyhow::Result<Value> {
     let _operation = OPERATIONS.lock().await;
     let settings: UpdateSettings = load(SETTINGS)?;
     let mut state: State = load(STATE)?;
+    bind_source(&mut state, &settings.repository);
     reconcile(&mut state)?;
     ensure!(!state.installing, "An update installation is in progress");
     let result = match action {
@@ -630,6 +676,7 @@ pub async fn run() {
             let settings: UpdateSettings = load(SETTINGS)?;
             validate(&settings)?;
             let mut state: State = load(STATE)?;
+            bind_source(&mut state, &settings.repository);
             reconcile(&mut state)?;
             if state.installing
                 || !settings.enabled

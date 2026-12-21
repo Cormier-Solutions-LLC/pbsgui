@@ -656,6 +656,7 @@ pub(crate) async fn pbs(client: &Client, existing: Option<PbsServer>) -> anyhow:
 pub(crate) async fn sql(client: &Client, existing: Option<SqlConnection>) -> anyhow::Result<()> {
     let is_new = existing.is_none();
     let mut c = existing.unwrap_or_else(|| SqlConnection {
+        backup_timeout_seconds: None,
         staging: None,
         replicas: Vec::new(),
         id: uuid::Uuid::new_v4().to_string(),
@@ -681,6 +682,17 @@ pub(crate) async fn sql(client: &Client, existing: Option<SqlConnection>) -> any
             bail!("port must be 1–65535");
         }
         Some(port)
+    };
+    let timeout = ask(
+        "Backup timeout seconds (blank inherits global, 0 unlimited, '-' clears)",
+        &c.backup_timeout_seconds
+            .map(|s| s.to_string())
+            .unwrap_or_default(),
+    )?;
+    c.backup_timeout_seconds = if timeout.is_empty() || timeout == "-" {
+        None
+    } else {
+        Some(timeout.parse()?)
     };
     let (auth, username) = match &c.auth {
         SqlAuth::Integrated => (1, ""),
