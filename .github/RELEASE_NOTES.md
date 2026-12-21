@@ -1,4 +1,14 @@
-# PBSGui Cormier Core 0.4.0-cormier-core.19.2
+# PBSGui Cormier Core 0.4.0-cormier-core.19.3
+
+Fixes native SQL backups failing after 30 seconds of SQL Server silence. The
+driver's normal command-result timeout is disabled only while issuing and
+consuming BACKUP DATABASE / BACKUP LOG. The configured timeout is restored after
+success or error; metadata and connection-handshake bounds remain unchanged.
+Cancellation still drops the SQL connection and preserves the pending journal.
+Retry the original job after updating so its existing operation can be reconciled;
+completed staging files and backup history must be retained.
+
+Includes Core 19.2 installer extraction and default guided SQL instructions.
 
 Fixes the installer error opening `sql-metadata/metadata-*.sql` for writing.
 A backslash escaped the Tauri template expression used to create the parent
