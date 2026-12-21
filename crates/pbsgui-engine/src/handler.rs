@@ -2160,7 +2160,7 @@ async fn run_job(store: Arc<JobStore>, id: String, mut responder: Responder) {
     }
 
     let (success, message, status) = match run.await {
-        Ok(Ok(report)) => (true, report.message.clone(), report.status()),
+        Ok(Ok(report)) => (report.success(), report.message.clone(), report.status()),
         // `{:#}` includes the full error chain (the SQL Server message lives there).
         Ok(Err(e)) => {
             let m = format!("{e:#}");

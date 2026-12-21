@@ -9,7 +9,7 @@
   el("app-user").textContent=`${user.username} (${user.role.replace("_"," ")})`;
   el("app-users").classList.toggle("hidden",!admin);el("app-password").classList.toggle("hidden",user.username.includes("@"));
   for(const button of document.querySelectorAll("[data-job-run], #restore-all, #restore-selected"))button.disabled=!admin;
-  for(const button of document.querySelectorAll(".job-actions button"))button.disabled=button.dataset.jobRun?!admin:!config;
+  for(const button of document.querySelectorAll(".job-actions button"))button.disabled=button.dataset.jobRun||button.dataset.jobCancel?!admin||button.dataset.cancelPending==="true":!config;
   el("new-job").disabled=!config;
   for(const selector of ["#pbs-form","#sqlc-form","#notify-form","#metrics-form","#settings-form","#settings-cert-form"]){
    for(const control of document.querySelectorAll(`${selector} input, ${selector} select, ${selector} textarea, ${selector} button`))if(!config)control.disabled=true;
