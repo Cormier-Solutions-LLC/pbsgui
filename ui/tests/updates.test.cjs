@@ -3,10 +3,10 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs"),vm=require("node:vm");
 async function page(role="admin"){
  const elements=new Map(),events={},calls=[];
- const element=()=>({value:"",checked:false,disabled:false,textContent:"",innerHTML:"",children:[],classList:{toggle(){},contains(){return false;}},append(value){this.children.push(value);}});
+ const element=()=>({value:"",checked:false,disabled:false,textContent:"",innerHTML:"",children:[],classList:{toggle(){},contains(){return false;}},replaceChildren(...values){this.children=values;},append(...values){this.children.push(...values);}});
  const el=id=>{if(!elements.has(id))elements.set(id,element());return elements.get(id);};
  const view={repository:"https://github.com/Cormier-Solutions-LLC/pbsgui",current_version:"core.19",server_time:"2026-12-17T03:00:00-06:00[America/Chicago]",checked_at:0,can_install:true,downloaded:true,installing:false,available:{tag:"v0.4.0-cormier-core.20"},message:"Ready",settings:{enabled:true,check_interval_minutes:360,include_prereleases:true,auto_download:false,auto_install:false,install_window_minutes:120,schedule:{type:"daily",hour:3,minute:0}}};
- const context=vm.createContext({console,Date,document:{hidden:false,getElementById:el,createElement:element},window:{addEventListener:(name,handler)=>events[name]=handler,pbsgui:{user:{role},ready:Promise.resolve(),invoke:async(name,args)=>{calls.push({name,args:structuredClone(args)});return structuredClone(view);}}},setInterval:handler=>events.poll=handler});
+ const context=vm.createContext({console,Date,document:{hidden:false,getElementById:el,createElement:element,createTextNode:text=>({textContent:text})},window:{addEventListener:(name,handler)=>events[name]=handler,pbsgui:{user:{role},ready:Promise.resolve(),invoke:async(name,args)=>{calls.push({name,args:structuredClone(args)});return structuredClone(view);}}},setInterval:handler=>events.poll=handler});
  vm.runInContext(fs.readFileSync(require.resolve("../updates.js"),"utf8"),context);events.DOMContentLoaded();await new Promise(done=>setImmediate(done));
  return {el,calls,events,view,flush:()=>new Promise(done=>setImmediate(done))};
 }
@@ -27,4 +27,11 @@ test("manual update controls call typed requests and status polling preserves ed
 });
 test("update administration is not loaded for non-admin users",async()=>{
  const app=await page("config");assert.equal(app.calls.length,0);
+});
+
+test("update repository edits are saved and version numbers link to release notes",async()=>{
+ const app=await page();app.el("updates-repository").value="another-owner/pbsgui";
+ app.el("updates-form").onsubmit({preventDefault(){}});await app.flush();assert.equal(app.calls.at(-1).args.settings.repository,"another-owner/pbsgui");
+ const versions=app.el("updates-version").children.filter(x=>x.children?.length);
+ assert.equal(versions.length,2);assert.match(versions[0].children[0].href,/github.com.*releases/);assert.match(versions[1].children[0].href,/releases\/tag\/v0.4.0-cormier-core.20/);
 });

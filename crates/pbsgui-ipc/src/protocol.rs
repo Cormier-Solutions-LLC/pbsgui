@@ -395,6 +395,9 @@ pub enum SqlAuth {
 /// auth needs none.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SqlConnection {
+    /// None inherits the global SQL backup timeout; zero disables the bound.
+    #[serde(default)]
+    pub backup_timeout_seconds: Option<u32>,
     #[serde(default)]
     pub staging: Option<SqlStaging>,
     #[serde(default)]
@@ -552,6 +555,7 @@ impl Default for UpdateSchedule {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct UpdateSettings {
+    pub repository: String,
     pub enabled: bool,
     pub check_interval_minutes: u32,
     pub include_prereleases: bool,
@@ -563,6 +567,7 @@ pub struct UpdateSettings {
 impl Default for UpdateSettings {
     fn default() -> Self {
         Self {
+            repository: "Cormier-Solutions-LLC/pbsgui".into(),
             enabled: true,
             check_interval_minutes: 360,
             include_prereleases: true,
@@ -1049,6 +1054,21 @@ pub enum Request {
     /// Get the Prometheus metrics exporter settings.
     GetMetrics,
     GetTlsSettings,
+    GetEngineControl,
+    GetConfigurationSchedule,
+    SaveConfigurationSchedule {
+        job: Job,
+        password: Option<String>,
+        keep_last: u32,
+        retention_days: u32,
+    },
+    RestartEngine {
+        confirmed: bool,
+    },
+    GetSqlBackupSettings,
+    SaveSqlBackupSettings {
+        backup_timeout_seconds: u32,
+    },
     SaveTlsSettings {
         ignore_certificate_errors: bool,
     },
@@ -1193,6 +1213,12 @@ pub enum Reply {
     TlsSettings {
         ignore_certificate_errors: bool,
     },
+    EngineControl {
+        view: serde_json::Value,
+    },
+    SqlBackupSettings {
+        backup_timeout_seconds: u32,
+    },
     Updates {
         view: serde_json::Value,
     },
@@ -1238,6 +1264,8 @@ impl Reply {
             self,
             Reply::SqlProvisionPreview { .. }
                 | Reply::TlsSettings { .. }
+                | Reply::EngineControl { .. }
+                | Reply::SqlBackupSettings { .. }
                 | Reply::Updates { .. }
                 | Reply::SqlProvisioned { .. }
                 | Reply::SqlPending { .. }

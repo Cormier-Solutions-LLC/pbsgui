@@ -38,6 +38,55 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
         return;
     }
     match request {
+        Request::GetConfigurationSchedule => {
+            let result = crate::configuration_schedule::view(&store)
+                .map(|view| Reply::ConfigurationBackup { view })
+                .unwrap_or_else(|e| Reply::Error {
+                    message: format!("{e:#}"),
+                });
+            let _ = responder.send(&result).await;
+        }
+        Request::SaveConfigurationSchedule {
+            job,
+            password,
+            keep_last,
+            retention_days,
+        } => {
+            let result = crate::configuration_schedule::save(
+                &store,
+                job,
+                password,
+                keep_last,
+                retention_days,
+            )
+            .map(|view| Reply::ConfigurationBackup { view })
+            .unwrap_or_else(|e| Reply::Error {
+                message: format!("{e:#}"),
+            });
+            let _ = responder.send(&result).await;
+        }
+        Request::GetSqlBackupSettings => {
+            let reply = crate::sql::settings::load()
+                .map(|s| Reply::SqlBackupSettings {
+                    backup_timeout_seconds: s.backup_timeout_seconds,
+                })
+                .unwrap_or_else(|e| Reply::Error {
+                    message: format!("{e:#}"),
+                });
+            let _ = responder.send(&reply).await;
+        }
+        Request::SaveSqlBackupSettings {
+            backup_timeout_seconds,
+        } => {
+            let reply = crate::sql::settings::save(backup_timeout_seconds)
+                .map(|s| Reply::SqlBackupSettings {
+                    backup_timeout_seconds: s.backup_timeout_seconds,
+                })
+                .unwrap_or_else(|e| Reply::Error {
+                    message: format!("{e:#}"),
+                });
+            let _ = responder.send(&reply).await;
+        }
         Request::BackupConfiguration { password } => {
             let result =
                 tokio::task::spawn_blocking(move || crate::configuration::export(&password)).await;
@@ -225,6 +274,8 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
         Request::AuthStatus
         | Request::GetUpdates
         | Request::SaveUpdateSettings { .. }
+        | Request::GetEngineControl
+        | Request::RestartEngine { .. }
         | Request::CheckUpdates
         | Request::DownloadUpdate
         | Request::InstallUpdate

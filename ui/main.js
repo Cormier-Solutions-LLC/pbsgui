@@ -1887,6 +1887,7 @@ function openSqlConnForm(conn, prefill) {
   el("sqlc-name").value = src.name || src.server || "";
   el("sqlc-server").value = src.server || "";
   el("sqlc-port").value = src.port ?? "";
+  el("sqlc-backup-timeout").value = src.backup_timeout_seconds ?? "";
   el("sqlc-auth").value = conn ? conn.auth.kind : "integrated";
   el("sqlc-user").value = conn?.auth.username || "";
   el("sqlc-pass").value = "";
@@ -1951,7 +1952,11 @@ function gatherSqlConnForm(provisioning = false) {
     secret = el("sqlc-pass").value || null;
     if (!secret && !sqlPasswordStored()) throw "Enter a password.";
   }
+  const timeoutText = el("sqlc-backup-timeout").value.trim();
+  const backupTimeout = timeoutText === "" ? null : Number(timeoutText);
+  if (backupTimeout !== null && (!/^\d+$/.test(timeoutText) || !Number.isSafeInteger(backupTimeout) || backupTimeout > 4294967295)) throw "Backup timeout must be a whole number of seconds, 0 for unlimited, or blank to inherit.";
   const connection = {
+    backup_timeout_seconds: backupTimeout,
     id: editingSqlConn?.id || sqlFormId || createId(),
     name,
     server,

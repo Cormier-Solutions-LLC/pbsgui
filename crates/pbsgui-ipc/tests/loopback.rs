@@ -10,10 +10,16 @@ async fn demo_handler(request: Request, mut responder: Responder) {
         Request::AuthStatus
         | Request::GetUpdates
         | Request::SaveUpdateSettings { .. }
+        | Request::GetConfigurationSchedule
+        | Request::SaveConfigurationSchedule { .. }
+        | Request::GetEngineControl
+        | Request::RestartEngine { .. }
         | Request::CheckUpdates
         | Request::DownloadUpdate
         | Request::InstallUpdate
         | Request::GetTlsSettings
+        | Request::GetSqlBackupSettings
+        | Request::SaveSqlBackupSettings { .. }
         | Request::SaveTlsSettings { .. }
         | Request::AuthProvider
         | Request::AuthOpenIdStart { .. }
