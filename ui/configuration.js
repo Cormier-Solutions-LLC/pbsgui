@@ -20,6 +20,7 @@
   function clearReview(){reviewed=null;el("configuration-restore").disabled=true;el("configuration-restore-confirm").checked=false;}
   window.addEventListener("DOMContentLoaded",()=>{
     el("settings-view").append(panel);
+    panel.addEventListener("pbsgui-form-closed",clearReview);
     const permissions=()=>panel.classList.toggle("hidden",window.pbsgui.user?.role!=="admin");
     window.pbsgui.ready.then(permissions);window.addEventListener("pbsgui-signed-in",()=>{clearReview();if(download){URL.revokeObjectURL(download);download=null;}el("configuration-download").replaceChildren();permissions();});
     el("configuration-export").onsubmit=async event=>{

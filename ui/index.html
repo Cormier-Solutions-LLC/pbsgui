@@ -32,10 +32,12 @@
 
     <main class="content">
       <section id="settings-view" class="hidden">
-        <div class="section-head"><h1>Web interface settings</h1><button id="settings-reload" type="button">Reload settings</button></div>
+        <div class="section-head"><h1>Settings</h1><button id="settings-restart" class="primary" type="button">Apply Changes</button></div>
         <p id="settings-deployment" class="muted"></p>
-        <p class="muted">Manage this server's browser interface. Save changes, then restart the web interface to apply them. Restarting ends browser sessions; backup jobs continue in the engine.</p>
+        <p class="muted">Open a section to review or change its settings. Changes are saved only when you submit that editor. Web listener changes require a web-interface restart; backup jobs continue in the engine.</p>
         <p id="settings-status" class="settings-status" role="status" aria-live="polite"></p>
+        <p id="settings-pending" class="muted"></p>
+        <p id="settings-reconnect" class="hidden">After restart, <a id="settings-next-url">open the web interface</a> and sign in again. If the new address is unreachable, return to the previous address or use pbsgui-config locally.</p>
         <div class="settings-layout">
           <form id="settings-form" class="settings-panel">
             <h2>Listener and sessions</h2>
@@ -73,12 +75,6 @@
           <textarea id="settings-firewall-command" readonly rows="3" aria-label="Configured port firewall command"></textarea>
           <div class="actions"><button id="settings-firewall-copy" type="button">Copy PowerShell command</button><button id="settings-firewall-enable" type="button">Try to enable (Domain/Private)</button></div>
           <p id="settings-firewall-result" role="status"></p>
-        </div>
-        <div class="settings-panel settings-apply">
-          <h2>Apply saved settings</h2>
-          <p id="settings-pending" class="muted"></p>
-          <button id="settings-restart" type="button">Restart web interface</button>
-          <p id="settings-reconnect" class="hidden">After restart, <a id="settings-next-url">open the web interface</a> and sign in again. If the new address is unreachable, return to the previous address or use pbsgui-config locally.</p>
         </div>
       </section>
       <!-- Jobs -->
@@ -338,6 +334,8 @@
         </div>
         <form id="sqlc-form" class="hidden" autocomplete="off">
           <h2 id="sqlc-title">Add a SQL connection</h2>
+          <nav id="sqlw-progress" class="cui-wizard-progress" aria-label="SQL setup steps"></nav>
+          <section id="sqlw-connection" aria-label="Connection details">
           <label>Name
             <input id="sqlc-name" type="text" required placeholder="Production SQL" />
           </label>
@@ -382,12 +380,17 @@
             <span>Failover Cluster Instance (skip the backup, instead of failing, on a node where
               it is not running)</span>
           </label>
-          <div class="actions">
+          <button id="sqlc-test" type="button">Test connection</button>
+          </section>
+          <section id="sqlw-review" class="hidden"><h3>Review connection and backup settings</h3><dl id="sqlw-summary"></dl></section>
+          <div id="sqlc-checks"></div>
+          <p id="sqlw-error" role="alert"></p>
+          <div id="sqlw-actions" class="actions cui-wizard-actions">
+            <button id="sqlw-back" type="button">Back</button>
+            <button id="sqlw-next" type="button" class="primary">Next</button>
             <button id="sqlc-save" type="submit" class="primary">Save connection</button>
-            <button id="sqlc-test" type="button">Test</button>
             <button id="sqlc-cancel" type="button">Cancel</button>
           </div>
-          <div id="sqlc-checks"></div>
         </form>
         <h2>Saved connections</h2>
         <div id="sql-conns"><div class="muted">No saved connections yet.</div></div>
@@ -406,7 +409,7 @@
 
       <!-- PBS servers -->
       <section id="services-view" class="hidden">
-        <div class="section-header"><h1>Backup Services</h1><button id="services-refresh" type="button">Refresh status</button></div>
+        <div class="section-header"><h1>Backup Services</h1><button id="services-add" class="hidden" type="button">Add SQL-host service</button><button id="services-refresh" type="button">Refresh status</button></div>
         <p>Install only the backup service on SQL hosts. Manage their setup, configuration and backup jobs here.</p>
         <p id="services-controller" class="muted"></p>
         <p><a id="services-installer" class="hidden">Download service-only installer</a></p>
@@ -434,16 +437,19 @@
       <section id="pbs-view" class="hidden">
         <div class="section-head">
           <h1>PBS servers</h1>
+          <button id="add-pbs" class="primary" type="button">Add PBS server</button>
         </div>
         <p class="help muted">Saved Proxmox Backup Server connections, reused as backup
           destinations by jobs and SQL backups.</p>
         <form id="pbs-form" autocomplete="off">
+          <nav id="pbsw-progress" class="cui-wizard-progress" aria-label="PBS setup steps"></nav>
+          <section id="pbsw-connection">
           <label>Name
             <input id="pbs-name" type="text" required placeholder="Main PBS" />
           </label>
           <label class="check"><input id="pbs-advanced-mode" type="checkbox" /> Advanced: enter a repository string manually</label>
           <fieldset id="pbs-guided-connection" class="pbs-setup-panel">
-            <legend>1. Server and API token</legend>
+            <legend>Server and API token</legend>
             <div class="pbs-setup-grid">
               <label>Server hostname or IP<input id="pbs-host" type="text" placeholder="pbs.example.com" autocomplete="off" /></label>
               <label>Port<input id="pbs-port" type="number" min="1" max="65535" value="8007" /></label>
@@ -470,12 +476,15 @@
             <input id="pbs-secret" type="password" placeholder="token secret" />
             <span id="pbs-secret-note" class="muted"></span>
           </label>
+          </section>
           <fieldset id="pbs-guided-steps" class="pbs-setup-panel">
-            <legend>2. Review the server certificate</legend>
+            <legend>Guided PBS setup</legend>
+            <section id="pbsw-certificate"><h3>Review the server certificate</h3>
             <p class="help muted">Preview does not send your token. Compare the fingerprint with the PBS server, then accept the exact certificate to use for encrypted connections.</p>
             <div class="actions"><button id="pbs-cert-preview" type="button">Preview certificate</button><button id="pbs-cert-accept" type="button" disabled>Accept this certificate</button></div>
             <div id="pbs-cert-details"></div><p id="pbs-cert-status" role="status"></p>
-            <h3>3. Choose the backup destination</h3>
+            </section>
+            <section id="pbsw-destination"><h3>Choose the backup destination</h3>
             <button id="pbs-load-destinations" type="button" disabled>Connect and load destinations</button>
             <div id="pbs-destination-pickers" class="pbs-setup-grid">
               <label>Datastore<select id="pbs-datastore"><option value="">Select a datastore</option></select></label>
@@ -488,13 +497,16 @@
             </div>
             <p id="pbs-destination-status" role="status"></p>
             <p id="pbs-destination-summary" class="muted"></p>
+            </section>
           </fieldset>
-          <div class="actions">
+          <section id="pbsw-review" class="hidden"><h3>Review and test the PBS destination</h3><dl id="pbsw-summary" class="cui-wizard-summary"></dl><button id="pbs-test" type="button">Test connection</button><div id="pbs-test-note" class="pbs-status"></div></section>
+          <p id="pbsw-error" role="alert"></p>
+          <div class="actions cui-wizard-actions">
+            <button id="pbsw-back" type="button">Back</button>
+            <button id="pbsw-next" type="button" class="primary">Next</button>
             <button id="pbs-save" type="submit" class="primary">Test and save server</button>
-            <button id="pbs-test" type="button">Test connection</button>
-            <button id="pbs-clear" type="button">Clear</button>
+            <button id="pbs-clear" type="button">Cancel</button>
           </div>
-          <div id="pbs-test-note" class="pbs-status"></div>
         </form>
         <h2>Saved servers</h2>
         <div id="pbs-list"></div>
@@ -635,7 +647,7 @@
         <div class="progress-wrap">
           <div class="progress-track"><div id="progress-bar" class="progress-bar"></div></div>
           <span id="progress-label" class="muted">idle</span>
-          <button id="run-stop" type="button" class="danger hidden">Stop</button>
+          <button id="run-stop" type="button" class="danger hidden">Cancel job</button>
         </div>
         <pre id="log" class="log"></pre>
       </section>
@@ -768,5 +780,8 @@
   <script src="tls-settings.js"></script>
   <script src="updates.js"></script>
     <script src="main.js"></script>
+    <script src="sql-connection-wizard.js"></script>
+    <script src="pbs-connection-wizard.js"></script>
+    <script src="form-dialogs.js"></script>
   </body>
 </html>

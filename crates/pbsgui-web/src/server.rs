@@ -100,6 +100,33 @@ fn configured_router(config: Config, settings: Option<crate::settings::Context>)
             }),
         )
         .route(
+            "/pbs-connection-wizard.js",
+            get(|| async {
+                asset(
+                    "text/javascript; charset=utf-8",
+                    include_str!("../../../ui/pbs-connection-wizard.js"),
+                )
+            }),
+        )
+        .route(
+            "/sql-connection-wizard.js",
+            get(|| async {
+                asset(
+                    "text/javascript; charset=utf-8",
+                    include_str!("../../../ui/sql-connection-wizard.js"),
+                )
+            }),
+        )
+        .route(
+            "/form-dialogs.js",
+            get(|| async {
+                asset(
+                    "text/javascript; charset=utf-8",
+                    include_str!("../../../ui/form-dialogs.js"),
+                )
+            }),
+        )
+        .route(
             "/sql-setup-guide.js",
             get(|| async {
                 asset(
