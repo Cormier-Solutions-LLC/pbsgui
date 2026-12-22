@@ -5,7 +5,7 @@
   function watchVersion(){
     if(window.__TAURI__||typeof document.querySelector!=="function")return;
     const expected=document.querySelector('meta[name="pbsgui-ui-version"]')?.content;
-    const check=async()=>{try{const response=await fetch("/api/info",{cache:"no-store",signal:AbortSignal.timeout(5000)});if(response.ok){const info=await response.json(),url=new URL(location.href);if(shouldRefresh(expected,info.version,url.searchParams.get("ui"))){url.searchParams.set("ui",info.version);location.replace(url.href);return;}}}catch{}setTimeout(check,30000);};
+    const check=async()=>{try{const response=await fetch("/health/startup",{cache:"no-store",signal:AbortSignal.timeout(5000)});if(response.ok){const info=await response.json(),url=new URL(location.href);if(shouldRefresh(expected,info.version,url.searchParams.get("ui"))){url.searchParams.set("ui",info.version);location.replace(url.href);return;}}}catch{}setTimeout(check,30000);};
     setTimeout(check,30000);
   }
   let pending=null;

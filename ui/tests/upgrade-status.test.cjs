@@ -4,7 +4,7 @@ function fixture(){
  class Element{
   constructor(){this.children=[];this.parts={};this.hidden=false;this.open=false;elements.push(this);}
   append(...nodes){this.children.push(...nodes);}setAttribute(){}addEventListener(){}showModal(){this.open=true;}close(){this.open=false;}
-  set innerHTML(value){for(const name of ['upgrade-target','upgrade-message','upgrade-return']){this.parts['.'+name]=new Element();this.parts['.'+name].hidden=name==='upgrade-return';}}
+  set innerHTML(value){for(const name of ['upgrade-target','upgrade-message','upgrade-return','upgrade-reconnect']){this.parts['.'+name]=new Element();this.parts['.'+name].hidden=name==='upgrade-return';}}
   querySelector(name){return this.parts[name]||this.children.map(n=>n.querySelector(name)).find(Boolean);}
  }
  const body=new Element();
@@ -21,12 +21,17 @@ test('install intent displays and persists before the request can restart servic
 test('handoff waits for new version and readiness then redirects to fresh sign-in',async()=>{
  const f=fixture();f.api.start(view);
  f.responses.push({ok:true,json:async()=>({version:'0.4.0-cs.rc.28'})});await f.poll();assert.equal(f.redirects.length,0);
- f.responses.push({ok:true,json:async()=>({version:'0.4.0-cs.rc.29'})},{ok:false});await f.poll();assert.equal(f.redirects.length,0);
- f.responses.push({ok:true,json:async()=>({version:'0.4.0-cs.rc.29'})},{ok:true});await f.poll();
+ f.responses.push({ok:true,json:async()=>({version:'0.4.0-cs.rc.29',engine_ready:false})});await f.poll();assert.equal(f.redirects.length,0);
+ f.responses.push({ok:true,json:async()=>({version:'0.4.0-cs.rc.29',engine_ready:true})});await f.poll();
  const url=new URL(f.redirects[0]);assert.equal(url.searchParams.get('ui'),'0.4.0-cs.rc.29');assert.equal(url.searchParams.get('signin'),'1');assert.equal(url.hash,'');assert.equal(f.stored.size,0);
  await f.poll();assert.equal(f.redirects.length,1);
 });
 test('an explicit failed install can return without a later navigation',async()=>{
  const f=fixture();f.api.start(view);f.api.failed(Error('Admin role required'));assert.equal(f.screen().querySelector('.upgrade-return').hidden,false);
  f.screen().querySelector('.upgrade-return').onclick();assert.equal(f.api.active(),false);await f.poll();assert.equal(f.redirects.length,0);
+});
+
+test('a reconnect action always escapes the saved handoff and reloads sign-in',()=>{
+ const f=fixture();f.api.start(view);f.screen().querySelector('.upgrade-reconnect').onclick();
+ assert.equal(f.api.active(),false);assert.equal(f.stored.size,0);assert.equal(new URL(f.redirects[0]).searchParams.get('signin'),'1');
 });

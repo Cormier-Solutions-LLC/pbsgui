@@ -536,3 +536,23 @@ async fn interrupted_sql_reconciliation_requires_https() {
  let result=app.oneshot(request("POST","/api/request",Some(&cookie),json!({"request":"reconcile_sql_pending","connection_id":"saved","operation":"fixture","confirmed":false}))).await.unwrap();
  assert_eq!(result.status(),StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn restart_readiness_is_public_but_management_metadata_still_requires_sign_in() {
+    let (config,_key,_engine)=configuration();let app=router(config);
+    let response=app.clone().oneshot(request("GET","/health/startup",None,Value::Null)).await.unwrap();
+    assert_eq!(response.status(),StatusCode::OK);
+    let body:Value=serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert!(body["engine_ready"].is_boolean());assert!(body["version"].is_string());assert_eq!(body.as_object().unwrap().len(),2);
+    assert_eq!(app.oneshot(request("GET","/api/info",None,Value::Null)).await.unwrap().status(),StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn remote_administrator_credentials_are_rejected_before_forwarding_over_http() {
+    let (config,key,_engine)=configuration();let app=router(config);let cookie=login(&app,&key).await;
+    for action in ["preview_remote_service","install_remote_service"] {
+      let value=json!({"request":action,"target":{"server":"db.example.test","port":5986,"kerberos":false,"credentials":{"username":"DOMAIN\\admin","password":"fixture-only"}},"options":{"name":"DB01","controller":"manager:8317","install_directory":"C:\\Apps\\PBSGui","staging_directory":"D:\\PBSGuiSqlStaging","writer_identities":[],"add_to_path":false},"preview_token":"fixture","previous_preview":null,"confirmed":true});
+      let response=app.clone().oneshot(request("POST","/api/request",Some(&cookie),value)).await.unwrap();
+      assert_eq!(response.status(),StatusCode::FORBIDDEN);
+    }
+}

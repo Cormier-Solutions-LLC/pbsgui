@@ -9,8 +9,9 @@
       screen=document.createElement("dialog");screen.id="upgrade-status";screen.className="upgrade-status";
       screen.addEventListener("cancel",event=>event.preventDefault());screen.setAttribute("role","status");screen.setAttribute("aria-live","polite");
       const panel=document.createElement("div");panel.className="startup-card";
-      panel.innerHTML='<h1>Upgrading / Installing</h1><p class="upgrade-target"></p><p class="upgrade-message"></p><p class="muted">Services may be temporarily unavailable. You will be sent to a fresh sign-in page when the updated services are ready. Keep this window open.</p><button type="button" class="upgrade-return" hidden>Return to application</button>';
+      panel.innerHTML='<h1>Upgrading / Installing</h1><p class="upgrade-target"></p><p class="upgrade-message"></p><p class="muted">Services may be temporarily unavailable. You will be sent to a fresh sign-in page when the updated services are ready. Keep this window open.</p><button type="button" class="upgrade-reconnect">Reconnect now</button><button type="button" class="upgrade-return" hidden>Return to application</button>';
       screen.append(panel);document.body.append(screen);
+      panel.querySelector(".upgrade-reconnect").onclick=()=>{if(timer)clearInterval(timer);timer=null;const version=String(target||Date.now()).replace(/^v/,"");target=null;sessionStorage.removeItem(key);location.replace(signInUrl(location.href,version));};
       panel.querySelector(".upgrade-return").onclick=()=>{if(timer)clearInterval(timer);timer=null;target=null;try{sessionStorage.removeItem(key);}catch{}screen.close();screen.hidden=true;};
     }
     screen.querySelector(".upgrade-target").textContent=`Installing ${target}`;
@@ -46,12 +47,11 @@
         const view=await window.pbsgui.invoke("get_updates");if(target!==expected)return;
         if(!view.installing&&String(view.current_version).includes(expected.replace(/^v/,""))){redirecting=true;sessionStorage.removeItem(key);location.replace(signInUrl(location.href,view.current_version));}
       }else{
-        const response=await fetch("/api/info",{cache:"no-store",signal:AbortSignal.timeout(5000)});
+        const response=await fetch("/health/startup",{cache:"no-store",signal:AbortSignal.timeout(5000)});
         if(!response.ok)throw Error("Waiting for web service");
         const info=await response.json();if(target!==expected)return;
-        if(String(info.version).includes(expected.replace(/^v/,""))){
-          const ready=await fetch("/health/ready",{cache:"no-store",signal:AbortSignal.timeout(5000)});
-          if(!ready.ok)throw Error("Waiting for engine readiness");
+        if(String(info.version).replace(/^v/,"").split(" ")[0]===expected.replace(/^v/,"")){
+          if(!info.engine_ready)throw Error("Waiting for engine readiness");
           if(target!==expected)return;redirecting=true;sessionStorage.removeItem(key);
           location.replace(signInUrl(location.href,info.version));
         }else show("Waiting for the updated services to become ready…");
@@ -63,6 +63,6 @@
     }
   }
   window.UpgradeStatus={observe:begin,start:view=>begin(view,true),failed,active:()=>!!target};
-  window.addEventListener("DOMContentLoaded",()=>{try{const saved=JSON.parse(sessionStorage.getItem(key)||"null");if(saved?.target&&Date.now()-saved.start<30*60*1000){target=saved.target;start=saved.start;show();timer=setInterval(poll,3000);poll();}}catch{}});
+  window.addEventListener("DOMContentLoaded",()=>{try{if(new URL(location.href).searchParams.get("signin")==="1"){sessionStorage.removeItem(key);return;}const saved=JSON.parse(sessionStorage.getItem(key)||"null");if(saved?.target&&Date.now()-saved.start<30*60*1000){target=saved.target;start=saved.start;show();timer=setInterval(poll,3000);poll();}}catch{}});
   if(typeof module!=="undefined")module.exports={signInUrl};
 })();
