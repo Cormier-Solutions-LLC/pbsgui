@@ -483,6 +483,18 @@ fn install_directory() -> anyhow::Result<PathBuf> {
     }
     Ok(directory)
 }
+fn describe_blockers(active:&[pbsgui_ipc::RunningJob],restore:bool,pending:&[Value])->Vec<String> {
+    let mut reasons:Vec<String>=active.iter().map(|run|format!("backup job {} is running: {}",run.job_id,run.message)).collect();
+    if restore {reasons.push("an application configuration restore is staged; restart the engine to apply it".into());}
+    for operation in pending {
+        reasons.push(format!("SQL backup {} (job {}, operation {}) is pending {}",operation["database"].as_str().unwrap_or("unknown"),operation["job_id"].as_str().unwrap_or("unknown"),operation["operation"].as_str().unwrap_or("unknown"),if operation["completed"]==true {"upload/confirmation"}else{"SQL completion verification"}));
+    }
+    reasons
+}
+fn installation_blockers()->anyhow::Result<Vec<String>> {
+    Ok(describe_blockers(&crate::backup::running_snapshot(),crate::configuration::restore_pending(),&crate::sql::native::pending()?))
+}
+
 async fn install_inner(
     settings: &UpdateSettings,
     state: &mut State,
@@ -511,12 +523,8 @@ async fn install_inner(
             "Update deferred: installation settings or maintenance window changed"
         );
     }
-    ensure!(
-        crate::backup::running_snapshot().is_empty()
-            && !crate::configuration::restore_pending()
-            && crate::sql::native::pending()?.is_empty(),
-        "Update deferred: finish active backups, restores and pending SQL uploads first"
-    );
+    let blockers=installation_blockers()?;
+    ensure!(blockers.is_empty(),"Update deferred: {}. Review Show pending SQL uploads in Application updates and resume the affected job. Staged files and recovery records are preserved.",blockers.join("; "));
     let install_directory = install_directory()?;
     let release = state
         .available
@@ -643,11 +651,12 @@ pub fn status() -> anyhow::Result<Value> {
         state.downloaded_sha256 = None;
     }
     let support = install_directory();
+    let blockers=installation_blockers().unwrap_or_else(|error|vec![format!("Could not inspect recovery state: {error:#}")]);
     Ok(
         json!({"repository":format!("https://github.com/{}",settings.repository),"current_version":current(),"current_changelog":version(current()).map(|v|format!("https://github.com/{}/releases/tag/v{v}",settings.repository)),"settings":settings,
         "server_time":Timestamp::now().to_zoned_datetime(TimeZone::system()).to_string(),"available":state.available,
         "checked_at":state.checked_at,"downloaded":state.downloaded_sha256.is_some(),"installing":state.installing,
-        "message":state.message,"can_install":support.is_ok(),"installation_note":support.err().map(|e|e.to_string())}),
+        "message":state.message,"installation_blockers":blockers,"can_install":support.is_ok(),"installation_note":support.err().map(|e|e.to_string())}),
     )
 }
 pub async fn configure(mut settings: UpdateSettings) -> anyhow::Result<Value> {

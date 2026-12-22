@@ -180,6 +180,8 @@ pub struct Job {
 pub struct JobRunRecord {
     pub finished: i64,
     pub status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<String>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -334,6 +336,8 @@ pub struct SnapshotInfo {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RunningJob {
     pub job_id: String,
+    #[serde(default)]
+    pub run_id: String,
     /// When the run started, unix seconds.
     pub started: i64,
     /// Latest progress fraction (0.0 to 1.0).
@@ -780,6 +784,15 @@ pub enum Request {
         preview_token: String,
         confirmed: bool,
     },
+    RepairSqlMetadata {
+        connection_id: String,
+        #[serde(default)]
+        provision: Option<SqlTemporaryCredentials>,
+        #[serde(default)]
+        preview_token: Option<String>,
+        #[serde(default)]
+        confirmed: bool,
+    },
     CheckSqlBackup {
         connection_id: String,
         databases: Vec<String>,
@@ -878,6 +891,13 @@ pub enum Request {
     ListJobs,
     GetJobHistory {
         job_id: String,
+    },
+    GetJobRunLog {
+        job_id: String,
+        #[serde(default)]
+        run_id: Option<String>,
+        #[serde(default)]
+        after: u64,
     },
     /// Create or update a job (matched by id). Secrets live with the connections
     /// the job references, not the job.
@@ -1314,6 +1334,7 @@ pub enum Reply {
     JobHistory {
         runs: Vec<JobRunRecord>,
     },
+    JobRunLog { view: serde_json::Value },
     SqlBackupSettings {
         backup_timeout_seconds: u32,
     },
@@ -1334,6 +1355,10 @@ pub enum Reply {
     /// A job run was accepted; progress follows.
     Accepted {
         job_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        run_id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        started: Option<i64>,
     },
     /// Progress update (0.0 to 1.0) with a status line.
     Progress {
@@ -1365,6 +1390,7 @@ impl Reply {
                 | Reply::EngineControl { .. }
                 | Reply::WebHostSettings { .. }
                 | Reply::JobHistory { .. }
+                | Reply::JobRunLog { .. }
                 | Reply::SqlBackupSettings { .. }
                 | Reply::Updates { .. }
                 | Reply::SqlProvisioned { .. }

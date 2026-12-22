@@ -148,3 +148,27 @@ Existing connections without an explicit method continue using SQL staging.
 The package version and Self Hosted header use the release version, starting
 with 0.4.0-cs.rc.20. This number identifies PBSGui, not the Rust compiler. Release
 stamping updates every workspace package and keeps third-party versions intact.
+
+### Run output and SQL maintenance
+
+Engine-owned output is available from the Running button, job details and each
+new history row's View log button. It includes scheduled runs and remains
+available after browser refresh or from another client. Output is bounded to
+2,000 entries / approximately 512 KiB per run; the latest 100 completed run files
+are retained. Active logs checkpoint every 10 seconds; engine restarts mark
+unfinished logs interrupted. Versions before this release did not save output.
+The controls reserve capacity independently of long backups and metadata reads.
+
+SQL Servers has a Refresh / repair metadata action for each saved connection,
+including VDI-only connections. Check the saved login first or choose a one-time
+SQL/Windows administrator. Preview lists the approved saved endpoints and checks
+CONTROL SERVER. Apply rechecks the preview before installing/verifying the
+scoped signed helpers. Temporary passwords are cleared on completion and close;
+saved credentials, existing backup accounts and pending files are preserved.
+Conflicting helper definitions require manual review. Repairing helpers does not
+mark an incomplete SQL backup completed or discard its recovery journal.
+
+Application updates names active jobs and retained SQL operation identifiers in
+its installation blockers. Show pending SQL uploads is available directly there.
+An incomplete operation requires SQL completion verification; a completed one
+requires upload/confirmation. Resume its job to reconcile using exact history.

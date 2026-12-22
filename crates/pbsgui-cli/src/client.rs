@@ -41,7 +41,7 @@ pub fn output(reply: &Reply, json: bool, reveal: bool, writer: &mut impl Write) 
             Reply::Pong => writeln!(writer, "Backup engine connected")?,
             Reply::Saved { id } => writeln!(writer, "Saved {}", safe(id))?,
             Reply::Deleted => writeln!(writer, "Deleted")?,
-            Reply::Accepted { job_id } => writeln!(writer, "Started {}", safe(job_id))?,
+            Reply::Accepted { job_id, .. } => writeln!(writer, "Started {}", safe(job_id))?,
             Reply::Progress { fraction, message } => {
                 writeln!(writer, "{:>3.0}% {}", fraction * 100.0, safe(message))?
             }
