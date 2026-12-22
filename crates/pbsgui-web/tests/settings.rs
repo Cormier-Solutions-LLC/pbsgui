@@ -703,3 +703,59 @@ async fn same_port_rebind_preserves_a_working_listener_when_another_address_is_b
     host.abort();
     let _ = host.await;
 }
+
+#[tokio::test]
+async fn desktop_engine_bearer_uses_the_same_redacted_host_settings_and_mutation_guards() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("web.json");
+    let mut config = Config::default();
+    let _engine = support::attach(&mut config);
+    config.rotate_key();
+    config.save(&path).unwrap();
+    let app = router_with_settings(config, path);
+    let make = |method: &str, token: &str, body: Value| {
+        Request::builder()
+            .method(method)
+            .uri("/api/settings")
+            .header("authorization", format!("Bearer {token}"))
+            .header("content-type", "application/json")
+            .header("x-pbsgui-client", "web")
+            .body(Body::from(body.to_string()))
+            .unwrap()
+    };
+    assert_eq!(
+        app.clone()
+            .oneshot(make("GET", &"b".repeat(64), Value::Null))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
+    let response = app
+        .clone()
+        .oneshot(make("GET", &"a".repeat(64), Value::Null))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    let view: Value = serde_json::from_slice(&bytes).unwrap();
+    assert!(view["saved"]["private_key"].is_null());
+    assert!(view["saved"]["access_key_hash"].is_null());
+    let mut changes = update(&view);
+    changes["session_minutes"] = json!(75);
+    let mut missing_guard = make("PUT", &"a".repeat(64), changes.clone());
+    missing_guard.headers_mut().remove("x-pbsgui-client");
+    assert_eq!(
+        app.clone().oneshot(missing_guard).await.unwrap().status(),
+        StatusCode::FORBIDDEN
+    );
+    let response = app
+        .oneshot(make("PUT", &"a".repeat(64), changes))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    let view: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(view["saved"]["session_minutes"], 75);
+    assert_eq!(view["restart_required"], true);
+}

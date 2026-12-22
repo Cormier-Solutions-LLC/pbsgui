@@ -181,6 +181,17 @@ pub struct JobRunRecord {
     pub finished: i64,
     pub status: String,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WebHostAction {
+    Get,
+    Save,
+    Certificate,
+    MachineCertificate,
+    Restart,
+    Test,
+    Firewall,
+}
 
 /// A backup encryption key, for display and import. `key` is the raw key the
 /// user copies into a password manager; `fingerprint` identifies which key a
@@ -1065,6 +1076,11 @@ pub enum Request {
     GetMetrics,
     GetTlsSettings,
     GetEngineControl,
+    WebHostSettings {
+        action: WebHostAction,
+        #[serde(default)]
+        data: serde_json::Value,
+    },
     GetCliComponent,
     PrepareCliComponent,
     InstallCliComponent,
@@ -1230,6 +1246,9 @@ pub enum Reply {
     EngineControl {
         view: serde_json::Value,
     },
+    WebHostSettings {
+        view: serde_json::Value,
+    },
     JobHistory {
         runs: Vec<JobRunRecord>,
     },
@@ -1282,6 +1301,7 @@ impl Reply {
             Reply::SqlProvisionPreview { .. }
                 | Reply::TlsSettings { .. }
                 | Reply::EngineControl { .. }
+                | Reply::WebHostSettings { .. }
                 | Reply::JobHistory { .. }
                 | Reply::SqlBackupSettings { .. }
                 | Reply::Updates { .. }
