@@ -3,6 +3,10 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+pub(crate) struct InfoHandler(pub std::sync::Arc<dyn Fn(&str) + Send + Sync>);
+impl std::fmt::Debug for InfoHandler {
+    fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result {f.write_str("InfoHandler")}
+}
 /// Context, that might be required to make sure we understand and are understood by the server
 #[derive(Debug)]
 pub(crate) struct Context {
@@ -28,6 +32,7 @@ pub(crate) struct Context {
     /// [`Config::lossy_utf16_decoding`](crate::Config::lossy_utf16_decoding) at
     /// connect time. Defaults to `false` (strict decoding).
     lossy_utf16: bool,
+    info_handler: Option<InfoHandler>,
 }
 
 impl Context {
@@ -50,8 +55,12 @@ impl Context {
             spn: None,
             command_timeout: None,
             lossy_utf16: false,
+            info_handler: None,
         }
     }
+
+    pub(crate) fn set_info_handler(&mut self,handler:Option<InfoHandler>) {self.info_handler=handler;}
+    pub(crate) fn report_info(&self,message:&str) {if let Some(handler)=&self.info_handler {(handler.0)(message);}}
 
     pub fn next_packet_id(&mut self) -> u8 {
         let id = self.packet_id;

@@ -1,10 +1,12 @@
-## PBSGui 0.4.0-cs.rc.25
+## PBSGui 0.4.0-cs.rc.26
 
-- Job details include **Reset backups to day 0**, with a reviewed preview and exact `CONFIRM` entry. It clears local tracking and requires a new full on the next run. Destination backups, staged payloads, history and detailed logs remain available. Original tracking is archived for recovery.
-- Reset refuses running jobs, active SQL operations and shared SQL checkpoints. Interrupted resets can resume, while new runs remain blocked until the reset completes. Existing schedules remain in control of the next run.
-- Web and desktop share a startup health screen. Sign-in waits for the engine and local authentication readiness, with automatic single-flight retries.
-- Every shared JavaScript/CSS URL carries the release version. Open web pages refresh after the server version changes; main pages and assets remain served with no-store headers.
-- The job editor uses matching tabs and a persistent Back / Cancel / Save footer. Generic starting/running progress placeholders are hidden; staged SQL backups report the active database/phase.
-- Missing-history refresh errors open the recovery section without suggesting that already-approved administrator credentials are insufficient.
+- Settings → Logging adds **Display & progress**, **Syslog forwarding**, and **Retention & cleanup** tabs in the shared web/desktop UI.
+- SQL staging and VDI backups capture SQL Server informational messages, configurable percentage reports and quiet-period heartbeats. No additional runtime SQL privileges are needed.
+- Run output shows elapsed time, historical average, estimated remaining time and estimated finish. Estimates use successful comparable committed backups and show learning/overrun states honestly.
+- Configure UDP, TCP or certificate-verified TLS syslog with a test action and delivery counters. Bounded background forwarding cannot hold backups open.
+- Configure detailed-log age, per-job count, total storage target and periodic cleanup. Explicit purge requires exact `CONFIRM`. Active/unreconciled output and SQL recovery files are preserved.
+- Detailed-log cleanup retains run history, success/failure messages and duration summaries. Purged run views say **Detailed logs were purged.**
 
-Targeted reset, authorization, UI and HTTP tests cover confirmation, preservation and readiness. Live production SQL recovery and native desktop installation were not exercised locally. Installer extraction/hash verification remains required before publication. Detailed SQL INFO output, runtime estimates, and the Logging settings panel are a separate follow-up.
+Validation: engine, HTTP and shared UI tests; SQL INFO wire fixture; UDP/TCP/TLS loopback receivers; responsive browser fixtures. Production SQL/VDI and external syslog delivery remain environment qualification work. Expedited publishing skips optional release validation; installer payload extraction/hash verification still runs.
+
+See [logging documentation](https://github.com/Cormier-Solutions-LLC/pbsgui/blob/main/docs/LOGGING.md).

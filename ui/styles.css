@@ -1416,3 +1416,9 @@ button.running {
 #job-editor-actions #wiz-back { margin-right:auto; }
 
 #job-reset > h2 { display:none; }
+
+.run-timing { display:flex; flex-wrap:wrap; gap:10px 24px; padding:12px 0; color:var(--muted); }
+#logging-panel .settings-status, #logging-panel p, #logging-panel textarea { overflow-wrap:anywhere; }
+#logging-panel-dialog { grid-template-columns:minmax(0,1fr); }
+#logging-panel-dialog .cui-form-dialog-header { min-width:0; }
+#logging-panel-dialog .cui-form-dialog-header > button { flex-shrink:0; }

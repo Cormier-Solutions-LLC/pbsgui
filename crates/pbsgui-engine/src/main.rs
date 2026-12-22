@@ -23,6 +23,8 @@ mod handler;
 mod integrations;
 mod jobhistory;
 mod joblog;
+mod logging;
+mod jobruntime;
 mod jobstore;
 mod jobreset;
 mod metrics;
@@ -370,6 +372,7 @@ mod instance_tests {
 
 /// Run the scheduler and the IPC server until the process stops.
 pub(crate) async fn run_engine(store: Arc<JobStore>, socket: &str) -> anyhow::Result<()> {
+    logging::start(store.clone());
     updates::initialize();
     tokio::spawn(updates::run());
     let auth = auth::Auth::machine()?;

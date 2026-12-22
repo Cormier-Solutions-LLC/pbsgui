@@ -19,3 +19,5 @@
 - [Local accounts and roles](Local-Accounts)
 - [Proxmox VE sign-in](Proxmox-Authentication)
 - [SQL credentials and native staging](SQL-Credentials)
+
+- [Job logging and runtime estimates]({{repo}}/blob/{{branch}}/docs/LOGGING.md)

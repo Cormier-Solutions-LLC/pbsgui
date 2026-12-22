@@ -1068,6 +1068,7 @@ function renderRunStop(run) {
 }
 
 // Repaint the panel (title, progress, log, stop) from a run's buffered state.
+function renderSelectedRunTiming(){const run=runs.get(selectedRunId);if(run)window.JobTiming?.render(el("run-timing"),run);}
 function renderRunPanel() {
   const run = runs.get(selectedRunId);
   if (!run) return;
@@ -1079,12 +1080,14 @@ function renderRunPanel() {
   log.textContent = run.logText;
   log.scrollTop = log.scrollHeight;
   renderRunStop(run);
+  renderSelectedRunTiming();
 }
 
 function selectRun(runId) {
   selectedRunId = runId;
   renderRunTabs();
   renderRunPanel();
+  const run=runs.get(runId);if(run?.output&&!run.running)refreshMonitorOutput(run);
 }
 
 // Open the output for a running job (a card's "Running..." button): its live
@@ -1135,7 +1138,7 @@ async function refreshMonitorOutput(run) {
     const view=await run.output.read();
     if(!runs.has(run.runId))return true;
     if(view.unavailable){run.logText=view.status+"\n";if(run.runId===selectedRunId)renderRunPanel();return false;}
-    run.engineRunId=view.run_id;run.started=view.started;
+    run.engineRunId=view.run_id;run.started=view.started;run.timing=view.timing;run.display=view.display;run.timingReceived=Date.now();
     run.logText=run.output.text;run.logError=null;
     const live=engineRunning.get(run.jobId);
     if(view.running) {
@@ -1359,25 +1362,27 @@ function streamRun(title, command, args) {
   channel.onmessage = (reply) => {
     switch (reply.reply) {
       case "accepted":
-        if(reply.run_id){run.engineRunId=reply.run_id;run.started=reply.started;appendRunLog(run,"Run ID: "+reply.run_id);}
+        if(reply.run_id){run.engineRunId=reply.run_id;run.started=reply.started;if(cancellable&&window.JobRunLogs){run.output=window.JobRunLogs.create(run.jobId,reply.run_id);run.monitor=true;refreshMonitorOutput(run);}else appendRunLog(run,"Run ID: "+reply.run_id);}
         else appendRunLog(run, "accepted: " + reply.job_id);
         break;
       case "log":
-        appendRunLog(run, reply.line);
+        if(!run.output)appendRunLog(run, reply.line);
         break;
       case "progress":
-        setRunProgress(run, reply.fraction, reply.message);
+        if(run.running)setRunProgress(run, reply.fraction, reply.message);
         break;
       case "finished":
         setRunProgress(run, reply.success ? 1 : 0, reply.message);
         appendRunLog(run, (reply.success ? "OK: " : /\bcancell?ed\b/i.test(reply.message) ? "CANCELLED: " : "FAILED: ") + reply.message);
         finishRun(run, reply.success);
+        if(run.output)refreshMonitorOutput(run);
         loadJobs();
         break;
       case "error":
         appendRunLog(run, "error: " + reply.message);
         setRunProgress(run, 0, reply.message);
         finishRun(run, false);
+        if(run.output)refreshMonitorOutput(run);
         loadJobs();
         break;
     }
@@ -3148,3 +3153,6 @@ window.addEventListener("DOMContentLoaded", async () => {
   // started in the background, so opening the app shows a backup still running.
   startRunningPoll();
 });
+
+window.addEventListener("pbsgui-logs-cleaned",async()=>{for(const run of runs.values()){if(run.output)await refreshMonitorOutput(run);}});
+window.addEventListener("pbsgui-logging-changed",async()=>{for(const run of runs.values()){if(run.output)await refreshMonitorOutput(run);}});
