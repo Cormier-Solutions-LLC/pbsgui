@@ -1432,3 +1432,82 @@ button.running {
 .chip-paused { color:var(--warn); }
 
 .job-card[data-pause-state="paused"] .job-error { display:none; }
+
+/* Progress gets its own full-width row; the status is replaced rather than appended. */
+.job-card { flex-wrap:wrap; }
+.job-card > .job-running { flex:0 0 100%; display:flex; flex-direction:column; align-items:stretch; gap:6px; order:5; }
+.job-card > .job-running .mini-track { flex:none; width:100%; }
+.job-card > .job-running .mini-msg { white-space:normal; overflow-wrap:anywhere; background:transparent; }
+#run .log { height:auto; min-height:0; max-height:40dvh; }
+#run .progress-wrap { flex-wrap:wrap; }
+#run .progress-track { flex:0 0 100%; order:0; }
+#run #progress-label { flex:1; order:1; }
+#run #run-stop { order:2; }
+
+#job-details-dialog { grid-template-columns:minmax(0,1fr); }
+#job-details-actions { flex-wrap:wrap; }
+.history-filters { display:flex; flex-wrap:wrap; gap:12px; align-items:end; margin-top:16px; }
+.history-filters label { margin:0; min-width:140px; }
+.run-history-grid { table-layout:fixed; width:100%; min-width:660px; }
+.run-history-grid th { white-space:nowrap; }
+.run-history-grid th:first-child { width:210px; }
+.run-history-grid th:nth-child(2) { width:125px; }
+.run-history-grid th:last-child { width:100px; }
+.run-history-grid .history-date, .run-history-grid .history-duration, .history-actions { white-space:nowrap; }
+.history-result span { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.icon-button { width:34px; height:34px; padding:7px; display:inline-flex; align-items:center; justify-content:center; margin-right:4px; }
+.icon-button svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+
+.run-heading,.running-dock-heading {display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.run-heading h2 {margin-block:12px}
+.job-estimation {font-size:.8rem;white-space:nowrap}
+body main {padding-bottom:var(--running-dock-height,0px)}
+#running-dock {position:fixed;bottom:0;left:0;right:0;z-index:50;background:var(--panel,#25282f);border-top:1px solid var(--border,#3b3e47);padding:8px 20px 10px;box-shadow:0 -3px 15px #0003;max-height:35dvh;overflow:auto}
+#running-dock[hidden] {display:none}
+.running-dock-tabs {display:flex;gap:6px;overflow-x:auto;padding-bottom:6px}
+.running-dock-tabs button {white-space:nowrap;padding:6px 12px}
+.running-dock-tabs [aria-selected=true] {border-color:var(--accent,#ef8300);color:var(--accent,#ef8300)}
+.running-dock-heading {font-size:.9rem}.running-dock-heading button{margin-left:auto;padding:5px 12px}
+.dock-track {height:5px;border-radius:4px;background:var(--bg,#1e2026);margin:8px 0;overflow:hidden}
+.dock-track>div{height:100%;background:var(--accent,#ef8300)}
+.dock-status,.dock-phase {font-size:.85rem;overflow-wrap:anywhere}.dock-phase{margin-top:4px}
+.upgrade-status {position:fixed;inset:0;z-index:10000;display:grid;place-items:center;background:var(--bg,#1e2026);padding:24px}.upgrade-status[hidden]{display:none}.upgrade-status .startup-card{max-width:650px}
+.job-action-dialog {max-width:620px}.job-action-dialog label.check{display:flex;align-items:center;gap:10px;margin:16px 0}
+#sqln-cleanup-kinds{display:flex;gap:20px;flex-wrap:wrap}.sql-recovery-options{margin-top:20px}
+
+.report-summary {display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:14px}
+.report-summary article {display:flex;flex-direction:column;gap:8px}.report-summary strong{font-size:1.35rem}
+.report-day {display:grid;grid-template-columns:110px minmax(20px,1fr) 150px;gap:12px;align-items:center;font-size:.85rem;margin:8px 0}
+.report-day-bar {height:12px;background:var(--accent);border-radius:3px}
+#reports-view .data-grid th {white-space:nowrap}#reports-view td {max-width:400px}
+.report-result {display:block;max-width:500px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.report-runs td:first-child {white-space:nowrap}.report-runs table{min-width:1000px}
+
+.history-pagination {display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 0}
+.history-pagination label{display:flex;align-items:center;gap:8px;margin:0}.history-pagination select{width:auto}
+.history-pagination [role=status]{margin-left:auto;font-size:.85rem;color:var(--muted)}
+#running-dock{display:flex;flex-direction:column;padding-top:14px;min-height:140px;max-height:70dvh;overflow:hidden}
+.running-dock-resize{position:absolute;top:0;left:0;right:0;height:12px;cursor:ns-resize;touch-action:none}
+.running-dock-resize::after{content:"";position:absolute;left:calc(50% - 25px);top:4px;width:50px;height:3px;background:var(--muted);border-radius:3px}
+.running-dock-resize:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.running-dock-body{display:flex;flex-direction:column;min-height:0;flex:1}
+#running-dock .dock-log{height:auto;min-height:0;flex:1;margin-top:8px;font-size:.8rem;padding:8px;white-space:pre-wrap;overflow-wrap:anywhere}
+.running-dock-tabs{flex-shrink:0}.dock-track{flex-shrink:0}.dock-status{max-height:3em;overflow:auto}.dock-phase{flex-shrink:0}
+
+/* The main scroll viewport ends above the dock, rather than scrolling behind it. */
+main.content {min-height:0;margin-bottom:var(--running-dock-height,0px);padding-bottom:22px}
+.app-banner {flex-shrink:0}
+.running-dock-toolbar{display:flex;align-items:center;gap:12px;flex-shrink:0}
+.running-dock-toolbar .running-dock-tabs{flex:1;min-width:0}.dock-toggle{flex-shrink:0;padding:5px 12px}
+#running-dock[data-minimized=true]{min-height:48px;max-height:84px;padding-top:8px;padding-bottom:4px}
+.running-dock-body[hidden],.running-dock-resize[hidden]{display:none}
+
+.dock-actions{display:flex;gap:8px;margin-left:auto}.dock-actions button{padding:5px 12px}
+#run-dialog .cui-form-dialog-body{max-height:75dvh}#run-dialog #run{margin-top:0;border-top:0;padding-top:0}
+
+.upgrade-status {margin:0;border:0;width:100vw;max-width:none;height:100dvh;max-height:none;color:var(--text)}
+
+.running-dock-toolbar .dock-actions {margin-left:0;flex-shrink:0}.dock-actions[hidden]{display:none}
+.running-dock-toolbar .dock-toggle {width:32px;height:32px;padding:6px;margin:0}
+#running-dock[data-minimized=true] .running-dock-toolbar {cursor:pointer}
+@media(max-width:640px){.running-dock-toolbar{flex-wrap:wrap;gap:6px}.running-dock-toolbar .running-dock-tabs{flex:1 1 calc(100% - 40px);order:0}.running-dock-toolbar .dock-toggle{order:1}.running-dock-toolbar .dock-actions{order:2;width:100%;justify-content:flex-end}}

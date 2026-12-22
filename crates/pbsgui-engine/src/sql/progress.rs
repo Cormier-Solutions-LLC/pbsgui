@@ -3,11 +3,19 @@ use pbsgui_ipc::Reply;
 use std::{
     sync::{
         atomic::{AtomicU32, Ordering},
-        Arc,
+        Arc, Mutex,
     },
     time::Instant,
 };
 use tokio::sync::mpsc::Sender;
+pub fn hms(seconds: u64) -> String {
+    format!(
+        "{}h {:02}m {:02}s",
+        seconds / 3600,
+        seconds % 3600 / 60,
+        seconds % 60
+    )
+}
 pub fn percent(message: &str) -> Option<u32> {
     let lower = message.to_ascii_lowercase();
     if !lower.contains("percent processed") {
@@ -27,6 +35,7 @@ pub struct Monitor {
     started: Instant,
     percent: Arc<AtomicU32>,
     heartbeat: u64,
+    last_message: Arc<Mutex<String>>,
 }
 impl Monitor {
     pub fn new(job: &str, database: &str, events: &Sender<Reply>) -> Self {
@@ -37,6 +46,7 @@ impl Monitor {
             started: Instant::now(),
             percent: Arc::new(AtomicU32::new(u32::MAX)),
             heartbeat: crate::logging::capture().heartbeat_seconds,
+            last_message: Arc::new(Mutex::new(String::new())),
         }
     }
     pub fn handler(&self) -> impl Fn(&str) + Send + Sync + 'static {
@@ -46,25 +56,25 @@ impl Monitor {
         let progress = self.percent.clone();
         let started = self.started;
         let capture = crate::logging::capture().sql_messages;
+        let last_message = self.last_message.clone();
         move |message| {
             let message = message.chars().take(4096).collect::<String>();
+            {
+                let mut previous = last_message.lock().unwrap();
+                if *previous == message {
+                    return;
+                }
+                previous.clone_from(&message);
+            }
             if let Some(value) = percent(&message) {
-                progress.store(value, Ordering::Relaxed);
+                if progress.swap(value, Ordering::Relaxed) == value {
+                    return;
+                }
                 let elapsed = started.elapsed().as_secs();
-                let remaining = if elapsed > 0 && value > 0 && value < 100 {
-                    format!(
-                        "; phase estimate ~{}s remaining",
-                        elapsed
-                            .saturating_mul(u64::from(100 - value))
-                            .div_ceil(u64::from(value))
-                    )
-                } else {
-                    String::new()
-                };
-                let label=format!("SQL BACKUP [{database}]: {value}% reported by SQL Server; elapsed {elapsed}s{remaining}");
+                let label=format!("SQL BACKUP [{database}]: {value}% reported; phase elapsed {}",hms(elapsed));
                 crate::backup::set_run_status(&job, value as f32 / 100.0, &label);
                 if events
-                    .try_send(Reply::Progress {
+                    .try_send(Reply::Heartbeat {
                         fraction: value as f32 / 100.0,
                         message: label,
                     })
@@ -73,7 +83,7 @@ impl Monitor {
                     crate::logging::sql_message_dropped();
                 }
             }
-            if capture {
+            if capture || percent(&message).is_some() {
                 let category = if percent(&message).is_some() {
                     "SQL progress"
                 } else {
@@ -102,9 +112,9 @@ impl Monitor {
             tokio::select! {biased;result=&mut future=>return result,_=interval.tick()=>{
              let elapsed=self.started.elapsed().as_secs();let percent=self.percent.load(Ordering::Relaxed);
              let detail=if percent<=100{format!("last SQL report {percent}%")}else{"waiting for SQL Server's first progress report".into()};
-             let line=format!("Progress: SQL BACKUP [{}] is still executing; elapsed {elapsed}s; {detail}. Cancellation remains available.",self.database);
-             let _=self.events.try_send(Reply::Log{line});
-             if percent==u32::MAX {let label=format!("SQL BACKUP [{}] executing; elapsed {elapsed}s; waiting for SQL progress",self.database);crate::backup::set_run_status(&self.job,0.0,&label);let _=self.events.try_send(Reply::Progress{fraction:0.0,message:label});}
+             let label=format!("SQL BACKUP [{}] executing; elapsed {}; {detail}",self.database,hms(elapsed));
+             crate::backup::set_run_status(&self.job,if percent<=100{percent as f32/100.0}else{0.0},&label);
+             let _=self.events.try_send(Reply::Heartbeat{fraction:if percent<=100{percent as f32/100.0}else{0.0},message:label});
             }}
         }
     }

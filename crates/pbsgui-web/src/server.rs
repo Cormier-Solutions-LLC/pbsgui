@@ -151,6 +151,11 @@ fn configured_router(config: Config, settings: Option<crate::settings::Context>)
         .route("/logging.js",get(||async{asset("text/javascript; charset=utf-8",include_str!("../../../ui/logging.js"))}))
         .route("/component-versions.js",get(||async{asset("text/javascript; charset=utf-8",include_str!("../../../ui/component-versions.js"))}))
         .route("/job-pause.js",get(||async{asset("text/javascript; charset=utf-8",include_str!("../../../ui/job-pause.js"))}))
+        .route("/run-history.js",get(||async{asset("text/javascript; charset=utf-8",include_str!("../../../ui/run-history.js"))}))
+        .route("/reports.js",get(||async{asset("text/javascript; charset=utf-8",include_str!("../../../ui/reports.js"))}))
+        .route("/job-actions.js",get(||async{asset("text/javascript; charset=utf-8",include_str!("../../../ui/job-actions.js"))}))
+        .route("/running-dock.js",get(||async{asset("text/javascript; charset=utf-8",include_str!("../../../ui/running-dock.js"))}))
+        .route("/upgrade-status.js",get(||async{asset("text/javascript; charset=utf-8",include_str!("../../../ui/upgrade-status.js"))}))
         .route("/job-timing.js",get(||async{asset("text/javascript; charset=utf-8",include_str!("../../../ui/job-timing.js"))}))
         .route("/startup-health.js",get(||async{asset("text/javascript; charset=utf-8",include_str!("../../../ui/startup-health.js"))}))
         .route("/job-reset.js",get(||async{asset("text/javascript; charset=utf-8",include_str!("../../../ui/job-reset.js"))}))
@@ -716,7 +721,7 @@ async fn download_cli(State(app): State<App>, headers: HeaderMap) -> Response {
 fn request_budget(request: &EngineRequest) -> (u8, Duration) {
     use EngineRequest::*;
     match request {
-        ListRunning | CancelJob { .. } | ListSqlPending | GetJobRunLog { .. } | GetJobHistory { .. }
+        ListRunning | CancelJob { .. } | CancelJobWithOptions { .. } | ListSqlPending | GetJobRunLog { .. } | GetJobHistory { .. }
         | ListJobs | GetEngineControl | GetSqlBackupSettings | SaveSqlBackupSettings { .. }
             => (0, Duration::from_secs(30)),
         RunJob { .. } | Restore { .. } | RestoreSql { .. } | RestoreSqlToFile { .. }

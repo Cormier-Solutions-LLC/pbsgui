@@ -165,8 +165,8 @@ async fn save_job(job: Job) -> Result<String, String> {
 
 /// Delete a job.
 #[tauri::command]
-async fn delete_job(id: String) -> Result<(), String> {
-    let replies = request_all(Request::DeleteJob { id }).await?;
+async fn delete_job(id: String,confirmation:String,remove_staged_data:bool) -> Result<(), String> {
+    let replies = request_all(Request::DeleteJob { id,confirmation,remove_staged_data }).await?;
     match first_error(&replies) {
         Some(err) => Err(err),
         None => Ok(()),

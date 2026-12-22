@@ -49,6 +49,9 @@ struct Journal {
     uploaded: bool,
     #[serde(default)]
     known_failed: bool,
+    #[serde(default)] run_id:Option<String>,
+    #[serde(default)] cancelled:bool,
+    #[serde(default)] origin:String,
 }
 #[derive(Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -81,6 +84,7 @@ pub struct State {
 }
 
 mod reconciliation;
+pub(crate) mod maintenance;
 mod reset;
 pub(crate) use reset::reset_files;
 pub use reconciliation::reconcile;
@@ -202,6 +206,7 @@ pub(crate) fn recovery_compatible(old: &SqlConnection, new: &SqlConnection) -> b
     fn stable(connection: &SqlConnection) -> Value {
         let mut value = serde_json::to_value(connection).expect("SQL profile serialization");
         value.as_object_mut().unwrap().remove("name");
+        value.as_object_mut().unwrap().remove("recovery_policy");
         value
             .as_object_mut()
             .unwrap()
@@ -678,6 +683,7 @@ async fn complete_metadata(
     password: Option<&str>,
     j: &mut Journal,
 ) -> anyhow::Result<()> {
+    validate_refresh_source(connection,&j.source)?;
     let target = recovery_target(connection, &j.source);
     let mut client = connect_target(connection, password, &target).await?;
     let (meta, active) = read_meta(&mut client, j).await?;
@@ -719,7 +725,7 @@ async fn issue(
         store(j)?;
         return Err(error.into());
     }
-    crate::backup::report_phase(events,&j.job_id,format!("Verifying exact SQL completion metadata for [{}]",j.database)).await;
+    crate::backup::report_sql_phase(events,&j.job_id,&j.database,"verify",format!("Verifying exact SQL completion metadata for [{}]",j.database)).await;
     complete_metadata(connection, password, j).await
 }
 fn staged_file(j: &Journal) -> anyhow::Result<PathBuf> {
@@ -819,6 +825,7 @@ async fn upload(
     events: &Sender<Reply>,
     cancel: &CancellationToken,
 ) -> anyhow::Result<BackupStats> {
+    crate::backup::report_sql_phase(events,&j.job_id,&j.database,"commit",format!("Verifying staging file and committing [{}] to its backup destination",j.database)).await;
     if j.sha256.is_empty() {
         let (bytes, hash) = source_info(j).await?;
         ensure!(bytes > 0, "SQL staging file is empty");
@@ -940,10 +947,7 @@ async fn upload(
         )?;
         j.uploaded = true;
         store(j)?;
-        Ok(BackupStats {
-            bytes: j.bytes,
-            ..Default::default()
-        })
+        Ok(BackupStats {bytes:j.bytes,stored_bytes:j.bytes,uploaded_bytes:j.bytes,..Default::default()})
     }
 }
 async fn finish(j: &Journal) -> anyhow::Result<()> {
@@ -971,6 +975,7 @@ async fn finish(j: &Journal) -> anyhow::Result<()> {
         crate::sqlsched::record_full(&j.job_id, crate::config::unix_now());
     }
     save(&checkpoint_path(&j.connection_id, &j.database), &checkpoint)?;
+    maintenance::after_full(j)?;
     remove_source(j).await?;
     std::fs::remove_file(journal_path(&j.connection_id, &j.database))?;
     Ok(())
@@ -996,8 +1001,10 @@ async fn one(
     let _guard = gate.lock().await;
     if let Some(mut journal) = load::<Journal>(&journal_path(&connection.id, database))? {
         ensure!(journal.version==1&&journal.job_id==job,"An unresolved backup for this database belongs to another job; retry that job before creating more backups");
+        validate_refresh_source(connection,&journal.source)?;
+        journal.run_id=crate::backup::running_snapshot().iter().find(|r|r.job_id==job).map(|r|r.run_id.clone());store(&journal)?;
         let mut failed_without_completion = false;
-        if journal.meta.is_none() && journal.known_failed {
+        if journal.meta.is_none() && (journal.known_failed||connection.recovery_policy.retry_full_after_failure) {
             let target = recovery_target(connection, &journal.source);
             let mut client = connect_target(connection, password, &target).await?;
             let (meta, active) = read_meta(&mut client, &journal).await?;
@@ -1006,16 +1013,15 @@ async fn one(
                 journal.meta = Some(meta);
                 store(&journal)?;
             } else {
-                failed_without_completion = true;
+                let (again,active)=read_meta(&mut client,&journal).await?;ensure!(!active,"The previous SQL operation became active");
+                if let Some(meta)=again{journal.meta=Some(meta);store(&journal)?;}else{failed_without_completion = true;}
             }
         }
         if failed_without_completion {
-            remove_source(&journal).await?;
-            std::fs::remove_file(journal_path(&connection.id, database))?;
-            let mut checkpoint =
-                load::<Checkpoint>(&checkpoint_path(&connection.id, database))?.unwrap_or_default();
-            checkpoint.full_uploaded = false;
-            save(&checkpoint_path(&connection.id, database), &checkpoint)?;
+            maintenance::retain(&journal)?;
+            crate::joblog::logs().recovery_full(job);
+            crate::jobpause::pauses().note_warning(job)?;
+            let _=events.send(Reply::Log{line:format!("Warning: retained failed SQL operation {} for [{database}]; taking a fresh full backup",journal.operation)}).await;
         } else {
             if journal.meta.is_none() {
                 complete_metadata(connection, password, &mut journal).await?;
@@ -1214,13 +1220,13 @@ async fn create_and_upload(
         sha256: String::new(),
         uploaded: false,
         known_failed: false,
+        run_id:crate::backup::running_snapshot().iter().find(|r|r.job_id==job).map(|r|r.run_id.clone()),cancelled:false,origin:"staging".into(),
     };
     let command_timeout = super::settings::timeout(connection.backup_timeout_seconds)?;
     store(&journal)?;
-    let _=events.send(Reply::Log{line:format!("SQL staging {:?} backup of [{database}] on {} (operation {}); completed files remain staged until destination commit",kind,journal.source.server,journal.operation)}).await;
-    crate::backup::report_phase(events,job,format!("SQL staging {:?} backup of [{database}] on {}",kind,journal.source.server)).await;
+    crate::backup::report_sql_phase(events,job,database,"backup",format!("SQL staging {:?} backup of [{database}] on {} (operation {})",kind,journal.source.server,journal.operation)).await;
     tokio::select! {r=issue(connection,password,&mut journal,&mut client,command_timeout,events)=>r?,_=cancel.cancelled()=>anyhow::bail!("SQL operation cancelled; its journal was preserved for reconciliation before any further backup")};
-    crate::backup::report_phase(events,job,format!("Verifying and uploading [{database}] to its backup destination")).await;
+
     let stats = upload(&mut journal, crypt, compress, events, cancel).await?;
     finish(&journal).await?;
     Ok(stats)
@@ -1252,22 +1258,19 @@ pub async fn backup_job(
         if cancel.is_cancelled() {
             anyhow::bail!("Cancelled; completed pending backups are preserved");
         }
-        match crate::jobpause::pauses().database(job,database,async {one(
-            &connection,
-            password.as_deref(),
-            database,
-            plan,
-            run,
-            server,
-            backup_id,
-            job,
-            folder,
-            crypt.clone(),
-            compress,
-            events,
-            cancel,
-        )
-        .await.map(Some)}).await
+        let attempt=||async {one(&connection,password.as_deref(),database,plan,run,server,backup_id,job,folder,crypt.clone(),compress,events,cancel).await};
+        let result=crate::jobpause::pauses().database(job,database,async {
+            match attempt().await {
+                Ok(stats)=>Ok(Some(stats)),
+                Err(error) if connection.recovery_policy.retry_full_after_failure&&!cancel.is_cancelled()&&!crate::jobpause::pauses().requested(job)?=>{
+                    let _=events.send(Reply::Log{line:format!("Warning [{database}]: {error:#}; checking retained operation before one full retry")}).await;
+                    crate::jobpause::pauses().note_warning(job)?;
+                    one(&connection,password.as_deref(),database,plan,crate::backup::SqlRun::Full,server,backup_id,job,folder,crypt.clone(),compress,events,cancel).await.map(Some)
+                },
+                Err(error)=>Err(error),
+            }
+        }).await;
+        match result
         {
             Ok(Some(stats)) => {
                 completed += 1;

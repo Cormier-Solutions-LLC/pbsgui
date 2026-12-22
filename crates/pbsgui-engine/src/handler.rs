@@ -39,6 +39,8 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
         return;
     }
     match request {
+        Request::GetReports{days,job_id}=>{let reply=crate::reports::view(store.clone(),days,job_id).await.map(|view|Reply::Reports{view}).unwrap_or_else(|e|Reply::Error{message:format!("{e:#}")});let _=responder.send(&reply).await;}
+        Request::GetStorageReport=>{let reply=crate::reports::storage::view(store.clone()).await.map(|view|Reply::Reports{view}).unwrap_or_else(|e|Reply::Error{message:format!("{e:#}")});let _=responder.send(&reply).await;}
         Request::GetComponentVersions=>{let _=responder.send(&Reply::ComponentVersions{view:serde_json::json!({"engine_version":env!("CARGO_PKG_VERSION"),"engine_build":option_env!("PBSGUI_BUILD").unwrap_or("dev")})}).await;}
         Request::GetJobPauses=>{let result=crate::jobpause::pauses().view(&store.list()).map(|view|Reply::JobPauses{view}).unwrap_or_else(|e|Reply::Error{message:format!("{e:#}")});let _=responder.send(&result).await;}
         Request::PauseJob{id}=>{let result=store.get(&id).context("Job not found").and_then(|job|crate::jobpause::pauses().request(&job)).map(|view|Reply::JobPauses{view}).unwrap_or_else(|e|Reply::Error{message:format!("{e:#}")});let _=responder.send(&result).await;}
@@ -345,9 +347,9 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
         }
 
         Request::GetJobRunLog {job_id,run_id,after} => {
-            let reply=store.get(&job_id).ok_or_else(||anyhow::anyhow!("No such job")).and_then(|_|{
+            let reply=(store.get(&job_id).is_some()||crate::jobmaintenance::archived().is_ok_and(|jobs|jobs.iter().any(|j|j.id==job_id))).then_some(()).ok_or_else(||anyhow::anyhow!("No such job")).and_then(|_|{
                 let mut view=crate::joblog::logs().view(&job_id,run_id.as_deref(),after)?;
-                let history=store.history(&job_id).unwrap_or_default();
+                let history=if store.get(&job_id).is_some(){store.history(&job_id)}else{store.archived_history(&job_id)}.unwrap_or_default();
                 anyhow::ensure!(view["purged"]!=true||history.iter().any(|r|r.run_id.as_deref()==view["run_id"].as_str()),"Run output is unavailable and no retained outcome identifies this run");
                 crate::jobruntime::enrich(&mut view,&history,unix_now());Ok(view)
             }).map(|view|Reply::JobRunLog {view}).unwrap_or_else(|error|Reply::Error {message:format!("{error:#}")});
@@ -373,6 +375,7 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
         }
 
         Request::SaveJob { job } => {
+            if crate::jobmaintenance::deleted(&job.id){let _=responder.send(&Reply::Error{message:"This job ID was deleted; create a new job instead".into()}).await;return;}
             let id = job.id.clone();
             // Refuse a job whose PBS snapshot groups would collide with its own
             // or another job's (interleaved chains corrupt restore windows).
@@ -391,17 +394,24 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
             let _ = responder.send(&saved_reply(id, result)).await;
         }
 
-        Request::DeleteJob { id } => {
-            // Remove the job's encryption key too; nothing else references it.
-            let _ = enckey::clear(&id);
-            let _ = secrets::delete(&crate::configuration::password_key(&id));
-            let _ = responder.send(&deleted_reply(store.delete(&id))).await;
+        Request::DeleteJob { id,confirmation,remove_staged_data } => {
+            let reply=crate::jobmaintenance::delete(&store,&id,&confirmation,remove_staged_data).await.map(|view|Reply::JobReset{view}).unwrap_or_else(|e|Reply::Error{message:format!("{e:#}")});let _=responder.send(&reply).await;
         }
 
         Request::RunJob { id } => {
             run_job(store, id, responder).await;
         }
 
+        Request::CancelJobWithOptions {id,retain_incomplete,keep_finished_staged} => {
+            let result=async {
+                anyhow::ensure!(store.get(&id).is_some(),"Job not found");
+                let run=backup::running_snapshot().into_iter().find(|r|r.job_id==id).map(|r|r.run_id).or_else(||store.history(&id).ok().and_then(|h|h.into_iter().next().and_then(|r|r.run_id)));
+                crate::sql::native::maintenance::cancelled(&id,run,retain_incomplete,keep_finished_staged)?;
+                let paused=crate::jobpause::pauses().cancel(&id)?;let running=backup::cancel_job(&id);
+                if paused&&!running{store.record_run_with_id(&id,unix_now(),"cancelled".into(),None)?;}
+                Ok::<_,anyhow::Error>(Reply::Finished{success:running||paused,message:if running{"Cancellation requested. Staging cleanup, if selected, waits for confirmed inactivity; history and destination backups are preserved.".into()}else if paused{"Paused continuation cancelled; selected staging cleanup is queued.".into()}else{"No run is in progress".into()}})
+            }.await;let _=responder.send(&result.unwrap_or_else(|e|Reply::Error{message:format!("{e:#}")})).await;
+        }
         Request::CancelJob { id } => {
             let pause_cancelled=match crate::jobpause::pauses().cancel(&id){Ok(value)=>value,Err(error)=>{let _=responder.send(&Reply::Error{message:format!("{error:#}")}).await;return;}};
             let running = backup::cancel_job(&id);
@@ -420,9 +430,11 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
         }
 
         Request::ListRunning => {
+            let mut jobs=backup::running_snapshot();
+            for run in &mut jobs {if let Ok(mut view)=crate::joblog::logs().view(&run.job_id,Some(&run.run_id),u64::MAX){crate::jobruntime::enrich(&mut view,&store.history(&run.job_id).unwrap_or_default(),unix_now());run.timing=Some(view["timing"].clone());run.phase=Some(view["phase"].clone());}}
             let _ = responder
                 .send(&Reply::Running {
-                    jobs: backup::running_snapshot(),
+                    jobs,
                 })
                 .await;
         }
@@ -883,11 +895,11 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
 // Keep its destination, encryption key and source profile stable until commit.
 fn protect_pending(store: &JobStore, request: &Request) -> anyhow::Result<()> {
     use crate::sql::native;
-    let paused_job=match request{Request::SaveJob{job}|Request::SaveConfigurationJob{job,..}=>Some(job.id.as_str()),Request::DeleteJob{id}=>Some(id.as_str()),Request::ResetJobBackups{job_id,..}|Request::GenerateEncryptionKey{job_id}|Request::ImportEncryptionKey{job_id,..}|Request::ClearEncryptionKey{job_id}=>Some(job_id.as_str()),_=>None};
+    let paused_job=match request{Request::SaveJob{job}|Request::SaveConfigurationJob{job,..}=>Some(job.id.as_str()),Request::ResetJobBackups{job_id,..}|Request::GenerateEncryptionKey{job_id}|Request::ImportEncryptionKey{job_id,..}|Request::ClearEncryptionKey{job_id}=>Some(job_id.as_str()),_=>None};
     if let Some(id)=paused_job{anyhow::ensure!(!crate::jobpause::pauses().pending(id)?,"Resume or cancel the paused continuation before changing or resetting this job. Existing backups are preserved.");}
     match request {
         Request::SaveJob{job}|Request::SaveConfigurationJob{job,..} => anyhow::ensure!(!crate::jobreset::in_progress(&job.id)?,"Finish the interrupted day 0 reset before editing this job"),
-        Request::DeleteJob{id} => anyhow::ensure!(!crate::jobreset::in_progress(id)?,"Finish the interrupted day 0 reset before deleting this job"),
+        Request::DeleteJob{id,..} => anyhow::ensure!(!crate::jobreset::in_progress(id)?,"Finish the interrupted day 0 reset before deleting this job"),
         _=>{}
     }
     let blocked = match request {
@@ -905,7 +917,7 @@ fn protect_pending(store: &JobStore, request: &Request) -> anyhow::Result<()> {
             }
             before != after
         }
-        Request::DeleteJob { id } => native::has_pending_job(id)?,
+        Request::DeleteJob { .. } => false,
         Request::GenerateEncryptionKey { job_id }
         | Request::ImportEncryptionKey { job_id, .. }
         | Request::ClearEncryptionKey { job_id } => native::has_pending_job(job_id)?,
