@@ -13,6 +13,7 @@ async fn demo_handler(request: Request, mut responder: Responder) {
         | Request::SaveUpdateSettings { .. }
         | Request::GetConfigurationSchedule
         | Request::SaveConfigurationSchedule { .. }
+        | Request::WebHostSettings { .. }
         | Request::GetCliComponent
         | Request::PrepareCliComponent
         | Request::InstallCliComponent
