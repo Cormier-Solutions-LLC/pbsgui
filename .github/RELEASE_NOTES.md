@@ -1,7 +1,8 @@
-## PBSGui 0.4.0-cs.rc.23
+## PBSGui 0.4.0-cs.rc.24
 
-- Manual, scheduled and install-when-idle application updates are allowed when no active jobs/restores are running, even when SQL uploads remain pending.
-- Pending SQL operations are shown as informational recovery notes rather than installation blockers. Staged backup files, signed recovery journals, checkpoints, configuration and credentials are retained across the update. Resume the job afterward to reconcile completion metadata and upload/confirm the retained backup before any new backup.
-- Active-operation exclusion, staged configuration-restore protection, package verification and rollback remain enforced.
+- SQL connection maintenance includes Recover an interrupted backup for retained operations with no exact completed history. Load the pending list, inspect the operation using saved or one-time credentials, then explicitly confirm Retain operation.
+- The engine rechecks the exact operation, approved source, file/checkpoint state and live SQL activity. Active jobs, active SQL backups, completed backups and unavailable activity evidence cannot be set aside.
+- Retention preserves the original signed journal and checkpoint plus a signed reconciliation record. Every staging file remains untouched. Only the active pending pointer is removed after durable retention is verified, and the next run requires a fresh full backup for that database.
+- Recovery is retryable after interrupted writes. Replaying an old operation cannot clear a newer record. Other databases and existing uploaded backups are unchanged.
 
-Targeted updater admission, shared UI and isolated updater-package preservation checks cover this change. No production SQL files, recovery records or services were changed during local validation. This expedited candidate skips broad CI validation; both Windows installers must pass payload extraction/hash verification before publication.
+Targeted engine, shared UI, authorization and HTTP checks cover recovery guards and record/file preservation. No production SQL or staging data was modified during validation. Both Windows installer payloads must pass extraction/hash verification before publication.

@@ -178,3 +178,28 @@ Proxmox and outbound relay connections immediately. Encryption remains enabled;
 server certificates and fingerprints are not verified. Individual certificate
 acceptance is unnecessary while enabled. Disabling restores normal validation.
 The setting is off by default and is included in configuration backups.
+
+
+## Recover an interrupted SQL staging backup
+
+If an operation has no completed SQL history, retrying or refreshing its metadata
+cannot establish a usable backup. Open SQL Servers, choose Refresh / repair
+metadata for the original connection, and expand Recover an interrupted backup.
+Load pending operations, select the exact database/operation, then Inspect.
+Use the saved login or one-time SQL/Windows credentials; temporary passwords are
+never saved. Only an application Admin can perform this action.
+
+The preview checks the original approved SQL endpoint, completed history and
+live operation activity, and shows the recorded file locations and local file
+status. Active operations, completed backups and unavailable activity evidence
+cannot be set aside. Completed backups continue through normal metadata refresh
+and job resumption.
+
+When the preview permits it, explicitly confirm and choose Retain operation.
+The original signed journal and checkpoint are retained under
+`%ProgramData%\pbsgui\pending-sql\retained`, with a signed reconciliation
+record. Every staged backup file remains at its original location. Only the
+active pending pointer is removed after retention is verified, and that
+database's checkpoint is reset to require a new full backup. Run the original
+job again. Other databases and uploaded backups are unchanged. Interrupted
+retention can be retried; a stale replay cannot affect a newer operation.

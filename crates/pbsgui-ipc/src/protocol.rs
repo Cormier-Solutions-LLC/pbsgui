@@ -784,6 +784,16 @@ pub enum Request {
         preview_token: String,
         confirmed: bool,
     },
+    ReconcileSqlPending {
+        connection_id: String,
+        operation: String,
+        #[serde(default)]
+        provision: Option<SqlTemporaryCredentials>,
+        #[serde(default)]
+        preview_token: Option<String>,
+        #[serde(default)]
+        confirmed: bool,
+    },
     RepairSqlMetadata {
         connection_id: String,
         #[serde(default)]

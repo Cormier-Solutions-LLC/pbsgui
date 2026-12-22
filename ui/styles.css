@@ -1393,3 +1393,7 @@ button.running {
 #updates-panel .actions { flex-wrap: wrap; }
 #updates-panel .settings-tab-pane { min-width: 0; }
 #updates-panel-dialog { grid-template-columns: minmax(0, 1fr); }
+
+#sqlmr-recovery-review { overflow-wrap: anywhere; }
+#sqlmr-recovery-review dd { margin: 0 0 10px; }
+#sql-metadata-repair-dialog { grid-template-columns: minmax(0, 1fr); }
