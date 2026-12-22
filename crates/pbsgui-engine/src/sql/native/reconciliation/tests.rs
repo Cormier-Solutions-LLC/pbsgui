@@ -213,3 +213,34 @@ fn full_recovery_requirement_survives_method_changes_until_a_full_commits() {
     assert!(!load::<Checkpoint>(&path).unwrap().unwrap().full_uploaded);
     std::fs::remove_file(path).unwrap();
 }
+
+#[tokio::test]
+async fn completion_during_the_first_history_read_cannot_be_retained() {
+    for evidence in [(true, false), (false, true)] {
+        let (complete, active) = confirm_inactive(false, false, || async { Ok(evidence) })
+            .await
+            .unwrap();
+        assert!(!may_retain(complete, active));
+    }
+    assert!(confirm_inactive(false, false, || async {
+        anyhow::bail!("history unavailable")
+    })
+    .await
+    .is_err());
+    assert_eq!(
+        confirm_inactive(false, false, || async { Ok((false, false)) })
+            .await
+            .unwrap(),
+        (false, false)
+    );
+    for evidence in [(true, false), (false, true)] {
+        assert_eq!(
+            confirm_inactive(evidence.0, evidence.1, || async {
+                panic!("already blocked")
+            })
+            .await
+            .unwrap(),
+            evidence
+        );
+    }
+}
