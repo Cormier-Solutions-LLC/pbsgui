@@ -15,7 +15,7 @@
   function render() {
     const request = mode === "request", done = mode === "done";
     $("signin-recovery-title").textContent = done ? "Check your email" : reset ? "Reset your password" : "Magic login link";
-    $("signin-recovery-help").textContent = request ? "Enter a local username or the recovery email saved by your administrator. Links are sent only to that saved address. Proxmox accounts use Proxmox password recovery and sign-in." : done ? "If you do not see the message, check junk mail or contact your administrator. You can continue using password sign-in." : reset ? "Choose a new local application password. Completing the reset revokes previous sessions and recovery links." : "Select Sign in to use this one-time link. It expires 10 minutes after it was requested.";
+    $("signin-recovery-help").textContent = request ? "Enter a local username or the recovery email saved by your administrator. Links are sent only to that saved address and open the configured web GUI. Proxmox accounts use Proxmox password recovery and sign-in." : done ? "If you do not see the message, check junk mail or contact your administrator. You can continue using password sign-in." : reset ? "Choose a new local application password. Completing the reset revokes previous sessions and recovery links." : "Select Sign in to use this one-time link. It expires 10 minutes after it was requested.";
     $("signin-recovery-identifier-label").classList.toggle("hidden", !request);
     $("signin-recovery-identifier").required = request;
     const passwords = mode === "reset";
