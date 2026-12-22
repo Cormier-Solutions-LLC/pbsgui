@@ -161,3 +161,11 @@ test("a late 401 from an old session cannot lock a newer sign-in",async()=>{
  finish(new Response('{"error":"expired old session"}',{status:401}));
  await assert.rejects(request,/expired old session/);assert.equal(api.locks(),0);assert.equal(api.calls.length,2);
 });
+test("cache-busted update sign-in discards the old session inside readiness before reading authentication",async()=>{
+ const handlers={},elements=new Map(),calls=[],navigations=[];
+ const el=id=>{if(!elements.has(id))elements.set(id,{classList:{remove(){},add(){},toggle(){}},focus(){},value:""});return elements.get(id);};
+ const context={Response,TextDecoder,AbortSignal,URL,URLSearchParams,location:{href:"https://host:8079/?ui=0.4.0-cs.rc.29&signin=1",origin:"https://host:8079",pathname:"/",search:"?ui=0.4.0-cs.rc.29&signin=1"},history:{replaceState:(_a,_b,url)=>navigations.push(url)},window:{addEventListener:(event,handler)=>handlers[event]=handler,StartupHealth:{wait:probe=>probe(()=>{})}},document:{getElementById:el,body:{classList:{remove(){},add(){}}}},fetch:async(url,options={})=>{calls.push([url,options.method||"GET"]);if(options.method==="DELETE")return new Response(null,{status:204});return new Response(JSON.stringify(url==="/health/ready"?{ready:true}:{initialized:true,authenticated:false,provider:{enabled:false}}));}};
+ vm.runInNewContext(fs.readFileSync(require.resolve("../transport.js"),"utf8"),context);await handlers.DOMContentLoaded();
+ assert.deepEqual(calls,[["/health/ready","GET"],["/api/session","DELETE"],["/api/session","GET"]]);
+ const url=new URL(navigations[0]);assert.equal(url.searchParams.get("ui"),"0.4.0-cs.rc.29");assert.equal(url.searchParams.has("signin"),false);
+});

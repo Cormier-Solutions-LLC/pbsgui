@@ -320,6 +320,7 @@
         report("engine","Checking backup engine…");
         if(native){await native.invoke("engine_ping");}else{await api("/health/ready",{signal:AbortSignal.timeout(10000)});}
         report("authentication","Checking local sign-in services…");
+        await discardOldSession();
         const value=await (await api("/api/session",native?{}:{signal:AbortSignal.timeout(30000)})).json();
         if(typeof value.initialized!=="boolean"&&!value.authenticated)throw new Error("Sign-in services are still starting");
         return value;
