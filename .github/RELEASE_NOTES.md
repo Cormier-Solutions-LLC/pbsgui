@@ -29,7 +29,8 @@ reader access. The local recovery administrator remains available.
 Job create/edit uses the modal wizard. Clicking a job opens details and history.
 Up to 100 outcomes per job are retained locally, including failed and cancelled
 runs that have no PBS snapshot. Earlier versions supply their last saved outcome;
-full earlier history cannot be reconstructed. Run history is excluded from portable
+full earlier history cannot be reconstructed. Deferred/duplicate triggers do not advance
+last-run times or create false successful outcomes; their schedules remain due. Run history is excluded from portable
 configuration backups.
 
 Includes Core 19.4 configuration schedules/cleanup, SQL timeout controls, engine

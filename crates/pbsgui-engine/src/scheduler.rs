@@ -86,6 +86,7 @@ async fn run_due(store: &Arc<JobStore>, job: Job, kind: SqlRun) {
     }
 
     let status = match handle.await {
+        Ok(Ok(report)) if !report.attempted => return,
         Ok(Ok(report)) => report.status(),
         Ok(Err(e)) => e.to_string(),
         Err(e) => format!("task failed: {e}"),
@@ -298,6 +299,37 @@ pub fn validate_job(job: &Job) -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn a_deferred_run_never_advances_the_saved_schedule_or_history() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("jobs.json");
+        let store = Arc::new(JobStore::with_path(path.clone()));
+        let id = uuid::Uuid::new_v4().to_string();
+        let job = Job {
+            id: id.clone(),
+            name: "waiting job".into(),
+            source: JobSource::Files {
+                sources: vec![],
+                excludes: vec![],
+                change_detection: false,
+            },
+            destination: pbsgui_ipc::JobDestination::Folder {
+                path: "unused".into(),
+            },
+            schedule: Schedule::Daily { hour: 2, minute: 0 },
+            last_run: Some(123),
+            last_status: Some("previous outcome".into()),
+            encrypted: false,
+            compress: true,
+        };
+        store.save_job(job.clone()).unwrap();
+        let previous = std::fs::read(&path).unwrap();
+        let _existing = crate::backup::hold_run_for_test(&id);
+        run_due(&store, job, SqlRun::Full).await;
+        assert_eq!(std::fs::read(path).unwrap(), previous);
+        assert_eq!(store.get(&id).unwrap().last_run, Some(123));
+        assert_eq!(store.history(&id).unwrap()[0].status, "previous outcome");
+    }
 
     #[test]
     fn daylight_saving_gaps_shift_forward_and_folds_choose_the_first_instant() {

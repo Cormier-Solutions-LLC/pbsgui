@@ -37,3 +37,9 @@ test('scheduled jobs can be cancelled and stay cancelling until the engine confi
 test('Config and read-only users cannot issue cancellation through the UI',async()=>{
  for(const role of ['config','read_only']){const p=page(undefined,role);await p.context.cancelRunningJob('j');assert.equal(p.calls.length,0);}
 });
+
+test('a deferred backup is shown as deferred rather than completed',()=>{
+ const p=page(()=>new Promise(()=>{}));p.run('streamRun("Running: Nightly", "run_job", {id:"j"})');
+ p.calls[0].args.onEvent.onmessage({reply:'finished',success:false,message:'paused: application update installation is in progress'});
+ assert.equal(p.el('run-title').textContent,'Deferred: Nightly');assert.equal(p.run('isJobRunning("j")'),false);
+});

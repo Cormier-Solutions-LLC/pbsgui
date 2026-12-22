@@ -215,6 +215,10 @@ fn try_claim_run(job_id: &str) -> Option<(RunGuard, CancellationToken)> {
     );
     Some((RunGuard(job_id.to_string()), token))
 }
+#[cfg(test)]
+pub(crate) fn hold_run_for_test(id: &str) -> impl Drop {
+    try_claim_run(id).expect("test run claim").0
+}
 
 /// Cancel the in-flight run for `job_id`, if any. Returns whether one was running.
 /// The run's own guard clears the registry entry when it unwinds.
@@ -230,6 +234,7 @@ pub fn cancel_job(job_id: &str) -> bool {
 
 /// A completed attempt, including explicit cancellation and warning summaries.
 pub struct RunReport {
+    pub attempted: bool,
     pub message: String,
     pub warning: bool,
     pub cancelled: bool,
@@ -238,6 +243,7 @@ pub struct RunReport {
 impl RunReport {
     fn plain(message: impl Into<String>) -> Self {
         Self {
+            attempted: true,
             message: message.into(),
             warning: false,
             cancelled: false,
@@ -245,19 +251,27 @@ impl RunReport {
     }
     fn cancelled() -> Self {
         Self {
+            attempted: true,
             message: "cancelled".into(),
             warning: false,
             cancelled: true,
         }
     }
     pub fn success(&self) -> bool {
-        !self.cancelled
+        self.attempted && !self.cancelled
+    }
+    fn deferred(message: impl Into<String>) -> Self {
+        let mut report = Self::plain(message);
+        report.attempted = false;
+        report
     }
 
     /// The job's recorded status: `ok`, or `warning: <summary>` (the GUI shows
     /// the summary for a warning, and any other text as a failure).
     pub fn status(&self) -> String {
-        if self.cancelled {
+        if !self.attempted {
+            format!("deferred: {}", self.message)
+        } else if self.cancelled {
             "cancelled".into()
         } else if self.warning {
             format!("warning: {}", self.message)
@@ -285,14 +299,14 @@ pub async fn run_job_kind(
 ) -> anyhow::Result<RunReport> {
     let _update_activity = crate::updates::ACTIVITY.read().await;
     if crate::updates::installing() || crate::engine_control::restarting() {
-        return Ok(RunReport::plain(
+        return Ok(RunReport::deferred(
             "paused: application update installation is in progress",
         ));
     }
     let claim = {
         let _configuration = crate::configuration::GATE.read().await;
         if crate::configuration::restore_pending() {
-            return Ok(RunReport::plain(
+            return Ok(RunReport::deferred(
                 "paused: configuration restore is staged; restart the engine to apply it",
             ));
         }
@@ -309,7 +323,7 @@ pub async fn run_job_kind(
                     line: "a run for this job is already in progress; skipping".to_string(),
                 })
                 .await;
-            return Ok(RunReport::plain("skipped: a run is already in progress"));
+            return Ok(RunReport::deferred("skipped: a run is already in progress"));
         }
     };
     let started = std::time::Instant::now();
@@ -380,6 +394,7 @@ pub async fn run_job_kind(
     metrics::record_run(&job.id, result, started.elapsed().as_secs_f64(), stats);
 
     outcome.map(|(message, _, warning)| RunReport {
+        attempted: true,
         message,
         warning,
         cancelled: false,
