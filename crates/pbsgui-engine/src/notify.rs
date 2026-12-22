@@ -291,6 +291,18 @@ fn render_body(o: &JobOutcome<'_>) -> String {
     lines.join("\n")
 }
 
+/// Use the configured SMTP sender, but only the account's saved address.
+pub fn account_email_configured() -> bool {
+    let email = load().email;
+    email.enabled && !email.host.trim().is_empty() && email.from.parse::<lettre::message::Mailbox>().is_ok()
+}
+pub async fn send_account_email(recipient: &str, subject: &str, body: &str) -> anyhow::Result<()> {
+    let mut email = load().email;
+    anyhow::ensure!(email.enabled, "Account email is disabled");
+    email.to = vec![recipient.to_owned()];
+    send_email(&email, subject, body).await
+}
+
 async fn send_email(email: &EmailSettings, subject: &str, body: &str) -> anyhow::Result<()> {
     if email.host.trim().is_empty() {
         anyhow::bail!("no SMTP host configured");
@@ -328,7 +340,7 @@ async fn send_email(email: &EmailSettings, subject: &str, body: &str) -> anyhow:
         transport = transport.credentials(Credentials::new(email.username.clone(), password));
     }
 
-    transport.build().send(message).await.context("SMTP send")?;
+    transport.timeout(Some(std::time::Duration::from_secs(10))).build().send(message).await.context("SMTP send")?;
     Ok(())
 }
 

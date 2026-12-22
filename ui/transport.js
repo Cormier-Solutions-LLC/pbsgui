@@ -37,7 +37,7 @@
       if (options.method === "DELETE") { await native.invoke("app_auth", {request:{request:"auth_logout"}}); return new Response(null,{status:204}); }
       if (options.method === "POST") {
         const value=JSON.parse(options.body); const action=value.action || "login";
-        const request=action==="provider"?{request:"auth_provider"}:action==="proxmox"?{request:"auth_proxmox",username:value.username,password:value.password,challenge:value.challenge||null}:action==="unlock"?{request:"auth_unlock",key:value.key}:action==="bootstrap"?{request:"auth_bootstrap",key:value.key,username:value.username,password:value.password}:{request:"auth_login",username:value.username,password:value.password};
+        const request=action==="email_start"?{request:"auth_email_start",username:value.username,reset_password:value.reset_password}:action==="email_finish"?{request:"auth_email_finish",token:value.token,password:value.reset_password?value.password:null}:action==="provider"?{request:"auth_provider"}:action==="proxmox"?{request:"auth_proxmox",username:value.username,password:value.password,challenge:value.challenge||null}:action==="unlock"?{request:"auth_unlock",key:value.key}:action==="bootstrap"?{request:"auth_bootstrap",key:value.key,username:value.username,password:value.password}:{request:"auth_login",username:value.username,password:value.password};
         result=await native.invoke("app_auth",{request});
       } else {
         try {result=await native.invoke("app_auth",{request:{request:"auth_whoami"}});} catch {result=await native.invoke("app_auth",{request:{request:"auth_status"}});}const p=await native.invoke("app_auth",{request:{request:"auth_provider"}});result.provider=p.provider;
@@ -63,6 +63,7 @@
   function showLogin() {
     document.body.classList.add("app-locked");
     document.getElementById("web-login").classList.remove("hidden");
+    window.LoginRecovery?.availability(!!provider?.email_recovery && initialized && !mfaChallenge);
     const unlocking=!initialized && setupKey===null;
     document.getElementById("app-key-label").classList.toggle("hidden",!unlocking);
     document.getElementById("app-account-fields").classList.toggle("hidden",unlocking);
@@ -291,6 +292,10 @@
     firewall: (revision) => settingsRequest("/api/settings/firewall", "POST", { revision }),
   };
   window.pbsgui = { invoke, Channel:native?.Channel || Channel, ready, web: !native, webSettings, user:null, signOut:async()=>{try{await api("/api/session",{method:"DELETE"});}finally{location.reload();}} };
+  window.pbsgui.emailAuth = async (action, data) => {
+    if (!native && location.protocol !== "https:") throw new Error("Email sign-in and password reset require HTTPS.");
+    return (await api("/api/session", {method:"POST",body:JSON.stringify({action,...data})})).json();
+  };
   // Exposed only in the Node test VM, never on a real browser window.
   if (typeof module !== "undefined") module.exports = { requestFor, resultFor, invoke, webSettings };
   window.addEventListener("DOMContentLoaded", async () => {
@@ -303,8 +308,10 @@
     try {
       if(!native){const params=new URLSearchParams(location.search);if(params.has("code")||params.has("state")){const stored=sessionStorage.getItem("pbsgui-oidc");sessionStorage.removeItem("pbsgui-oidc");history.replaceState(null,"",location.pathname);const flow=stored?JSON.parse(stored):null;if(!flow || flow.state!==params.get("state") || flow.redirect_url!==location.origin || !Number.isFinite(flow.created) || Date.now()<flow.created || Date.now()-flow.created>600000)throw new Error("OpenID sign-in state is missing or expired. Start sign-in again.");await api("/api/session",{method:"POST",body:JSON.stringify({action:"openid_finish",state:flow.state,code:params.get("code"),redirect_url:flow.redirect_url})});}}
       const state=await (await api("/api/session")).json();provider=state.provider||null;window.pbsgui.provider=provider;
+      window.LoginRecovery?.availability(!!provider?.email_recovery && state.initialized!==false);
       if(provider?.enabled){const select=document.getElementById("app-realm");select.replaceChildren();for(const realm of provider.realms||[]){const option=document.createElement("option");option.value=realm.realm;option.textContent=`${realm.realm} (${realm.type})`;select.append(option);}const local=document.createElement("option");local.value="";local.textContent="Local administrator (password or recovery token)";select.append(local);select.onchange=()=>{mfaChallenge=null;document.getElementById("app-login-password").value="";showLogin();};}
-      if (state.authenticated && state.user) {window.pbsgui.user=state.user;document.body.classList.remove("app-locked");firstLogin();}else{initialized=state.initialized!==false;showLogin();} }
+      if (state.authenticated && state.user) {window.pbsgui.user=state.user;document.body.classList.remove("app-locked");firstLogin();}else{initialized=state.initialized!==false;showLogin();}
+      window.LoginRecovery?.callback(); }
     catch (error) { document.getElementById("web-login-error").textContent=String(error);showLogin(); }
   });
 })();

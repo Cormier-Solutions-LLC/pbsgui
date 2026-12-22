@@ -50,6 +50,7 @@ impl Engine {
                                     enabled: true,
                                     master: true,
                                     revision: 1,
+                                    email: None,
                                 },
                                 expires_unix: u64::MAX,
                             }]

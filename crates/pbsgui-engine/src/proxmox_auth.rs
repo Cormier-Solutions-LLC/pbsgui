@@ -378,6 +378,7 @@ pub async fn authorize(p: &Policy, username: &str) -> anyhow::Result<LocalUser> 
         enabled: true,
         master: false,
         revision: 1,
+        email: None,
     })
 }
 pub async fn join(

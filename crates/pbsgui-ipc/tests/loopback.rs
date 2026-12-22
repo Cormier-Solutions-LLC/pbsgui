@@ -33,6 +33,8 @@ async fn demo_handler(request: Request, mut responder: Responder) {
         | Request::GetSqlBackupSettings
         | Request::SaveSqlBackupSettings { .. }
         | Request::SaveTlsSettings { .. }
+        | Request::AuthEmailStart { .. }
+        | Request::AuthEmailFinish { .. }
         | Request::AuthProvider
         | Request::AuthOpenIdStart { .. }
         | Request::AuthOpenIdFinish { .. }
