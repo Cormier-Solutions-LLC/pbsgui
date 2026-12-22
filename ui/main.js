@@ -1061,7 +1061,7 @@ function renderRunStop(run) {
 function renderRunPanel() {
   const run = runs.get(selectedRunId);
   if (!run) return;
-  const outcome = run.success === null ? "Finished" : run.success ? "Completed" : /\bcancell?ed\b/i.test(run.label) ? "Cancelled" : "Failed";
+  const outcome = /^(paused|skipped):/i.test(run.label) ? "Deferred" : run.success === null ? "Finished" : run.success ? "Completed" : /\bcancell?ed\b/i.test(run.label) ? "Cancelled" : "Failed";
   el("run-title").textContent = run.running ? run.title : `${outcome}: ${runTabLabel(run)}`;
   el("progress-bar").style.width = `${Math.round(run.fraction * 100)}%`;
   el("progress-label").textContent = run.label;
