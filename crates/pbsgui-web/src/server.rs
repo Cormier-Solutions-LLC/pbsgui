@@ -144,6 +144,7 @@ fn configured_router(config: Config, settings: Option<crate::settings::Context>)
                 )
             }),
         )
+        .route("/login-recovery.js", get(|| async { asset("text/javascript; charset=utf-8", include_str!("../../../ui/login-recovery.js")) }))
         .route(
             "/accounts.js",
             get(|| async {
@@ -425,6 +426,10 @@ struct Login {
     state: String,
     #[serde(default)]
     code: String,
+    #[serde(default)]
+    reset_password: bool,
+    #[serde(default)]
+    token: String,
 }
 
 async fn login(State(app): State<App>, Json(login): Json<Login>) -> Response {
@@ -449,6 +454,11 @@ async fn login(State(app): State<App>, Json(login): Json<Login>) -> Response {
         auth.attempts += 1;
     }
     let request = match login.action.as_str() {
+        "email_start" | "email_finish" if !app.config.enforce_tls => {
+            return error(StatusCode::FORBIDDEN, "Email sign-in and password reset require HTTPS");
+        }
+        "email_start" => EngineRequest::AuthEmailStart { username: login.username, reset_password: login.reset_password },
+        "email_finish" => EngineRequest::AuthEmailFinish { token: login.token, password: login.reset_password.then_some(login.password) },
         "openid_start" | "openid_finish" if !app.config.enforce_tls => {
             return error(StatusCode::FORBIDDEN, "OpenID sign-in requires HTTPS")
         }
@@ -489,7 +499,11 @@ async fn login(State(app): State<App>, Json(login): Json<Login>) -> Response {
         Err(message) => return error(StatusCode::UNAUTHORIZED, &message),
     };
     let (engine_token, user) = match reply {
-        Reply::ProxmoxAuth { view } => {
+        Reply::Finished { success: true, message } => {
+            return Json(json!({"authenticated":false,"message":message})).into_response();
+        }
+        Reply::ProxmoxAuth { mut view } => {
+            if !app.config.enforce_tls { view["email_recovery"] = false.into(); }
             return Json(json!({"authenticated":false,"provider":view})).into_response()
         }
         Reply::AuthStatus { initialized: false } => {
@@ -562,7 +576,7 @@ async fn logout(State(app): State<App>, headers: HeaderMap) -> impl IntoResponse
 async fn session(State(app): State<App>, headers: HeaderMap) -> Response {
     if let Ok(user) = current_user(&app, &headers).await {
         let provider = match engine_query(&app, EngineRequest::AuthProvider).await {
-            Ok(Reply::ProxmoxAuth { view }) => view,
+            Ok(Reply::ProxmoxAuth { mut view }) => { if !app.config.enforce_tls { view["email_recovery"] = false.into(); } view },
             _ => serde_json::Value::Null,
         };
         return Json(json!({"authenticated":true,"user":user,"provider":provider})).into_response();
@@ -570,7 +584,7 @@ async fn session(State(app): State<App>, headers: HeaderMap) -> Response {
     match engine_query(&app, EngineRequest::AuthStatus).await {
         Ok(Reply::AuthStatus { initialized }) => {
             let provider = match engine_query(&app, EngineRequest::AuthProvider).await {
-                Ok(Reply::ProxmoxAuth { view }) => view,
+                Ok(Reply::ProxmoxAuth { mut view }) => { if !app.config.enforce_tls { view["email_recovery"] = false.into(); } view },
                 _ => serde_json::Value::Null,
             };
             Json(json!({"authenticated":false,"initialized":initialized,"provider":provider}))

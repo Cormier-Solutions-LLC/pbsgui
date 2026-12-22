@@ -53,6 +53,36 @@ async fn login(app: &axum::Router, _key: &str) -> String {
 }
 
 #[tokio::test]
+async fn email_signin_is_https_only_same_origin_and_issues_the_existing_secure_cookie() {
+    let (mut config, _, _engine) = configuration();
+    let plaintext = router(config.clone());
+    for action in ["email_start","email_finish"] {
+        let response = plaintext.clone().oneshot(request("POST","/api/session",None,json!({"action":action,"username":"fixture-admin","token":"e".repeat(64)}))).await.unwrap();
+        assert_eq!(response.status(),StatusCode::FORBIDDEN);
+        assert!(!response.headers().contains_key("set-cookie"));
+    }
+    config.enforce_tls = true;
+    config.public_url = "https://127.0.0.1:8079".into();
+    let app = router(config);
+    let make = |value:Value| {
+        let mut r = request("POST","/api/session",None,value);
+        r.headers_mut().insert("origin","https://127.0.0.1:8079".parse().unwrap());r
+    };
+    let mut cross_origin = make(json!({"action":"email_start","username":"fixture-admin"}));
+    cross_origin.headers_mut().insert("origin","https://elsewhere.invalid".parse().unwrap());
+    assert_eq!(app.clone().oneshot(cross_origin).await.unwrap().status(),StatusCode::FORBIDDEN);
+    let reply = app.clone().oneshot(make(json!({"action":"email_start","username":"fixture-admin","reset_password":true}))).await.unwrap();
+    assert_eq!(reply.status(),StatusCode::OK);assert!(!reply.headers().contains_key("set-cookie"));
+    let reply = app.clone().oneshot(make(json!({"action":"email_finish","token":"e".repeat(64)}))).await.unwrap();
+    assert_eq!(reply.status(),StatusCode::OK);
+    assert!(reply.headers()["set-cookie"].to_str().unwrap().contains("HttpOnly; SameSite=Strict; Path=/; Max-Age=1800; Secure"));
+    let reply = app.clone().oneshot(make(json!({"action":"email_finish","token":"e".repeat(64),"reset_password":true,"password":"replacement fixture password"}))).await.unwrap();
+    assert_eq!(reply.status(),StatusCode::OK);assert!(!reply.headers().contains_key("set-cookie"));
+    assert_eq!(reply.headers()["cache-control"],"no-store");
+    assert_eq!(reply.headers()["referrer-policy"],"no-referrer");
+}
+
+#[tokio::test]
 async fn authentication_origin_host_and_logout_protect_privileged_api() {
     let (config, key, _engine) = configuration();
     let app = router(config);

@@ -147,6 +147,8 @@ impl Client {
             (
                 _,
                 request @ (Request::AuthStatus
+                | Request::AuthEmailStart { .. }
+                | Request::AuthEmailFinish { .. }
                 | Request::AuthProvider
                 | Request::AuthOpenIdStart { .. }
                 | Request::AuthOpenIdFinish { .. }

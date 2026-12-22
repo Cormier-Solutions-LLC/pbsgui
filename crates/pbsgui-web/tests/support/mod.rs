@@ -10,6 +10,7 @@ pub fn user() -> LocalUser {
         enabled: true,
         master: true,
         revision: 1,
+        email: None,
     }
 }
 pub fn credentials() -> serde_json::Value {
@@ -19,6 +20,11 @@ pub fn auth_reply(request: &Request) -> Option<Reply> {
     match request {
         Request::Ping => Some(Reply::Pong),
         Request::AuthStatus => Some(Reply::AuthStatus { initialized: true }),
+        Request::AuthProvider => Some(Reply::ProxmoxAuth { view:serde_json::json!({"enabled":false,"email_recovery":true}) }),
+        Request::AuthEmailStart { .. } => Some(Reply::Finished { success:true,message:"If an eligible local account has a saved recovery email, a link will arrive shortly.".into() }),
+        Request::AuthEmailFinish { token, password } if token == &"e".repeat(64) => Some(if password.is_some() {
+            Reply::Finished {success:true,message:"Password reset; sign in again".into()}
+        } else { Reply::AuthSession {token:"a".repeat(64),user:user(),expires_unix:u64::MAX} }),
         Request::AuthLogin { username, password } => {
             Some(if username == "fixture-admin" && password == PASSWORD {
                 Reply::AuthSession {
