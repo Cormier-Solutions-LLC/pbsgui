@@ -19,7 +19,7 @@ function frontend(crypto = { getRandomValues: (bytes) => webcrypto.getRandomValu
     if (!elements.has(id)) elements.set(id, element());
     return elements.get(id);
   }
-  const context = vm.createContext({
+  const context = vm.createContext({location:{hash:"#jobs"}, history:{pushState(){}},
     crypto,
     window: { SqlNative:{fields:()=>({staging:null,replicas:[]}),open(){},clear(){}}, addEventListener() {}, pbsgui: {
       invoke: async (name, args) => {

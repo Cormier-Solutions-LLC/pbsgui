@@ -46,3 +46,35 @@ For local recovery, run elevated `pbsgui-config.exe restart-engine --yes` (also 
 checks that services belong to this installation, bounds stop/start waits and
 reconnects a previously running web service. It does not kill unrelated processes
 or remove pending SQL journals. Restart results are available in the engine card.
+
+
+### Tabbed settings and job history (Core 19.5)
+
+Web and desktop share the application editors. Settings is reachable in both;
+listener/HTTPS-server certificate/firewall management belongs to the web host.
+Each editor has tabs and a fixed Save/Cancel footer. Cancel restores unsaved
+fields and clears typed secrets. The account dropdown contains the user, password
+change and sign-out. Local password changes remain local; Proxmox passwords are
+managed in Proxmox.
+
+A yellow banner identifies unsaved edits or saved web changes needing Apply
+Changes. A green banner identifies a pending update on any main tab. New installs
+check automatically without downloading/installing. Administrators can opt into
+installation after running jobs finish instead of maintenance windows. Existing
+operation, pending-SQL and locked-interface gates still apply.
+
+The CLI editor adds the matching Windows executable on the engine host or provides
+a verified browser download. A completed release for the running version must
+exist in the configured repository. Existing CLI binaries are preserved. Desktop
+users use the web interface when downloading a copy to another computer.
+
+Proxmox connection/reconnection creates both PBS-SQL-Backup and
+PBS-SQL-Backup-Admin using temporary root credentials. The latter maps live members
+to full application Admin, without adding Proxmox infrastructure permissions.
+Legacy group readers must be refreshed through connection setup to read the new
+group. No production groups or credentials are changed by building the application.
+
+The job wizard is modal. Click a job for details and up to 100 local signed outcome
+records. Failed/cancelled runs are included independently of PBS snapshots. Earlier
+versions expose only their last saved outcome. Run history stays local and is not
+part of portable configuration recovery files.

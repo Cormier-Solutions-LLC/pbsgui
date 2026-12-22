@@ -20,6 +20,7 @@ mod connstore;
 mod enckey;
 mod engine_control;
 mod handler;
+mod jobhistory;
 mod jobstore;
 mod metrics;
 mod netdest;

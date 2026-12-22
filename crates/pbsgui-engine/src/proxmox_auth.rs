@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 use std::{collections::BTreeMap, time::Duration};
 
 pub const GROUP: &str = "PBS-SQL-Backup";
+pub const ADMIN_GROUP: &str = "PBS-SQL-Backup-Admin";
 static WRITE_GATE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 struct RealmCache {
     revision: String,
@@ -312,30 +313,62 @@ pub async fn public() -> anyhow::Result<Value> {
         }
     }
 }
-pub async fn members(p: &Policy) -> anyhow::Result<Vec<String>> {
-    let groups = call(p, reqwest::Method::GET, "/access/groups", &[], None, true).await?;
-    let group = groups
+#[derive(Default)]
+struct Membership {
+    users: std::collections::BTreeSet<String>,
+    admins: std::collections::BTreeSet<String>,
+}
+fn membership_from(groups: &Value) -> anyhow::Result<Membership> {
+    let groups = groups
         .as_array()
-        .context("Invalid Proxmox groups response")?
-        .iter()
-        .find(|v| v["groupid"] == GROUP)
-        .context("PBS SQL Backup access group is unavailable")?;
-    Ok(group["users"]
-        .as_str()
-        .unwrap_or_default()
-        .split(',')
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned)
-        .collect())
+        .context("Invalid Proxmox groups response")?;
+    let mut result = Membership::default();
+    let mut found = false;
+    for group in groups {
+        if group["groupid"] == GROUP || group["groupid"] == ADMIN_GROUP {
+            found = true;
+            let users = group["users"]
+                .as_str()
+                .unwrap_or_default()
+                .split(',')
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned);
+            for user in users {
+                result.users.insert(user.clone());
+                if group["groupid"] == ADMIN_GROUP {
+                    result.admins.insert(user);
+                }
+            }
+        }
+    }
+    ensure!(
+        found,
+        "PBSGui access groups are unavailable; reconnect Proxmox setup to create both groups"
+    );
+    Ok(result)
+}
+async fn membership(p: &Policy) -> anyhow::Result<Membership> {
+    membership_from(&call(p, reqwest::Method::GET, "/access/groups", &[], None, true).await?)
+}
+pub async fn members(p: &Policy) -> anyhow::Result<Vec<String>> {
+    Ok(membership(p).await?.users.into_iter().collect())
+}
+fn effective_role(p: &Policy, membership: &Membership, username: &str) -> anyhow::Result<UserRole> {
+    ensure!(
+        membership.users.contains(username),
+        "Membership in PBS-SQL-Backup or PBS-SQL-Backup-Admin is required"
+    );
+    Ok(if membership.admins.contains(username) {
+        UserRole::Admin
+    } else {
+        p.roles.get(username).copied().unwrap_or(UserRole::ReadOnly)
+    })
 }
 pub async fn authorize(p: &Policy, username: &str) -> anyhow::Result<LocalUser> {
-    ensure!(
-        members(p).await?.iter().any(|u| u == username),
-        "Membership in the Proxmox PBS-SQL-Backup group is required"
-    );
+    let membership = membership(p).await?;
     Ok(LocalUser {
         username: username.into(),
-        role: p.roles.get(username).copied().unwrap_or(UserRole::ReadOnly),
+        role: effective_role(p, &membership, username)?,
         enabled: true,
         master: false,
         revision: 1,
@@ -371,30 +404,43 @@ pub async fn join(
         .context("Proxmox did not return a CSRF token")?;
     let root = Some((ticket, csrf));
     let groups = call(&p, reqwest::Method::GET, "/access/groups", &[], root, false).await?;
-    if !groups
-        .as_array()
-        .context("Invalid groups response")?
-        .iter()
-        .any(|g| g["groupid"] == GROUP)
-    {
-        call(
-            &p,
-            reqwest::Method::POST,
-            "/access/groups",
-            &[
-                ("groupid", GROUP.into()),
-                ("comment", "PBS SQL Backup".into()),
-            ],
-            root,
-            false,
-        )
-        .await?;
+    for group in [GROUP, ADMIN_GROUP] {
+        if !groups
+            .as_array()
+            .context("Invalid groups response")?
+            .iter()
+            .any(|g| g["groupid"] == group)
+        {
+            call(
+                &p,
+                reqwest::Method::POST,
+                "/access/groups",
+                &[
+                    ("groupid", group.into()),
+                    (
+                        "comment",
+                        if group == ADMIN_GROUP {
+                            "PBSGui application administrators"
+                        } else {
+                            "PBSGui application access"
+                        }
+                        .into(),
+                    ),
+                ],
+                root,
+                false,
+            )
+            .await?;
+        }
     }
     call(
         &p,
         reqwest::Method::PUT,
         "/access/users/root@pam",
-        &[("groups", GROUP.into()), ("append", "1".into())],
+        &[
+            ("groups", format!("{GROUP},{ADMIN_GROUP}")),
+            ("append", "1".into()),
+        ],
         root,
         false,
     )
@@ -417,20 +463,22 @@ pub async fn join(
     )
     .await?;
     let result: anyhow::Result<()> = async {
-        call(
-            &p,
-            reqwest::Method::PUT,
-            "/access/acl",
-            &[
-                ("path", format!("/access/groups/{GROUP}")),
-                ("users", user.clone()),
-                ("roles", "PVEAuditor".into()),
-                ("propagate", "0".into()),
-            ],
-            root,
-            false,
-        )
-        .await?;
+        for group in [GROUP, ADMIN_GROUP] {
+            call(
+                &p,
+                reqwest::Method::PUT,
+                "/access/acl",
+                &[
+                    ("path", format!("/access/groups/{group}")),
+                    ("users", user.clone()),
+                    ("roles", "PVEAuditor".into()),
+                    ("propagate", "0".into()),
+                ],
+                root,
+                false,
+            )
+            .await?;
+        }
         let token = call(
             &p,
             reqwest::Method::POST,
@@ -470,16 +518,23 @@ pub async fn join(
         return Err(e);
     }
     Ok(
-        json!({"joined":true,"endpoint":p.endpoint,"group":GROUP,"reader":p.reader,"initial_admin":"root@pam"}),
+        json!({"joined":true,"endpoint":p.endpoint,"group":GROUP,"admin_group":ADMIN_GROUP,"reader":p.reader,"initial_admin":"root@pam"}),
     )
 }
 pub async fn settings() -> anyhow::Result<Value> {
     let p = load()?.context("Proxmox sign-in is not configured")?;
-    let active=tokio::time::timeout(Duration::from_secs(2),members(&p)).await.unwrap_or_else(|_|Err(anyhow::anyhow!("Proxmox membership lookup timed out. Local administrators can repair certificate trust here.")));
+    let active=tokio::time::timeout(Duration::from_secs(2),membership(&p)).await.unwrap_or_else(|_|Err(anyhow::anyhow!("Proxmox membership lookup timed out. Local administrators can repair certificate trust here.")));
+    let mut roles = p.roles.clone();
+    if let Ok(members) = &active {
+        for name in &members.admins {
+            roles.insert(name.clone(), UserRole::Admin);
+        }
+    }
     Ok(
-        json!({"endpoint":p.endpoint,"sha256":p.sha256,"group":GROUP,"roles":p.roles,"members":active.as_ref().cloned().unwrap_or_default(),"membership_error":active.err().map(|e|e.to_string()),"reader":p.reader}),
+        json!({"endpoint":p.endpoint,"sha256":p.sha256,"group":GROUP,"admin_group":ADMIN_GROUP,"roles":roles,"members":active.as_ref().map(|m|m.users.iter().cloned().collect::<Vec<_>>()).unwrap_or_default(),"admin_members":active.as_ref().map(|m|m.admins.iter().cloned().collect::<Vec<_>>()).unwrap_or_default(),"membership_error":active.err().map(|e|e.to_string()),"reader":p.reader}),
     )
 }
+
 pub async fn trust(origin: &str, sha256: &str, confirmed: bool) -> anyhow::Result<()> {
     ensure!(
         confirmed,
@@ -514,7 +569,13 @@ async fn accepted_policy(mut p: Policy, origin: &str, sha256: &str) -> anyhow::R
 pub async fn set_role(username: &str, role: UserRole) -> anyhow::Result<()> {
     let _gate = WRITE_GATE.lock().await;
     let mut p = load()?.context("Proxmox sign-in is not configured")?;
-    let active = members(&p).await?;
+    let membership = membership(&p).await?;
+    if membership.admins.contains(username) {
+        ensure!(role==UserRole::Admin,"This user inherits full Admin from PBS-SQL-Backup-Admin. Change that group membership in Proxmox to remove Admin access.");
+        // Group membership is checked live. Never copy its inherited role into a sticky user grant.
+        return Ok(());
+    }
+    let active: Vec<_> = membership.users.into_iter().collect();
     ensure!(
         active.iter().any(|u| u == username),
         "Add this identity to PBS-SQL-Backup in Proxmox first"

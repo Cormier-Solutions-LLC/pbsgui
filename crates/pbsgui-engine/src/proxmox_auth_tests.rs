@@ -99,7 +99,7 @@ async fn pinned_proxmox_login_preserves_mfa_and_enforces_live_group_membership()
                         ));
                         (
                             200,
-                            json!([{"groupid":GROUP,"users":members.lock().unwrap().join(",")}]),
+                            json!([{"groupid":GROUP,"users":members.lock().unwrap().join(",")},{"groupid":ADMIN_GROUP,"users":"admin-operator@pve"}]),
                         )
                     } else {
                         (404, Value::Null)
@@ -192,6 +192,10 @@ async fn pinned_proxmox_login_preserves_mfa_and_enforces_live_group_membership()
         UserRole::ReadOnly
     );
     assert!(authorize(&p, "outsider@pam").await.is_err());
+    assert_eq!(
+        authorize(&p, "admin-operator@pve").await.unwrap().role,
+        UserRole::Admin
+    );
     members.lock().unwrap().clear();
     assert!(authorize(&p, "operator@pam").await.is_err());
     let before = requests.load(Ordering::SeqCst);
