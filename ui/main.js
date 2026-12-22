@@ -2797,6 +2797,20 @@ async function settingsWork(action) {
   finally { webSettingsBusy = false; settingsControls(); }
 }
 
+let settingsNoticeBusy = false;
+// Read only the restart notice in the background; never refill an open editor.
+async function refreshSettingsNotice() {
+  const user = window.pbsgui.user;
+  if (!user || !window.pbsgui.webSettings || settingsNoticeBusy || document.hidden || document.body?.classList.contains("app-locked")) return;
+  const baseline = webSettingsSnapshot;
+  settingsNoticeBusy = true;
+  try {
+    const view = await window.pbsgui.webSettings.get();
+    if (window.pbsgui.user === user && baseline === webSettingsSnapshot && !document.body?.classList.contains("app-locked")) window.SettingsEditors?.pending(view.restart_required);
+  } catch { /* Keep the last notice; foreground settings requests report errors. */ }
+  finally { settingsNoticeBusy = false; }
+}
+
 async function loadWebSettings() {
   await settingsWork(async () => {
     settingsStatus("Loading settings...");
@@ -3069,6 +3083,8 @@ window.addEventListener("DOMContentLoaded", async () => {
   el("restore-selected").onclick = () => doRestore(false);
   checkEngine();
   setInterval(checkEngine, 5000);
+  refreshSettingsNotice();
+  setInterval(refreshSettingsNotice, 15000);
   invoke("build_info")
     .then((v) => (el("build-info").textContent = v))
     .catch(() => {});
@@ -3080,7 +3096,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     else showView("jobs");
   };
   window.addEventListener("popstate", restoreView);
-  window.addEventListener("pbsgui-signed-in", () => { webSettingsRestarting = false; checkEngine(); loadJobs(); restoreView(); });
+  window.addEventListener("pbsgui-signed-in", () => { webSettingsRestarting = false; checkEngine(); loadJobs(); restoreView(); refreshSettingsNotice(); });
   restoreView();
   // Keep the jobs list aware of runs in progress, including ones the scheduler
   // started in the background, so opening the app shows a backup still running.
