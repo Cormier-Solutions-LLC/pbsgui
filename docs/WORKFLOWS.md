@@ -168,8 +168,9 @@ saved credentials, existing backup accounts and pending files are preserved.
 Conflicting helper definitions require manual review. Repairing helpers does not
 mark an incomplete SQL backup completed or discard its recovery journal.
 
-Application updates names active jobs and retained SQL operation identifiers in
-its installation blockers. Show pending SQL uploads is available directly there.
+Application updates names active jobs in its installation blockers and shows
+retained SQL operations separately as recovery notes. Pending SQL uploads do not
+block an idle update; staging files, signed journals and checkpoints stay in place. Show pending SQL uploads is available directly there.
 An incomplete operation requires SQL completion verification; a completed one
 requires upload/confirmation. Resume its job to reconcile using exact history.
 

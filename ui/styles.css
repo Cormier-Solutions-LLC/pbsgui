@@ -1388,3 +1388,8 @@ button.running {
 }
 
 #sqlmr-status { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+#updates-panel { overflow-wrap: anywhere; }
+#updates-panel .actions { flex-wrap: wrap; }
+#updates-panel .settings-tab-pane { min-width: 0; }
+#updates-panel-dialog { grid-template-columns: minmax(0, 1fr); }

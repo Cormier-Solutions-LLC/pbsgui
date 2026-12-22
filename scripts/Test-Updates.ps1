@@ -23,6 +23,11 @@ $manifest=Manifest $archive
 $oldProgramData=$env:ProgramData
 $env:ProgramData=Join-Path $fixture 'program-data'
 try {
+    $pendingFolder=Join-Path $env:ProgramData 'pbsgui/pending-sql'
+    $stagingFolder=Join-Path $fixture 'sql-staging'
+    foreach($folder in @($pendingFolder,$stagingFolder)){New-Item -ItemType Directory -Path $folder -Force | Out-Null}
+    $protected=@((Join-Path $pendingFolder 'retained.pending.json'),(Join-Path $pendingFolder 'retained.checkpoint.json'),(Join-Path $stagingFolder 'retained.bak'))
+    $before=@{};foreach($file in $protected){[IO.File]::WriteAllBytes($file,[byte[]](0..255));$before[$file]=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash}
     $plan=& (Join-Path $updater 'Update-PBSGui.ps1') -ManifestPath $manifest -ValidateOnly
     Assert (($plan.Components -join ',') -eq 'Web') 'Upgrade added an unselected interface.'
     Assert (-not ('pbsgui.exe' -in $plan.Files) -and -not ('pbsgui-cli.exe' -in $plan.Files)) 'Upgrade selected uninstalled binaries.'
@@ -43,7 +48,8 @@ try {
         Assert ($LASTEXITCODE -ne 0 -and ($output -join "`n") -match 'Unsafe') "Unsafe archive path was accepted: $badName"
     }
     Assert (-not (Test-Path -LiteralPath (Join-Path $fixture 'escaped.txt'))) 'Archive escaped staging.'
-    Write-Output 'Passed updater staging, component preservation, checksum and 4 unsafe archive path scenarios. No machine services or credentials were changed.'
+    foreach($file in $protected){Assert ((Test-Path -LiteralPath $file) -and (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -eq $before[$file]) "Updater staging changed retained SQL recovery data: $file"}
+    Write-Output 'Passed pending SQL file/journal/checkpoint preservation, updater staging, component preservation, checksum and 4 unsafe archive path scenarios. No machine services or credentials were changed.'
 } finally { $env:ProgramData=$oldProgramData }
 # Negative fixtures run native children that intentionally exit 1. Do not leak
 # their status into the surrounding GitHub Actions PowerShell wrapper on success.
