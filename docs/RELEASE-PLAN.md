@@ -11,7 +11,7 @@ The release workflow also stamps these values from its selected tag before
 building. Windows product metadata uses the numeric base; downloads and runtime
 package versions use the full candidate version. Published releases are immutable.
 
-RC26 adds shared logging preferences, independent syslog forwarding, detailed-log retention and SQL progress/runtime estimates. See [logging](LOGGING.md) for defaults, preserved data and validation limits.
+RC27 adds durable pause/resume for updates and explicit component-version reporting. See [pause/resume](JOB-PAUSE.md). RC26 adds shared logging preferences, independent syslog forwarding, detailed-log retention and SQL progress/runtime estimates. See [logging](LOGGING.md) for defaults, preserved data and validation limits.
 
 Validate behavior using offline fixtures and disposable SQL/PBS environments.
 Use compilation and installer extraction/hash verification to qualify packaging.

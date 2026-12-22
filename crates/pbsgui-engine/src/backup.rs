@@ -184,6 +184,8 @@ pub(crate) fn observe_event(job_id: &str, reply: &Reply) {
 /// A snapshot of every job with a run in progress (manual or scheduled), with its
 /// latest progress. The GUI polls this so a run still going in the background is
 /// visible the moment the window is opened.
+pub fn is_running(job:&str)->bool {run_status().lock().unwrap().contains_key(job)}
+
 pub fn running_snapshot() -> Vec<RunningJob> {
     run_status()
         .lock()
@@ -274,7 +276,7 @@ impl RunReport {
         }
     }
     pub fn success(&self) -> bool {
-        self.attempted && !self.cancelled
+        self.attempted && !self.cancelled && !self.message.starts_with("paused:")
     }
     fn deferred(message: impl Into<String>) -> Self {
         let mut report = Self::plain(message);
@@ -287,6 +289,8 @@ impl RunReport {
     pub fn status(&self) -> String {
         if !self.attempted {
             format!("deferred: {}", self.message)
+        } else if self.message.starts_with("paused:") {
+            self.message.clone()
         } else if self.cancelled {
             "cancelled".into()
         } else if self.warning {
@@ -319,6 +323,7 @@ pub async fn run_job_kind(
             "paused: application update installation is in progress",
         ));
     }
+    if crate::jobpause::pauses().requested(&job.id)? {return Ok(RunReport::deferred("paused: this job is paused for update; use Resume to continue"));}
     let claim = {
         let _configuration = crate::configuration::GATE.read().await;
         if crate::configuration::restore_pending() {
@@ -345,6 +350,7 @@ pub async fn run_job_kind(
     };
     let (run_id,started)={let status=run_status().lock().unwrap();let run=status.get(&job.id).expect("claimed run");(run.run_id.clone(),run.started)};
     let sql_run=if crate::jobreset::force_full(&job.id)? {SqlRun::Full}else{sql_run};
+    let sql_run=match crate::jobpause::pauses().begin(job,sql_run,&run_id){Ok(kind)=>kind,Err(error) if crate::jobpause::is_paused(&error)=>return Ok(RunReport::deferred(error.to_string())),Err(error)=>return Err(error)};
     crate::joblog::logs().begin_for_job(job,sql_run,&run_id,started);
     let _=events.try_send(Reply::Accepted {job_id:job.id.clone(),run_id:Some(run_id.clone()),started:Some(started)});
     let (record_tx,record_rx)=tokio::sync::mpsc::channel(64);
@@ -353,6 +359,7 @@ pub async fn run_job_kind(
     let outcome=run_claimed(job,sql_run,record_tx,&cancel).await;
     stop.cancel();let _=collector.await;
     let (status,success)=match &outcome {Ok(report)=>(report.status(),report.success()),Err(error)=>(format!("{error:#}"),false)};
+    if let Err(error)=crate::jobpause::pauses().finish(job,success,status.starts_with("paused:")){crate::joblog::logs().finish(&run_id,&format!("Pause checkpoint could not be saved: {error:#}"),false);return Err(error);}
     crate::joblog::logs().finish(&run_id,&status,success);
     outcome
 }
@@ -365,11 +372,17 @@ async fn run_claimed(job:&Job,sql_run:SqlRun,events:Sender<Reply>,cancel:&Cancel
     // thread polls the same token to SignalAbort.
     // `biased`: poll the run first so a completion that is already ready is taken
     // rather than dropped in favour of a cancel that became ready at the same time.
-    let outcome = tokio::select! {
+    let mut outcome = tokio::select! {
         biased;
         r = run_inner(job, sql_run, &events, &cancel) => r,
         _ = cancel.cancelled() => Err(anyhow::anyhow!("cancelled by request")),
     };
+
+    if let Err(error)=&outcome {if crate::jobpause::is_paused(error) {
+        let message=error.to_string();let _=events.send(Reply::Log{line:message.clone()}).await;
+        metrics::record_run(&job.id,metrics::RunResult::Skipped,started.elapsed().as_secs_f64(),None);
+        return Ok(RunReport::plain(message));
+    }}
 
     // A cancel is user-initiated: report it quietly (no failure notification) but
     // record the attempt so the scheduler does not immediately re-run it. Only when
@@ -397,6 +410,8 @@ async fn run_claimed(job:&Job,sql_run:SqlRun,events:Sender<Reply>,cancel:&Cancel
         );
         return Ok(RunReport::cancelled());
     }
+
+    if let Ok((_,_,warning))=&mut outcome{*warning|=crate::jobpause::pauses().warning(&job.id)?;}
 
     // A successful SQL backup anchors/advances the point-in-time chain timers, so
     // a manual run starts the log cadence just like a scheduled one. A FAILED run

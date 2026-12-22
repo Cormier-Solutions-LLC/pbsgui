@@ -274,6 +274,7 @@ async function loadJobs() {
   }
   jobsCache = jobs;
   const list = el("jobs-list");
+  window.JobPauses?.clear();
   list.innerHTML = "";
   if (!jobs.length) {
     el("jobs-summary").innerHTML = "";
@@ -283,7 +284,7 @@ async function loadJobs() {
   renderJobsSummary(jobs);
   for (const job of jobs) {
     const cls = jobStatusClass(job);
-    const chip = job.last_status === "cancelled" ? "cancelled" : { ok: "ok", warn: "warnings", fail: "failed" }[cls] || "never run";
+    const chip = job.last_status === "cancelled" ? "cancelled" : { ok: "ok", warn: "warnings", fail: "failed", paused:"paused" }[cls] || "never run";
     const card = document.createElement("div");
     card.className = "job-card status-" + cls;
     const failed = cls === "fail";
@@ -324,6 +325,7 @@ async function loadJobs() {
       mkbtn("Delete", "", () => deleteJob(job)),
     );
     card.addEventListener("click",event=>{if(!event.target.closest(".job-actions"))window.JobDetails?.open(job);});
+    window.JobPauses?.attach(card,job);
     list.append(card);
 
     // Lazily fill the size-over-time sparkline so the list paints immediately.
@@ -349,6 +351,7 @@ const WARNING_PREFIX = "warning: ";
 // Healthy / warnings / failed / never-run, from the last recorded outcome
 // ("ok", "warning: ...", or an error).
 function jobStatusClass(job) {
+  if(job.last_status?.startsWith("paused:"))return "paused";
   if (!job.last_run) return "never";
   if (job.last_status === "ok") return "ok";
   if (job.last_status?.startsWith(WARNING_PREFIX)) return "warn";
@@ -1072,7 +1075,7 @@ function renderSelectedRunTiming(){const run=runs.get(selectedRunId);if(run)wind
 function renderRunPanel() {
   const run = runs.get(selectedRunId);
   if (!run) return;
-  const outcome = /^(paused|skipped):/i.test(run.label) ? "Deferred" : run.success === null ? "Finished" : run.success ? "Completed" : /\bcancell?ed\b/i.test(run.label) ? "Cancelled" : "Failed";
+  const outcome = /^paused: ready for update/i.test(run.label) ? "Paused" : /^(paused|skipped):/i.test(run.label) ? "Deferred" : run.success === null ? "Finished" : run.success ? "Completed" : /\bcancell?ed\b/i.test(run.label) ? "Cancelled" : "Failed";
   el("run-title").textContent = run.running ? run.title : `${outcome}: ${runTabLabel(run)}`;
   el("progress-bar").style.width = `${Math.round(run.fraction * 100)}%`;
   el("progress-label").textContent = run.running?progressMessage(run.label):run.label;
@@ -1216,7 +1219,7 @@ function finishRun(run, success) {
     // Drop the engine's last-seen entry too so the card flips out of "Running..."
     // at once instead of lingering until the next poll.
     const active=engineRunning.get(run.jobId);
-    if(!/^(paused|skipped):/i.test(run.label)&&(!active?.run_id || !run.engineRunId || active.run_id===run.engineRunId))engineRunning.delete(run.jobId);
+    if((! /^(paused|skipped):/i.test(run.label)||/^paused: ready for update/i.test(run.label))&&(!active?.run_id || !run.engineRunId || active.run_id===run.engineRunId))engineRunning.delete(run.jobId);
     cancellationRequests.delete(run.jobId);
     refreshJobRunButtons();
     updateCardProgress();
@@ -1258,7 +1261,7 @@ function isJobRunning(jobId) {
 // Set a job card's Run button to its current state: "Run", or "Running..." (a
 // link to that run's output) while a run is in flight, by whomever started it.
 function setRunButtonState(btn, jobId) {
-  btn.disabled=!isJobRunning(jobId)&&window.pbsgui.user?.role!=="admin";
+  btn.disabled=(!isJobRunning(jobId)&&window.pbsgui.user?.role!=="admin")||!!window.JobPauses?.get(jobId)?.requested;
   if (isJobRunning(jobId)) {
     btn.textContent = "Running...";
     btn.classList.add("running");
@@ -1300,7 +1303,7 @@ function updateCardProgress() {
     const info = liveInfo(btn.dataset.jobRun);
     card.classList.toggle("status-running",!!info);
     const chip=card.querySelector(".chip"),previousError=card.querySelector(".job-error"),previousWarning=card.querySelector(".job-warning");
-    if(chip){if(!chip.dataset.previousResult)chip.dataset.previousResult=chip.textContent;chip.textContent=info?"running":chip.dataset.previousResult;}
+    if(chip){if(!chip.dataset.previousResult)chip.dataset.previousResult=chip.textContent;const paused=window.JobPauses?.get(btn.dataset.jobRun);chip.textContent=paused?.requested&&!paused.pausing?"paused":info?"running":chip.dataset.previousResult;}
     for(const previous of [previousError,previousWarning])previous?.classList.toggle("hidden",!!info);
     if (info) {
       row.classList.remove("hidden");
@@ -1373,7 +1376,7 @@ function streamRun(title, command, args) {
         break;
       case "finished":
         setRunProgress(run, reply.success ? 1 : 0, reply.message);
-        appendRunLog(run, (reply.success ? "OK: " : /\bcancell?ed\b/i.test(reply.message) ? "CANCELLED: " : "FAILED: ") + reply.message);
+        appendRunLog(run, (reply.success ? "OK: " : /^paused: ready for update/i.test(reply.message) ? "PAUSED: " : /\bcancell?ed\b/i.test(reply.message) ? "CANCELLED: " : "FAILED: ") + reply.message);
         finishRun(run, reply.success);
         if(run.output)refreshMonitorOutput(run);
         loadJobs();
@@ -3136,9 +3139,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   setInterval(checkEngine, 5000);
   refreshSettingsNotice();
   setInterval(refreshSettingsNotice, 15000);
-  invoke("build_info")
-    .then((v) => (el("build-info").textContent = v))
-    .catch(() => {});
+  window.ComponentVersions?.refresh();
   loadJobs();
   const restoreView = () => {
     const view = location.hash.slice(1);

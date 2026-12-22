@@ -500,6 +500,8 @@ async fn reports_unavailable_engine_and_serves_bundled_ui_without_desktop_depend
         "/job-reset.js",
         "/logging.js?v=release-cache-key",
         "/job-timing.js?v=release-cache-key",
+        "/job-pause.js?v=release-cache-key",
+        "/component-versions.js?v=release-cache-key",
         "/styles.css",
         "/health/live",
     ] {
