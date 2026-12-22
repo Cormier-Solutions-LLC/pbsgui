@@ -122,6 +122,7 @@ async fn pinned_proxmox_login_preserves_mfa_and_enforces_live_group_membership()
         secret_key: key.clone(),
         revision: "revision".into(),
         roles: BTreeMap::new(),
+        disabled_users: Default::default(),
     };
     let policy_file = dir.path().join("proxmox-auth.json");
     save_path(&policy_file, &p).unwrap();
@@ -196,6 +197,9 @@ async fn pinned_proxmox_login_preserves_mfa_and_enforces_live_group_membership()
         authorize(&p, "admin-operator@pve").await.unwrap().role,
         UserRole::Admin
     );
+    let mut disabled = p.clone();
+    disabled.disabled_users.insert("admin-operator@pve".into());
+    assert!(authorize(&disabled, "admin-operator@pve").await.is_err());
     members.lock().unwrap().clear();
     assert!(authorize(&p, "operator@pam").await.is_err());
     let before = requests.load(Ordering::SeqCst);

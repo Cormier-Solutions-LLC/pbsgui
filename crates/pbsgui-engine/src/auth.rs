@@ -439,8 +439,9 @@ impl Auth {
             Request::PreviewProxmoxCertificate{endpoint}=>crate::proxmox_auth::preview(&endpoint).await.map(|view|Reply::ProxmoxAuth{view}),
             Request::TrustProxmoxCertificate{endpoint,sha256,confirmed}=>crate::proxmox_auth::trust(&endpoint,&sha256,confirmed).await.map(|_|Reply::Finished{success:true,message:"Proxmox certificate trust saved permanently. Sign in again through Proxmox.".into()}),
             Request::JoinProxmox{endpoint,sha256,password,challenge}=>crate::proxmox_auth::join(&endpoint,&sha256,&password,challenge.as_deref()).await.map(|view|Reply::ProxmoxAuth{view}),
+            Request::SetProxmoxAccess{username,role,enabled}=>crate::proxmox_auth::set_access(&username,role,enabled).await.map(|_|Reply::Finished{success:true,message:"Application access saved; affected sessions are revoked".into()}),
             Request::SetProxmoxRole{username,role}=>crate::proxmox_auth::set_role(&username,role).await.map(|_|Reply::Finished{success:true,message:"Proxmox role saved; sign in again".into()}),
-            Request::ListUsers|Request::SaveUser{..}|Request::DeleteUser{..}|Request::ChangePassword{..} if user.username.contains('@') && crate::proxmox_auth::load().is_ok_and(|p|p.is_some())=>Err(anyhow::anyhow!("Manage identities and passwords in Proxmox; manage PBSGui roles in Proxmox authentication settings")),
+            Request::ChangePassword{..} if user.username.contains('@') && crate::proxmox_auth::load().is_ok_and(|p|p.is_some())=>Err(anyhow::anyhow!("Manage identities and passwords in Proxmox; manage PBSGui roles in Proxmox authentication settings")),
             Request::AuthWhoami => Ok(Reply::AuthUser { user }),
             Request::ListUsers => self.store.users().map(|users| Reply::Users { users }),
             Request::SaveUser {
@@ -542,6 +543,7 @@ fn allowed(role: UserRole, request: &Request) -> bool {
             | Request::SaveConfigurationSchedule { .. }
             | Request::GetConfigurationSchedule
             | Request::JoinProxmox { .. }
+            | Request::SetProxmoxAccess { .. }
             | Request::SetProxmoxRole { .. }
             | Request::EnrollBackupService { .. }
             | Request::RemoveBackupService { .. }

@@ -251,6 +251,9 @@ pub struct NotificationSettings {
     /// Notify when a job finishes successfully (including "no changes").
     #[serde(default)]
     pub on_success: bool,
+    /// Missing in legacy settings: follow the previous success trigger.
+    #[serde(default)]
+    pub on_warning: Option<bool>,
     /// Notify when a job fails.
     #[serde(default = "default_true")]
     pub on_failure: bool,
@@ -794,6 +797,11 @@ pub enum Request {
         #[serde(default)]
         challenge: Option<String>,
     },
+    SetProxmoxAccess {
+        username: String,
+        role: crate::UserRole,
+        enabled: bool,
+    },
     SetProxmoxRole {
         username: String,
         role: crate::UserRole,
@@ -1056,6 +1064,25 @@ pub enum Request {
 
     /// Get the global notification settings (without secrets; flags report which
     /// secrets are stored).
+    GetIntegrations,
+    SaveIntegration {
+        integration: serde_json::Value,
+        secret: Option<String>,
+    },
+    SetIntegrationEnabled {
+        id: String,
+        enabled: bool,
+    },
+    DiscoverIntegration {
+        integration: serde_json::Value,
+        secret: Option<String>,
+    },
+    TestIntegration {
+        integration: serde_json::Value,
+        secret: Option<String>,
+        channel: String,
+        confirmed: bool,
+    },
     GetNotifications,
     /// Save the global notification settings. `smtp_password` / `webhook_url` are
     /// stored when present; `None` keeps the existing secret.
@@ -1231,6 +1258,9 @@ pub enum Reply {
     },
     /// Reply to [`Request::GetNotifications`]. The flags report whether each
     /// secret is stored, so the UI can show "set" without revealing it.
+    Integrations {
+        view: serde_json::Value,
+    },
     Notifications {
         settings: NotificationSettings,
         has_smtp_password: bool,
@@ -1330,6 +1360,7 @@ impl Reply {
                 | Reply::PbsBrowse { .. }
                 | Reply::PbsRepositoryParts { .. }
                 | Reply::EncryptionKey { .. }
+                | Reply::Integrations { .. }
                 | Reply::Notifications { .. }
                 | Reply::Metrics { .. }
                 | Reply::RelayAgents { .. }

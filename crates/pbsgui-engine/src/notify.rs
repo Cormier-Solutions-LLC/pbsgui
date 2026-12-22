@@ -29,6 +29,7 @@ fn config_path() -> std::path::PathBuf {
 fn default_settings() -> NotificationSettings {
     NotificationSettings {
         on_success: false,
+        on_warning: Some(true),
         on_failure: true,
         on_stall: true,
         email: EmailSettings {
@@ -112,7 +113,9 @@ fn headline(o: &JobOutcome<'_>) -> String {
 /// success/failure triggers. Best-effort: logs and swallows channel errors.
 pub async fn job_finished(outcome: JobOutcome<'_>) {
     let settings = load();
-    let wanted = if outcome.success {
+    let wanted = if outcome.status == "warning" {
+        settings.on_warning.unwrap_or(settings.on_success)
+    } else if outcome.success {
         settings.on_success
     } else {
         settings.on_failure
@@ -123,6 +126,7 @@ pub async fn job_finished(outcome: JobOutcome<'_>) {
 
     let subject = format!("[pbsgui] {}", headline(&outcome));
     let body = render_body(&outcome);
+    crate::integrations::dispatch(&subject, &body).await;
 
     if settings.email.enabled {
         if let Err(e) = send_email(&settings.email, &subject, &body).await {
@@ -172,6 +176,7 @@ Point-in-time recovery is falling behind and the transaction log may be growing.
 Check that pbsgui is running on the active (Always On preferred) replica and that \
 SQL Server is reachable."
     );
+    crate::integrations::dispatch(&subject, &body).await;
     if settings.email.enabled {
         if let Err(e) = send_email(&settings.email, &subject, &body).await {
             tracing::warn!("stall email notification failed: {e:#}");
