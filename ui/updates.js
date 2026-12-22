@@ -2,6 +2,16 @@
 (()=>{
   "use strict";
   const el=id=>document.getElementById(id),invoke=(...args)=>window.pbsgui.invoke(...args);
+  const defaultRepository="https://github.com/Cormier-Solutions-LLC/pbsgui";
+  function repositoryUrl(value){
+    try{const url=new URL(value);if(url.protocol==="https:"&&url.hostname==="github.com"&&!url.port&&!url.username&&!url.password&&/^\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/?$/.test(url.pathname))return url.origin+url.pathname.replace(/\/$/,"");}catch{}
+    return defaultRepository;
+  }
+  function releaseUrl(value,base){
+    const fallback=base+"/releases";
+    try{const url=new URL(value),expected=new URL(base);if(url.protocol==="https:"&&url.origin===expected.origin&&!url.username&&!url.password&&(url.pathname===expected.pathname+"/releases"||url.pathname.startsWith(expected.pathname+"/releases/")))return url.href;}catch{}
+    return fallback;
+  }
   let view=null,busy=false;
   window.addEventListener("DOMContentLoaded",()=>{
     const panel=document.createElement("div");panel.id="updates-panel";panel.className="settings-panel hidden";
@@ -35,13 +45,13 @@
     el("settings-view").append(panel);
     function scheduleFields(){const kind=el("updates-schedule").value;el("updates-days").classList.toggle("hidden",kind!=="weekly");el("updates-month-day-label").classList.toggle("hidden",kind!=="monthly");el("updates-month-weekday").classList.toggle("hidden",kind!=="monthly_weekday");}
     function buttons(){for(const id of ["updates-save","updates-check"])el(id).disabled=busy||!!view?.installing;el("updates-download-now").disabled=busy||!view?.available||!!view?.installing;el("updates-install-now").disabled=busy||!view?.downloaded||!view?.can_install||!!view?.installing;el("updates-install").disabled=!view?.can_install;el("updates-when-idle").disabled=!view?.can_install||!el("updates-install").checked;el("updates-download-install").disabled=busy||!view?.available||!view?.can_install||!!view?.installing;}
-    function display(value,fill){view=value;const summary=el("updates-version"),base=value.repository; summary.replaceChildren();
-      function versionLink(label,text,url){const span=document.createElement("span"),link=document.createElement("a");span.textContent=label+": ";link.textContent=text;link.href=url;link.target="_blank";link.rel="noopener";span.append(link);summary.append(span,document.createTextNode(". "));}
+    function display(value,fill){view=value;const summary=el("updates-version"),base=repositoryUrl(value.repository); summary.replaceChildren();
+      function versionLink(label,text,url){const span=document.createElement("span"),link=document.createElement("a");span.textContent=label+": ";link.textContent=text;link.href=releaseUrl(url,base);link.target="_blank";link.rel="noopener";span.append(link);summary.append(span,document.createTextNode(". "));}
       versionLink("Current version",value.current_version,value.current_changelog||`${base}/releases`);
       if(value.available)versionLink("New version",value.available.tag,`${base}/releases/tag/${encodeURIComponent(value.available.tag)}`);
       else summary.append(document.createTextNode("New version: none found. "));
       summary.append(document.createTextNode(`Last checked: ${value.checked_at?new Date(value.checked_at*1000).toLocaleString():"never"}.`));
-      el("updates-repository-link").href=`${base}/releases`;el("updates-repository-link").textContent=`${value.settings.repository||"Cormier-Solutions-LLC/pbsgui"} releases`;
+      el("updates-repository-link").href=releaseUrl(`${base}/releases`,base);el("updates-repository-link").textContent=`${value.settings.repository||"Cormier-Solutions-LLC/pbsgui"} releases`;
       window.UpgradeStatus?.observe(value);el("updates-local-time").textContent=`Server clock: ${value.server_time}`;el("updates-support").textContent=value.installation_note||"";el("updates-status").textContent=value.message||"Automatic checks run in the background while the engine service is running.";
       const blockers=el("updates-blockers");blockers.replaceChildren();if(value.installation_blockers?.length){const heading=document.createElement("p"),list=document.createElement("ul");heading.textContent="Installation is waiting for:";for(const reason of value.installation_blockers){const item=document.createElement("li");item.textContent=reason;list.append(item);}blockers.append(heading,list);}
       const recovery=el("updates-recovery-notes");recovery.replaceChildren();if(value.recovery_notes?.length){const heading=document.createElement("p"),list=document.createElement("ul");heading.textContent="Pending SQL recovery — retained across updates (does not block installation):";for(const reason of value.recovery_notes){const item=document.createElement("li");item.textContent=reason;list.append(item);}recovery.append(heading,list);}

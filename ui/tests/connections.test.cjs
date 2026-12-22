@@ -78,7 +78,7 @@ test("late certificate previews cannot approve a changed target", async () => {
 test("PBS certificate and destination metadata is escaped before rendering", async () => {
   const app = page(async (name) => name === "preview_pbs_certificate" ? { ...cert, subject: "<script>bad()</script>", pem: "<img onerror=bad()>" } : undefined);
   fields(app); await app.context.previewPbsCertificate();
-  assert.doesNotMatch(app.el("pbs-cert-details").innerHTML, /<script>|<img/);
+  assert.doesNotMatch(app.el("pbs-cert-details").innerHTML, /<script>|<img/i);
   assert.match(app.el("pbs-cert-details").innerHTML, /&lt;script&gt;/);
 });
 
