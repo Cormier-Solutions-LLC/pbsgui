@@ -901,6 +901,13 @@ pub enum Request {
     Ping,
     /// List all saved jobs (without secrets).
     ListJobs,
+    ResetJobBackups {
+        job_id: String,
+        #[serde(default)]
+        preview_token: Option<String>,
+        #[serde(default)]
+        confirmation: Option<String>,
+    },
     GetJobHistory {
         job_id: String,
     },
@@ -1347,6 +1354,7 @@ pub enum Reply {
         runs: Vec<JobRunRecord>,
     },
     JobRunLog { view: serde_json::Value },
+    JobReset { view: serde_json::Value },
     SqlBackupSettings {
         backup_timeout_seconds: u32,
     },
@@ -1403,6 +1411,7 @@ impl Reply {
                 | Reply::WebHostSettings { .. }
                 | Reply::JobHistory { .. }
                 | Reply::JobRunLog { .. }
+                | Reply::JobReset { .. }
                 | Reply::SqlBackupSettings { .. }
                 | Reply::Updates { .. }
                 | Reply::SqlProvisioned { .. }

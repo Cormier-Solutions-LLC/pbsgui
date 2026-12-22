@@ -483,7 +483,8 @@ function showWizStep(n) {
   wizStep = Math.max(0, Math.min(n, WIZ_STEPS.length - 1));
   WIZ_STEPS.forEach((name, i) => {
     el(`wiz-step-${name}`).classList.toggle("hidden", i !== wizStep);
-    el(`wiz-tab-${name}`).classList.toggle("wiz-active", i === wizStep);
+    el(`wiz-tab-${name}`).setAttribute("aria-selected",String(i===wizStep));
+    el(`wiz-tab-${name}`).tabIndex=i===wizStep?0:-1;
   });
   el("wiz-back").disabled = wizStep === 0;
   const last = wizStep === WIZ_STEPS.length - 1;
@@ -1008,7 +1009,7 @@ function setRunProgress(run, fraction, label) {
   run.label = label;
   if (run.runId === selectedRunId) {
     el("progress-bar").style.width = `${Math.round(fraction * 100)}%`;
-    el("progress-label").textContent = label;
+    el("progress-label").textContent = run.running?progressMessage(label):label;
   }
   if (run.jobId) updateCardProgress();
 }
@@ -1073,7 +1074,7 @@ function renderRunPanel() {
   const outcome = /^(paused|skipped):/i.test(run.label) ? "Deferred" : run.success === null ? "Finished" : run.success ? "Completed" : /\bcancell?ed\b/i.test(run.label) ? "Cancelled" : "Failed";
   el("run-title").textContent = run.running ? run.title : `${outcome}: ${runTabLabel(run)}`;
   el("progress-bar").style.width = `${Math.round(run.fraction * 100)}%`;
-  el("progress-label").textContent = run.label;
+  el("progress-label").textContent = run.running?progressMessage(run.label):run.label;
   const log = el("log");
   log.textContent = run.logText;
   log.scrollTop = log.scrollHeight;
@@ -1277,6 +1278,7 @@ function refreshJobRunButtons() {
 
 // Latest live progress for a job: this window's stream if it owns the run, else
 // the engine's reported figures (a background run).
+function progressMessage(message) {return /^(?:starting(?: backup)?|running)[.\u2026]*$/i.test((message||"").trim())?"":message||"";}
 function liveInfo(jobId) {
   for (const run of runs.values()) {
     if (run.jobId === jobId && run.running && !run.monitor) {
@@ -1301,7 +1303,7 @@ function updateCardProgress() {
       row.classList.remove("hidden");
       card.querySelector(".mini-bar").style.width =
         Math.round((info.fraction || 0) * 100) + "%";
-      card.querySelector(".mini-msg").textContent = info.message || "running...";
+      card.querySelector(".mini-msg").textContent = progressMessage(info.message);
     } else {
       row.classList.add("hidden");
     }
@@ -1340,7 +1342,7 @@ function streamRun(title, command, args) {
     cancellable,
     logText: "",
     fraction: 0,
-    label: "starting...",
+    label: "",
     running: true,
     success: null,
   };
@@ -3080,6 +3082,10 @@ window.addEventListener("DOMContentLoaded", async () => {
   el("n-test-webhook").onclick = () => testNotificationChannel("webhook");
   el("new-job").onclick = () => openEditor(null);
   el("cancel-edit").onclick = () => {el("f-config-password").value="";el("f-config-password-confirm").value="";showView("jobs");};
+  WIZ_STEPS.forEach((name,index)=>{
+    const tab=el(`wiz-tab-${name}`);tab.onclick=()=>showWizStep(index);
+    tab.onkeydown=event=>{let next=index;if(event.key==="ArrowRight")next=(index+1)%WIZ_STEPS.length;else if(event.key==="ArrowLeft")next=(index+WIZ_STEPS.length-1)%WIZ_STEPS.length;else if(event.key==="Home")next=0;else if(event.key==="End")next=WIZ_STEPS.length-1;else return;event.preventDefault();showWizStep(next);el(`wiz-tab-${WIZ_STEPS[next]}`).focus();};
+  });
   el("wiz-next").onclick = () => showWizStep(wizStep + 1);
   el("wiz-back").onclick = () => showWizStep(wizStep - 1);
   el("wiz-save").onclick = saveJob;

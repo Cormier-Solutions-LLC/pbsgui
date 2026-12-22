@@ -858,12 +858,12 @@ async fn ensure_engine() -> Result<(), String> {
 async fn ping_once() -> Result<bool, String> {
     let name = pbsgui_ipc::socket_name(DEFAULT_SOCKET).map_err(|e| e.to_string())?;
     let mut got_pong = false;
-    pbsgui_ipc::send_request(name, &Request::Ping, |reply| {
+    tokio::time::timeout(std::time::Duration::from_secs(3),pbsgui_ipc::send_request(name, &Request::Ping, |reply| {
         if matches!(reply, Reply::Pong) {
             got_pong = true;
         }
-    })
-    .await
+    }))
+    .await.map_err(|_|"Backup engine readiness check timed out".to_string())?
     .map_err(|e| e.to_string())?;
     Ok(got_pong)
 }

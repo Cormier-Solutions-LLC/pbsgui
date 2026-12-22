@@ -85,6 +85,8 @@ impl JobStore {
         self.record_run_with_id(id,time,status,None)
     }
     pub fn record_run_with_id(&self,id:&str,time:i64,status:String,run_id:Option<String>)->anyhow::Result<()> {
+        let _state=crate::jobreset::STATE_WRITE.lock().unwrap();
+        if crate::jobreset::stale_run(id,run_id.as_deref())? {return Ok(())}
         let history_status = status.clone();
         self.ensure_writable()?;
         {
@@ -113,6 +115,13 @@ impl JobStore {
         Ok(runs)
     }
 
+    pub(crate) fn preserve_legacy_history(&self,id:&str)->anyhow::Result<()> {
+        if crate::jobhistory::list(&self.path,id)?.is_empty() {
+            let job=self.get(id).ok_or_else(||anyhow::anyhow!("No such job"))?;
+            if let (Some(time),Some(status))=(job.last_run,job.last_status) {crate::jobhistory::record(&self.path,id,time,&status,None)?;}
+        }
+        Ok(())
+    }
     fn persist(&self) -> anyhow::Result<()> {
         self.ensure_writable()?;
         // Hold the lock across the snapshot and the write so two concurrent

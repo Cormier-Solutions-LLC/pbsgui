@@ -507,3 +507,6 @@ fn interrupted_sql_reconciliation_is_admin_only() {
  let request=Request::ReconcileSqlPending {connection_id:"connection".into(),operation:uuid::Uuid::new_v4().to_string(),provision:None,preview_token:None,confirmed:false};
  assert!(allowed(UserRole::Admin,&request));assert!(!allowed(UserRole::Config,&request));assert!(!allowed(UserRole::ReadOnly,&request));
 }
+
+#[test]
+fn resetting_job_backups_is_admin_only() {let request=Request::ResetJobBackups{job_id:"job".into(),preview_token:None,confirmation:None};assert!(allowed(UserRole::Admin,&request));assert!(!allowed(UserRole::Config,&request));assert!(!allowed(UserRole::ReadOnly,&request));}

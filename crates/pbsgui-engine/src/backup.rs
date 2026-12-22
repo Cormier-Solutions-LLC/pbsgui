@@ -326,6 +326,7 @@ pub async fn run_job_kind(
                 "paused: configuration restore is staged; restart the engine to apply it",
             ));
         }
+        let _ = crate::jobreset::force_full(&job.id)?;
         try_claim_run(&job.id)
     };
     // One run per job at a time: skip (don't fail) if a run is already in flight,
@@ -348,6 +349,7 @@ pub async fn run_job_kind(
     let (record_tx,record_rx)=tokio::sync::mpsc::channel(64);
     let stop=CancellationToken::new();let _stop_on_drop=stop.clone().drop_guard();
     let collector=tokio::spawn(crate::joblog::collect(run_id.clone(),job.id.clone(),record_rx,events,stop.clone()));
+    let sql_run=if crate::jobreset::force_full(&job.id)? {SqlRun::Full}else{sql_run};
     let outcome=run_claimed(job,sql_run,record_tx,&cancel).await;
     stop.cancel();let _=collector.await;
     let (status,success)=match &outcome {Ok(report)=>(report.status(),report.success()),Err(error)=>(format!("{error:#}"),false)};
@@ -413,6 +415,8 @@ async fn run_claimed(job:&Job,sql_run:SqlRun,events:Sender<Reply>,cancel:&Cancel
 
     let _=events.send(Reply::Log {line:"Backup attempt finished; notification delivery continues independently.".into()}).await;
     queue_notification(job,sql_run,&outcome);
+
+    if matches!(&outcome,Ok((_,Some(_),_))) {crate::jobreset::completed(job)?;}
 
     // Feed the metrics exporter: a backup with stats is a success, a stats-less Ok
     // is a skip (no change, or not the preferred replica), an Err is a failure.
@@ -1291,4 +1295,12 @@ mod tests {
         assert!(!cancel_job(job), "no run in progress once released");
         assert!(try_claim_run(job).is_some());
     }
+    #[tokio::test]
+    async fn a_running_job_cannot_reset_its_backup_tracking() {
+        let job=sql_job(&uuid::Uuid::new_v4().to_string(),"reset-fixture", &["db"],false);
+        let dir=tempfile::tempdir().unwrap();let store=crate::jobstore::JobStore::with_path(dir.path().join("jobs.json"));store.save_job(job.clone()).unwrap();
+        let (_guard,_token)=try_claim_run(&job.id).unwrap();
+        let error=crate::jobreset::reset(&store,&job.id,None,None).await.unwrap_err();assert!(error.to_string().contains("running job"));
+    }
+
 }

@@ -13,7 +13,7 @@ function frontend(crypto = { getRandomValues: (bytes) => webcrypto.getRandomValu
   const calls = [];
   function element() {
     return { value: "", checked: false, classList: { add() {}, remove() {}, toggle() {} },
-      append() {}, focus() {}, scrollIntoView() {}, querySelectorAll() { return []; } };
+      setAttribute(name,value){this[name]=value;}, append() {}, focus() {}, scrollIntoView() {}, querySelectorAll() { return []; } };
   }
   function el(id) {
     if (!elements.has(id)) elements.set(id, element());

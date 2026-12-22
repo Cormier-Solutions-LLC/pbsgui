@@ -24,6 +24,7 @@ mod integrations;
 mod jobhistory;
 mod joblog;
 mod jobstore;
+mod jobreset;
 mod metrics;
 mod netdest;
 mod notify;
