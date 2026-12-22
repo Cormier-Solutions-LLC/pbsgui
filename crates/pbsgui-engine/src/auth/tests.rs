@@ -517,3 +517,9 @@ fn logging_preferences_forwarding_and_purge_are_admin_only() {
   assert!(allowed(UserRole::Admin,&request));assert!(!allowed(UserRole::Config,&request));assert!(!allowed(UserRole::ReadOnly,&request));
  }
 }
+
+#[test]
+fn pause_and_resume_require_admin_but_pause_status_is_readable(){
+ for request in [Request::PauseJob{id:"job".into()},Request::ResumeJob{id:"job".into()}]{assert!(allowed(UserRole::Admin,&request));assert!(!allowed(UserRole::Config,&request));assert!(!allowed(UserRole::ReadOnly,&request));}
+ assert!(allowed(UserRole::ReadOnly,&Request::GetJobPauses));
+}

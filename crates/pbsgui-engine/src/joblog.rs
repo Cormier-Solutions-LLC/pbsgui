@@ -104,7 +104,7 @@ impl Logs {
     }
     pub fn begin_for_job(&self,job:&pbsgui_ipc::Job,kind:crate::backup::SqlRun,id:&str,started:i64) {
         self.begin(&job.id,id,started);
-        if let Some(run)=self.runs.lock().unwrap().get_mut(id){run.backup_kind=crate::jobruntime::kind(job,kind).into();run.workload_key=crate::jobruntime::workload(job);}
+        if let Some(run)=self.runs.lock().unwrap().get_mut(id){run.backup_kind=crate::jobruntime::kind(job,kind).into();run.workload_key=if crate::jobpause::pauses().resumed(&job.id){String::new()}else{crate::jobruntime::workload(job)};}
         let _=self.checkpoint(id);
     }
     pub fn committed(&self,job:&str) {for run in self.runs.lock().unwrap().values_mut().filter(|run|run.job_id==job&&run.finished.is_none()){run.backup_committed=true;}}
@@ -168,7 +168,9 @@ impl Logs {
         let Some(run) = runs.get_mut(id).filter(|r| r.finished.is_none()) else {
             return;
         };
-        let prefix = if status == "cancelled" {
+        let prefix = if status.starts_with("paused:") {
+            "PAUSED"
+        } else if status == "cancelled" {
             "CANCELLED"
         } else if success {
             "OK"

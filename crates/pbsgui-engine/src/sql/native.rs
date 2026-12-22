@@ -1252,7 +1252,7 @@ pub async fn backup_job(
         if cancel.is_cancelled() {
             anyhow::bail!("Cancelled; completed pending backups are preserved");
         }
-        match one(
+        match crate::jobpause::pauses().database(job,database,async {one(
             &connection,
             password.as_deref(),
             database,
@@ -1267,9 +1267,9 @@ pub async fn backup_job(
             events,
             cancel,
         )
-        .await
+        .await.map(Some)}).await
         {
-            Ok(stats) => {
+            Ok(Some(stats)) => {
                 completed += 1;
                 total.chunks += stats.chunks;
                 total.reused += stats.reused;
@@ -1278,7 +1278,9 @@ pub async fn backup_job(
                 total.uploaded_bytes += stats.uploaded_bytes;
                 total.stored_bytes += stats.stored_bytes;
             }
+            Ok(None)=>{},
             Err(e) => {
+                if crate::jobpause::is_paused(&e){return Err(e);}
                 let message = format!("ERROR [{database}]: {e:#}");
                 let _ = events
                     .send(Reply::Log {

@@ -913,6 +913,10 @@ pub enum Request {
     Ping,
     /// List all saved jobs (without secrets).
     ListJobs,
+    GetComponentVersions,
+    GetJobPauses,
+    PauseJob {id:String},
+    ResumeJob {id:String},
     GetLogging,
     SaveLogging { settings:serde_json::Value },
     TestSyslog { settings:serde_json::Value },
@@ -1372,6 +1376,8 @@ pub enum Reply {
     JobRunLog { view: serde_json::Value },
     JobReset { view: serde_json::Value },
     Logging { view: serde_json::Value },
+    JobPauses { view: serde_json::Value },
+    ComponentVersions { view: serde_json::Value },
     SqlBackupSettings {
         backup_timeout_seconds: u32,
     },
@@ -1430,6 +1436,8 @@ impl Reply {
                 | Reply::JobRunLog { .. }
                 | Reply::JobReset { .. }
                 | Reply::Logging { .. }
+                | Reply::JobPauses { .. }
+                | Reply::ComponentVersions { .. }
                 | Reply::SqlBackupSettings { .. }
                 | Reply::Updates { .. }
                 | Reply::SqlProvisioned { .. }

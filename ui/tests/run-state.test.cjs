@@ -66,3 +66,5 @@ test('snapshot reads are deduplicated until completion and a new outcome request
 });
 
 test("running status hides generic placeholders and retains a meaningful phase",()=>{const p=page();for(const text of ["starting...","Starting backup","running…",""]){assert.equal(p.context.progressMessage(text),"");}assert.equal(p.context.progressMessage("SQL staging Full backup of [ARGOSY_SITE]"),"SQL staging Full backup of [ARGOSY_SITE]");});
+
+test('a committed pause finishes the current run as paused and releases its running controls',()=>{const p=page(()=>new Promise(()=>{}));p.run('streamRun("Running: Nightly", "run_job", {id:"j"})');p.calls[0].args.onEvent.onmessage({reply:'finished',success:false,message:'paused: ready for update; committed databases were preserved'});assert.equal(p.el('run-title').textContent,'Paused: Nightly');assert.equal(p.run('isJobRunning("j")'),false);assert.match(p.el('log').textContent,/PAUSED:/);});

@@ -1422,3 +1422,13 @@ button.running {
 #logging-panel-dialog { grid-template-columns:minmax(0,1fr); }
 #logging-panel-dialog .cui-form-dialog-header { min-width:0; }
 #logging-panel-dialog .cui-form-dialog-header > button { flex-shrink:0; }
+
+.job-pause-status { color:var(--warn); margin:12px 0 0; overflow-wrap:anywhere; }
+.job-card[data-pause-state="paused"] { border-left-color:var(--warn); }
+.job-card[data-pause-state="paused"] [data-job-run], .job-card[data-pause-state="paused"] [data-job-cancel] { display:none; }
+
+.job-actions button[hidden], .job-pause-status[hidden] { display:none; }
+.status-paused { border-left-color:var(--warn); }
+.chip-paused { color:var(--warn); }
+
+.job-card[data-pause-state="paused"] .job-error { display:none; }
