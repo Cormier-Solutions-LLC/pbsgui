@@ -882,6 +882,26 @@ async fn backup_sql_to_pbs(
     events: &Sender<Reply>,
     cancel: &CancellationToken,
 ) -> anyhow::Result<Outcome> {
+    if connstore::sql_connections()
+        .get(connection_id)
+        .is_some_and(|c| c.backup_method == pbsgui_ipc::SqlBackupMethod::Vdi)
+    {
+        return crate::sql::streaming::backup_job(
+            connection_id,
+            databases,
+            plan,
+            run,
+            Some(server_id),
+            backup_id,
+            job_id,
+            None,
+            crypt,
+            compress,
+            events,
+            cancel,
+        )
+        .await;
+    }
     crate::sql::native::backup_job(
         connection_id,
         databases,
@@ -907,6 +927,27 @@ async fn backup_sql_to_folder(
     events: &Sender<Reply>,
     cancel: &CancellationToken,
 ) -> anyhow::Result<(String, Option<BackupStats>)> {
+    if connstore::sql_connections()
+        .get(connection_id)
+        .is_some_and(|c| c.backup_method == pbsgui_ipc::SqlBackupMethod::Vdi)
+    {
+        let (message, stats, _) = crate::sql::streaming::backup_job(
+            connection_id,
+            databases,
+            crate::sql::plan::PlanKind::RestorePoints,
+            SqlRun::Full,
+            None,
+            "folder",
+            job_id,
+            Some(path),
+            None,
+            false,
+            events,
+            cancel,
+        )
+        .await?;
+        return Ok((message, stats));
+    }
     let (message, stats, _) = crate::sql::native::backup_job(
         connection_id,
         databases,

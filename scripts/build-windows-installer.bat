@@ -17,10 +17,13 @@ if not defined BASEVERSION exit /b 1
 set BUILDSTAMP=
 for /f %%i in ('powershell -NoProfile -Command "[DateTime]::UtcNow.ToString('yyyyMMddHHmmssfff')"') do set BUILDSTAMP=%%i
 if not defined BUILDSTAMP exit /b 1
-set PBSGUI_VERSION=%BASEVERSION%
+set NUMERICVERSION=
+for /f %%i in ('powershell -NoProfile -Command "((Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json).version -split [char]45)[0]"') do set NUMERICVERSION=%%i
+if not defined NUMERICVERSION exit /b 1
+set PBSGUI_VERSION=%NUMERICVERSION%
 set PBSGUI_INSTALLER_VERSION=%BASEVERSION%-g%SHORT%.local.%BUILDSTAMP%
 set PBSGUI_BUILD=%PBSGUI_INSTALLER_VERSION%
-echo {"version":"%BASEVERSION%"}>build-version.json
+echo {"version":"%NUMERICVERSION%"}>build-version.json
 
 set RUSTFLAGS=%RUSTFLAGS% -C target-feature=+crt-static
 cargo build --locked -p pbsgui-engine -p pbsgui-web -p pbsgui-cli --release || exit /b 1

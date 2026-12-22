@@ -580,6 +580,14 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
         Request::SaveSqlConnection { connection, secret } => {
             let id = connection.id.clone();
             let result = (|| -> anyhow::Result<()> {
+                anyhow::ensure!(
+                    !connection.fallback_to_staging
+                        || connection.backup_method == pbsgui_ipc::SqlBackupMethod::Vdi,
+                    "Fallback applies to VDI connections"
+                );
+                if connection.fallback_to_staging {
+                    anyhow::ensure!(connection.staging.as_ref().is_some_and(|s|!s.sql_path.trim().is_empty()&&!s.read_path.trim().is_empty()&&!s.databases.is_empty()),"Configure SQL staging paths and backup databases before enabling VDI fallback");
+                }
                 crate::sql::certificate::validate(connection.trust_server_certificate.as_ref())?;
                 connstore::sql_connections().ensure_writable()?;
                 if let Some(secret) = secret {

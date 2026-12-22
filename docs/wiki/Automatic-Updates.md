@@ -5,9 +5,8 @@ checks the published releases in `Cormier-Solutions-LLC/pbsgui`; it does not req
 the desktop or web browser to stay open. Checks are enabled every six hours by
 default. Automatic downloads and installation are off until you enable them.
 
-Choose stable releases only or stable plus Cormier prereleases. The Core series
-uses prereleases, so existing Core installations use the latter channel by
-default. Releases are considered available only after their Windows ZIP and
+Choose stable releases only or stable plus release candidates. The 0.4.0-cs.rc.N series uses release candidates with whole-number
+counters. Include prereleases to receive candidate updates. Releases are considered available only after their Windows ZIP and
 checksum have both finished uploading. Older versions are never installed.
 
 Automatic installation supports Windows x64 management installations with the

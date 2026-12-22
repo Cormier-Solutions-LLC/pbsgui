@@ -63,8 +63,8 @@ For the graphical executable, unattended component selection is:
 
 Future release installers include the full tag version (without its leading `v`),
 including the fork subversion. For example, Core 5 will use
-`pbsgui_0.4.0-cormier-core.5_x64-setup.exe` and
-`pbsgui_0.4.0-cormier-core.5_x64-setup-online.exe`. In the commands above,
+`pbsgui_0.4.0-cs.rc.20_x64-setup.exe` and
+`pbsgui_0.4.0-cs.rc.20_x64-setup-online.exe`. In the commands above,
 replace `VERSION` with that full version. Existing Core 4 and older published
 assets retain their original filenames. CI downloads include a commit and
 workflow run/attempt identifier; local batch builds include a commit and timestamp.

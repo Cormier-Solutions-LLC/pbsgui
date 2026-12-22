@@ -134,9 +134,7 @@ async fn engine_status() -> bool {
 /// Version + build id (commit) of this GUI, baked at build time, for display.
 #[tauri::command]
 fn build_info() -> String {
-    option_env!("PBSGUI_BUILD")
-        .map(str::to_string)
-        .unwrap_or_else(|| format!("{} (dev)", env!("CARGO_PKG_VERSION")))
+    format!("Self Hosted / {}", env!("CARGO_PKG_VERSION"))
 }
 
 /// List saved jobs.

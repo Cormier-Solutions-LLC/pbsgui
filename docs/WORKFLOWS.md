@@ -22,7 +22,7 @@ completed runs no longer retain a Running heading. Staged SQL files and journals
 are preserved for reconciliation.
 
 
-### Settings runtime controls (Core 19.4)
+### Settings runtime controls
 
 Apply Changes restarts the web GUI service after confirmation. SQL backup timeouts
 are seconds between command results: global 0 is unlimited; a blank connection
@@ -48,7 +48,7 @@ reconnects a previously running web service. It does not kill unrelated processe
 or remove pending SQL journals. Restart results are available in the engine card.
 
 
-### Tabbed settings and job history (Core 19.5)
+### Tabbed settings and job history
 
 Web and desktop share all Settings editors, including listener, sessions,
 automatic/replacement certificates and firewall access. Desktop forwards these
@@ -123,3 +123,25 @@ Provider references: [Slack](https://docs.slack.dev/messaging/sending-messages-u
 [Teams Workflows](https://learn.microsoft.com/en-us/microsoftteams/platform/webhooks-and-connectors/how-to/add-incoming-webhook),
 [Bird](https://bird.com/docs/api) and
 [SparkPost](https://developers.sparkpost.com/api/transmissions/).
+
+
+### VDI, staging fallback and release identity
+
+New SQL connections default to VDI. The backup method step explains VDI and SQL
+staging and offers Fall back to SQL staging. Enabling fallback requires staging
+paths, approved backup databases, permissions and writers as well as VDI setup.
+VDI needs an existing SQL sysadmin connection and Windows VDI on the SQL host,
+either locally or through the selected SQL-host service. SQL staging can use
+scoped database backup permissions and reviewed remote endpoints.
+
+Fallback retries only failed databases; it does not repeat completed VDI backups
+or start after cancellation. A failed VDI log stream is retried as a full through
+staging before subsequent logs, establishing a new recoverable chain. Successful
+fallback is reported as a warning so operators can repair VDI. VDI metadata is
+correlated to its unique operation name; a stream cannot commit without SQL,
+device and exact metadata success. Interrupted VDI streams have no staged retry.
+Existing connections without an explicit method continue using SQL staging.
+
+The package version and Self Hosted header use the release version, starting
+with 0.4.0-cs.rc.20. This number identifies PBSGui, not the Rust compiler. Release
+stamping updates every workspace package and keeps third-party versions intact.

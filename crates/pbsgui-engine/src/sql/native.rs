@@ -1,4 +1,4 @@
-//! Native SQL backups with durable staging, exact history correlation and primary routing.
+//! SQL staging SQL backups with durable staging, exact history correlation and primary routing.
 use super::{
     plan::{PlanKind, Role},
     probe::{self, SqlClient},
@@ -317,7 +317,7 @@ async fn route(
     run: crate::backup::SqlRun,
     full: bool,
 ) -> anyhow::Result<(SqlReplica, SqlClient, State, SqlBackupType, bool)> {
-    let stage=connection.staging.as_ref().context("Open the SQL connection and configure native backup staging; privileged VDI backup fallback is disabled")?;
+    let stage=connection.staging.as_ref().context("Open the SQL connection and configure SQL staging; privileged VDI backup fallback is disabled")?;
     ensure!(stage.databases.iter().any(|db|db==database),"Database {database} is not in this connection's approved backup scope; update credential/staging setup");
     let targets = all_targets(connection);
     let mut candidates = Vec::new();
@@ -684,8 +684,7 @@ fn staged_file(j: &Journal) -> anyhow::Result<PathBuf> {
     confined(path.parent().context("No staging root")?, name)
 }
 fn relay() -> anyhow::Result<&'static crate::relay::server::RelayServer> {
-    crate::relay::server::global()
-        .context("Native staging needs the configured relay proxy running")
+    crate::relay::server::global().context("SQL staging needs the configured relay proxy running")
 }
 fn validate_relay_host(sql_host: &str, agent_host: &str) -> anyhow::Result<()> {
     ensure!(!sql_host.is_empty() && !agent_host.is_empty() && provision::same_server(sql_host,agent_host),"Relay staging is on {agent_host}, but the connected SQL instance runs on {sql_host}. Select the relay on the SQL host or use UNC staging. No native backup was started.");
@@ -1073,7 +1072,7 @@ async fn create_and_upload(
     let stage = connection
         .staging
         .as_ref()
-        .context("Configure native staging")?;
+        .context("Configure SQL staging")?;
     let relay_agent = target.relay_agent.clone();
     let operation = uuid::Uuid::new_v4().to_string();
     let extension = if kind == SqlBackupType::Log {
@@ -1165,7 +1164,7 @@ async fn create_and_upload(
     };
     let command_timeout = super::settings::timeout(connection.backup_timeout_seconds)?;
     store(&journal)?;
-    let _=events.send(Reply::Log{line:format!("Native {:?} backup of [{database}] on {} (operation {}); completed files remain staged until destination commit",kind,journal.source.server,journal.operation)}).await;
+    let _=events.send(Reply::Log{line:format!("SQL staging {:?} backup of [{database}] on {} (operation {}); completed files remain staged until destination commit",kind,journal.source.server,journal.operation)}).await;
     tokio::select! {r=issue(connection,password,&mut journal,&mut client,command_timeout)=>r?,_=cancel.cancelled()=>anyhow::bail!("SQL operation cancelled; its journal was preserved for reconciliation before any further backup")};
     let stats = upload(&mut journal, crypt, compress, events, cancel).await?;
     finish(&journal).await?;
@@ -1258,7 +1257,7 @@ pub async fn readiness(
         let stage = connection
             .staging
             .as_ref()
-            .context("Configure native staging using Create required credentials")?;
+            .context("Configure SQL staging using Create required credentials")?;
         if let Some(agent)=&connection.relay_agent {
             relay()?.stage(agent,crate::relay::proto::StageAction::Prepare,&format!("{}.bak",uuid::Uuid::new_v4())).await?;
         } else { staging_preflight(stage).await?; }
@@ -1284,7 +1283,7 @@ pub async fn readiness(
         Ok::<_, anyhow::Error>(())
     }
     .await;
-    checks.push(pbsgui_ipc::SqlCheck{name:"Native backup readiness".into(),status:if result.is_ok(){pbsgui_ipc::CheckStatus::Ok}else{pbsgui_ipc::CheckStatus::Fail},detail:result.err().map(|e|format!("{e:#}")).unwrap_or_else(||"Selected database permissions, replica routing and local staging checks passed".into()),hint:Some("SQL service write access is verified by BACKUP itself. Provision only CONNECT/BACKUP DATABASE and optional BACKUP LOG; never add sysadmin to fix routine backups.".into())});
+    checks.push(pbsgui_ipc::SqlCheck{name:"SQL staging backup readiness".into(),status:if result.is_ok(){pbsgui_ipc::CheckStatus::Ok}else{pbsgui_ipc::CheckStatus::Fail},detail:result.err().map(|e|format!("{e:#}")).unwrap_or_else(||"Selected database permissions, replica routing and local staging checks passed".into()),hint:Some("SQL service write access is verified by BACKUP itself. Provision only CONNECT/BACKUP DATABASE and optional BACKUP LOG; never add sysadmin to fix routine backups.".into())});
     checks
 }
 

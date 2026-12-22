@@ -107,15 +107,15 @@ fn release(tag: &str, prerelease: bool, complete: bool) -> Value {
 fn discovery_uses_numeric_versions_and_only_completed_assets_in_the_selected_channel() {
     let settings = UpdateSettings::default();
     let releases = json!([
-        release("v0.4.0-cormier-core.9", true, true),
-        release("v0.4.0-cormier-core.20", true, false),
-        release("v0.4.0-cormier-core.19", true, true)
+        release("v0.4.0-cs.rc.9", true, true),
+        release("v0.4.0-cs.rc.20", true, false),
+        release("v0.4.0-cs.rc.19", true, true)
     ]);
     assert_eq!(
-        choose_release(&releases, &settings, "0.4.0-cormier-core.18 (build)")
+        choose_release(&releases, &settings, "0.4.0-cs.rc.18 (build)")
             .unwrap()
             .tag,
-        "v0.4.0-cormier-core.19"
+        "v0.4.0-cs.rc.19"
     );
     assert!(choose_release(
         &releases,
@@ -123,7 +123,7 @@ fn discovery_uses_numeric_versions_and_only_completed_assets_in_the_selected_cha
             include_prereleases: false,
             ..settings
         },
-        "0.4.0-cormier-core.18"
+        "0.4.0-cs.rc.18"
     )
     .is_none());
     assert!(choose_release(&releases, &UpdateSettings::default(), "0.4.0").is_none());
