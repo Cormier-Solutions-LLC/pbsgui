@@ -101,7 +101,7 @@ async fn login(
     .await
     .map_err(|e| redact(e, creds.password.as_deref()))
 }
-fn redact(error: anyhow::Error, secret: Option<&str>) -> anyhow::Error {
+pub(super) fn redact(error: anyhow::Error, secret: Option<&str>) -> anyhow::Error {
     let text = format!("{error:#}");
     anyhow::anyhow!(match secret.filter(|s| !s.is_empty()) {
         Some(s) => text.replace(s, "[redacted]"),
@@ -266,6 +266,16 @@ pub struct Applied {
     pub connection: SqlConnection,
     pub password: Option<String>,
     pub message: String,
+}
+/// Read exact SQL history for retained operations without running any new backup.
+pub async fn refresh_saved_pending(connection_id:&str,provision:Option<SqlTemporaryCredentials>)->anyhow::Result<pbsgui_ipc::Reply> {
+    let mut connection=crate::connstore::sql_connections().get(connection_id).context("SQL connection not found")?;
+    let password=match provision {
+        Some(creds)=>{ensure!(!matches!(creds.auth,SqlAuth::Integrated),"Choose explicit one-time SQL or Windows credentials");connection.auth=creds.auth;creds.password},
+        None=>crate::secrets::get(&crate::connstore::sql_secret_key(connection_id))?,
+    };
+    let (success,message)=super::native::refresh_pending_metadata(&connection,password.as_deref()).await.map_err(|error|redact(error,password.as_deref()))?;
+    Ok(pbsgui_ipc::Reply::Finished {success,message})
 }
 /// Repair only the approved saved endpoints; temporary credentials never enter a store.
 pub async fn repair_saved(

@@ -13,6 +13,7 @@
       <label>Username<input id="sqlmr-user" autocomplete="off" placeholder="SQL administrator or DOMAIN\\account"></label>
       <label>Password<input id="sqlmr-password" type="password" autocomplete="new-password"></label></fieldset>
       <p>Repair requires CONTROL SERVER on each saved instance. The routine backup account receives no additional server-wide permissions.</p>
+      <button id="sqlmr-refresh" type="button">Refresh pending backup metadata</button><p>Reads exact SQL history for retained operations. Verified completion metadata is saved for the next job retry; no backup, upload or file cleanup starts here.</p>
       <button id="sqlmr-preview" type="submit">Check and preview repair</button></form>
       <div id="sqlmr-review"></div><p id="sqlmr-status" role="status" aria-live="polite"></p>
       <footer id="sqlmr-actions" class="settings-editor-footer"><button id="sqlmr-cancel" type="button">Cancel</button><button id="sqlmr-apply" type="button" disabled>Apply metadata repair</button></footer>`;
@@ -27,12 +28,19 @@
       if(!username||!password)throw new Error("Enter the one-time administrator username and password. They will not be saved.");
       return {auth:{kind:$("sqlmr-kind").value,username},password};
     }
-    function buttons(){ $("sqlmr-preview").disabled=busy;$("sqlmr-apply").disabled=busy||!preview;for(const id of ["sqlmr-mode","sqlmr-kind","sqlmr-user","sqlmr-password"])$(id).disabled=busy; }
+    function buttons(){ $("sqlmr-preview").disabled=busy;$("sqlmr-refresh").disabled=busy;$("sqlmr-apply").disabled=busy||!preview;for(const id of ["sqlmr-mode","sqlmr-kind","sqlmr-user","sqlmr-password"])$(id).disabled=busy; }
     function temporary(){ $("sqlmr-mode").value="temporary";$("sqlmr-credentials").classList.remove("hidden");$("sqlmr-user").focus(); }
     $("sqlmr-mode").onchange=()=>{invalidate();$("sqlmr-credentials").classList.toggle("hidden",$("sqlmr-mode").value!=="temporary");};
     for(const id of ["sqlmr-kind","sqlmr-user","sqlmr-password"])$(id).oninput=invalidate;
     $("sqlmr-cancel").onclick=()=>window.FormDialogs.close(panel.id);
     panel.addEventListener("pbsgui-form-closed",()=>{clear();connection=null;});
+    $("sqlmr-refresh").onclick=async()=>{
+      if(busy||!connection)return;invalidate();const current=generation;busy=true;buttons();$("sqlmr-status").textContent="Reading exact SQL completion history…";
+      const saved=$("sqlmr-mode").value==="saved";
+      try{const result=await window.pbsgui.invoke("repair_sql_metadata",{connectionId:connection.id,provision:credentials(),refreshPending:true,confirmed:false});if(current===generation)$("sqlmr-status").textContent=typeof result==="string"?result:result.message;}
+      catch(error){if(current===generation){$("sqlmr-status").textContent=String(error)+" You can retry with one-time credentials.";if(saved)temporary();}}
+      finally{$("sqlmr-password").value="";busy=false;buttons();}
+    };
     $("sqlmr-form").onsubmit=async event=>{
       event.preventDefault();if(busy||!connection)return;invalidate();const current=generation;busy=true;buttons();
       $("sqlmr-status").textContent="Checking saved endpoints and effective permissions…";

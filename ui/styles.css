@@ -1386,3 +1386,5 @@ button.running {
   .job-card .job-spark { width: 100%; }
   .job-card .job-meta, .mini-msg { overflow-wrap: anywhere; }
 }
+
+#sqlmr-status { white-space: pre-wrap; overflow-wrap: anywhere; }

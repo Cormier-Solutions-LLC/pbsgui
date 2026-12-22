@@ -172,3 +172,9 @@ Application updates names active jobs and retained SQL operation identifiers in
 its installation blockers. Show pending SQL uploads is available directly there.
 An incomplete operation requires SQL completion verification; a completed one
 requires upload/confirmation. Resume its job to reconcile using exact history.
+
+Refresh pending backup metadata in the same SQL maintenance modal reads exact
+operation/database/device history using the chosen credentials. It saves verified
+completion evidence to the retained journal, then asks you to resume the job for
+upload/confirmation. Active operations are not modified; absent completion
+history leaves the journal and file intact. No new backup or upload starts.

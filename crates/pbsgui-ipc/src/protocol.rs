@@ -787,6 +787,8 @@ pub enum Request {
     RepairSqlMetadata {
         connection_id: String,
         #[serde(default)]
+        refresh_pending: bool,
+        #[serde(default)]
         provision: Option<SqlTemporaryCredentials>,
         #[serde(default)]
         preview_token: Option<String>,

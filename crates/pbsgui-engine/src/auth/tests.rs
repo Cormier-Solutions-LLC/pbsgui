@@ -497,7 +497,7 @@ fn integration_management_requires_configuration_and_user_access_requires_admin(
 
 #[test]
 fn metadata_repair_is_admin_only_but_run_output_is_readable() {
-    let repair=Request::RepairSqlMetadata {connection_id:"saved".into(),provision:None,preview_token:None,confirmed:false};
+    let repair=Request::RepairSqlMetadata {refresh_pending:false,connection_id:"saved".into(),provision:None,preview_token:None,confirmed:false};
     assert!(allowed(UserRole::Admin,&repair));assert!(!allowed(UserRole::Config,&repair));assert!(!allowed(UserRole::ReadOnly,&repair));
     assert!(allowed(UserRole::ReadOnly,&Request::GetJobRunLog {job_id:"job".into(),run_id:None,after:0}));
 }
