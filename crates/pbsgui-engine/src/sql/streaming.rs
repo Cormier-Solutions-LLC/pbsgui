@@ -52,6 +52,24 @@ fn statement(
     };
     Ok(format!("BACKUP {action} TO VIRTUAL_DEVICE = 'pbsgui-{operation}' WITH NAME = N'pbsgui-{operation}'{}",if copy&&kind==SqlBackupType::Full{", COPY_ONLY"}else{""}))
 }
+
+async fn finish_streams<A, B, T>(
+    producer: A,
+    destination: B,
+    cancel: &CancellationToken,
+) -> anyhow::Result<T>
+where
+    A: std::future::Future<Output = anyhow::Result<()>>,
+    B: std::future::Future<Output = anyhow::Result<T>>,
+{
+    match tokio::try_join!(producer, destination) {
+        Ok(((), value)) => Ok(value),
+        Err(error) => {
+            cancel.cancel();
+            Err(error)
+        }
+    }
+}
 async fn metadata(
     client: &mut probe::SqlClient,
     database: &str,
@@ -433,9 +451,7 @@ async fn vdi_job(
                     .await?)
                 }
             };
-            let (sql_result, upload_result) = tokio::join!(backup, upload);
-            sql_result?;
-            let stats = upload_result?;
+            let stats = finish_streams(backup, upload, &token).await?;
             if kind == SqlBackupType::Full {
                 crate::sqlsched::record_full(job, crate::config::unix_now());
             }
@@ -474,6 +490,57 @@ async fn vdi_job(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn either_transfer_failure_drops_the_waiting_peer_and_aborts_only_the_operation() {
+        use std::sync::{
+            atomic::{AtomicBool, Ordering},
+            Arc,
+        };
+        struct Dropped(Arc<AtomicBool>);
+        impl Drop for Dropped {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::SeqCst);
+            }
+        }
+        let job = CancellationToken::new();
+        let operation = job.child_token();
+        let dropped = Arc::new(AtomicBool::new(false));
+        let guard = Dropped(dropped.clone());
+        let destination = async move {
+            let _guard = guard;
+            std::future::pending::<anyhow::Result<u64>>().await
+        };
+        let result = tokio::time::timeout(
+            std::time::Duration::from_secs(1),
+            finish_streams(
+                async { anyhow::bail!("SQL rejected BACKUP before attaching") },
+                destination,
+                &operation,
+            ),
+        )
+        .await
+        .unwrap();
+        assert!(result.is_err());
+        assert!(dropped.load(Ordering::SeqCst));
+        assert!(operation.is_cancelled());
+        assert!(
+            !job.is_cancelled(),
+            "The job must remain eligible for staging fallback"
+        );
+        let operation = job.child_token();
+        let result = tokio::time::timeout(
+            std::time::Duration::from_secs(1),
+            finish_streams(
+                std::future::pending::<anyhow::Result<()>>(),
+                async { Err::<u64, _>(anyhow::anyhow!("destination rejected upload")) },
+                &operation,
+            ),
+        )
+        .await
+        .unwrap();
+        assert!(result.is_err());
+        assert!(operation.is_cancelled());
+    }
     #[tokio::test]
     async fn fallback_runs_only_after_failure_and_never_after_cancel_or_success() {
         use std::sync::{
