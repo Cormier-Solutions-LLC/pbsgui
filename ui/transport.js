@@ -17,7 +17,7 @@
     "get_integrations", "save_integration", "set_integration_enabled", "discover_integration", "test_integration", "set_proxmox_access", "get_notifications", "save_notifications", "get_metrics", "save_metrics", "test_notification",
     "list_users", "save_user", "delete_user", "change_password",
     "get_proxmox_auth", "preview_proxmox_certificate", "trust_proxmox_certificate", "join_proxmox", "set_proxmox_role",
-    "sql_provision_preview", "sql_provision_apply", "repair_sql_metadata", "check_sql_backup", "list_sql_pending",
+    "sql_provision_preview", "sql_provision_apply", "repair_sql_metadata", "reconcile_sql_pending", "check_sql_backup", "list_sql_pending",
     "backup_configuration", "inspect_configuration_backup", "restore_configuration", "save_configuration_job",
     "get_tls_settings", "save_tls_settings",
     "get_sql_backup_settings", "save_sql_backup_settings", "get_engine_control", "restart_engine", "web_host_settings", "get_cli_component", "prepare_cli_component", "install_cli_component", "download_and_install_update", "get_configuration_schedule", "save_configuration_schedule",

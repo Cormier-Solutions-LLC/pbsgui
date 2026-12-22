@@ -501,3 +501,9 @@ fn metadata_repair_is_admin_only_but_run_output_is_readable() {
     assert!(allowed(UserRole::Admin,&repair));assert!(!allowed(UserRole::Config,&repair));assert!(!allowed(UserRole::ReadOnly,&repair));
     assert!(allowed(UserRole::ReadOnly,&Request::GetJobRunLog {job_id:"job".into(),run_id:None,after:0}));
 }
+
+#[test]
+fn interrupted_sql_reconciliation_is_admin_only() {
+ let request=Request::ReconcileSqlPending {connection_id:"connection".into(),operation:uuid::Uuid::new_v4().to_string(),provision:None,preview_token:None,confirmed:false};
+ assert!(allowed(UserRole::Admin,&request));assert!(!allowed(UserRole::Config,&request));assert!(!allowed(UserRole::ReadOnly,&request));
+}

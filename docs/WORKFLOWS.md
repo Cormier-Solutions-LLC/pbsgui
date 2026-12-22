@@ -179,3 +179,11 @@ operation/database/device history using the chosen credentials. It saves verifie
 completion evidence to the retained journal, then asks you to resume the job for
 upload/confirmation. Active operations are not modified; absent completion
 history leaves the journal and file intact. No new backup or upload starts.
+
+Recover an interrupted backup in SQL connection maintenance inspects an exact
+pending operation before allowing explicit retention. Original signed records
+and checkpoints are archived before its active pointer is removed; staging
+files are untouched. The next run takes a fresh full backup for that database.
+SQL activity must be verifiable and stopped, and completed backups are resumed
+through the existing upload path instead. Preview/confirmation bind the operation,
+connection, file state and checkpoint, and state is rechecked at apply time.

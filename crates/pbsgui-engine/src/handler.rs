@@ -193,6 +193,11 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
                 )
                 .await;
         }
+        Request::ReconcileSqlPending {connection_id,operation,provision,preview_token,confirmed} => {
+            let result=tokio::time::timeout(Duration::from_secs(90),crate::sql::native::reconcile(&connection_id,&operation,provision,preview_token.as_deref(),confirmed)).await
+                .unwrap_or_else(|_|Err(anyhow::anyhow!("SQL reconciliation timed out. Recovery records and staged files are preserved; inspect again before retrying.")));
+            let _=responder.send(&result.unwrap_or_else(|error|Reply::Error {message:format!("{error:#}")})).await;
+        }
         Request::RepairSqlMetadata { connection_id, provision, preview_token, confirmed, refresh_pending } => {
             let result=tokio::time::timeout(Duration::from_secs(90),async {if refresh_pending {crate::sql::provision::refresh_saved_pending(&connection_id,provision).await} else {crate::sql::provision::repair_saved(&connection_id,provision,preview_token.as_deref(),confirmed).await}}).await
                 .unwrap_or_else(|_|Err(anyhow::anyhow!("Metadata repair timed out. Inspect readiness before retrying; completed helper installation is retained.")));

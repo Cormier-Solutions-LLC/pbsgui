@@ -744,6 +744,7 @@ async fn engine_request(
                 | EngineRequest::JoinProxmox { .. }
                 | EngineRequest::SqlProvisionApply { .. }
                 | EngineRequest::RepairSqlMetadata { .. }
+                | EngineRequest::ReconcileSqlPending { .. }
                 | EngineRequest::RestoreSql { .. }
         )
     {

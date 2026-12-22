@@ -353,6 +353,10 @@ async fn vdi_job(
             )
             .await?;
             let state = probe::db_state(&mut client, database).await?;
+            let run = if super::native::recovery_requires_full(connection_id, database)? {
+                let _ = events.send(Reply::Log { line: format!("[{database}]: interrupted-operation recovery requires a fresh full backup before more log backups") }).await;
+                crate::backup::SqlRun::Full
+            } else { run };
             let (kind, copy) = if folder.is_some() {
                 (SqlBackupType::Full, true)
             } else {
@@ -453,6 +457,7 @@ async fn vdi_job(
             };
             let stats = finish_streams(backup, upload, &token).await?;
             if kind == SqlBackupType::Full {
+                super::native::recovery_full_committed(connection_id, database)?;
                 crate::sqlsched::record_full(job, crate::config::unix_now());
             }
             Ok(Some(stats))
