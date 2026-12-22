@@ -103,7 +103,14 @@ async fn reconcile_inner(
         let target = recovery_target(connection, &journal.source);
         let mut client = connect_target(connection, password, &target).await?;
         let (metadata, active) = read_meta(&mut client, &journal).await?;
-        (metadata.is_some(), active)
+        confirm_inactive(metadata.is_some(), active, || async {
+            // History was read before activity in the helper. A BACKUP may
+            // have finished between those result sets; read history again
+            // after observing inactivity before allowing retention.
+            let (metadata, active) = read_meta(&mut client, &journal).await?;
+            Ok((metadata.is_some(), active))
+        })
+        .await?
     };
     let file = inspect_file(&journal)?;
     let checkpoint = checkpoint_path(&connection.id, database);
@@ -136,6 +143,21 @@ async fn reconcile_inner(
     retain_record(&active_path, &checkpoint, &archived, &original, &journal)?;
     tracing::info!(operation, database, job=%journal.job_id, "Retained interrupted SQL record; staging files untouched and next backup requires a full");
     Ok(Reply::Finished {success:true,message:format!("Retained operation {operation} for [{database}] at {}. Staged files were left untouched. Run the original job again to take a new full backup; other databases and existing uploaded backups are unchanged.",archived.display())})
+}
+async fn confirm_inactive<F, Fut>(
+    complete: bool,
+    active: bool,
+    read_again: F,
+) -> anyhow::Result<(bool, bool)>
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = anyhow::Result<(bool, bool)>>,
+{
+    if complete || active {
+        Ok((complete, active))
+    } else {
+        read_again().await
+    }
 }
 fn may_retain(complete: bool, active: bool) -> bool {
     !complete && !active
