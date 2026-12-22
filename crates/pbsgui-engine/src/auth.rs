@@ -577,6 +577,7 @@ fn allowed(role: UserRole, request: &Request) -> bool {
             | Request::RestoreSqlToFile { .. }
             | Request::RepairSqlMetadata { .. }
             | Request::ReconcileSqlPending { .. }
+            | Request::ResetJobBackups { .. }
     ) {
         return false;
     }

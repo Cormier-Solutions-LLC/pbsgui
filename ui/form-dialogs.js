@@ -69,7 +69,8 @@
   function closeAll() { for (const record of records.values()) close(record.node.id); }
   window.FormDialogs = {open, close, register, closeAll};
   window.addEventListener("DOMContentLoaded", () => {
-    register($("editor"), {autoOpen:true,onClose:()=>{if(typeof editing!=="undefined")editing=null;}});
+    const editorRecord=register($("editor"), {autoOpen:true,onClose:()=>{if(typeof editing!=="undefined")editing=null;}});
+    if(editorRecord){editorRecord.dialog.classList.add("settings-editor");editorRecord.dialog.append($("job-editor-actions"));}
     register($("sqlc-form"), {title:"SQL connection and backup setup",autoOpen:true,onClose:()=>{if(typeof closeSqlConnForm === "function")closeSqlConnForm();}});
     register($("pbs-form"), {title:"PBS server",onClose:()=>{if(typeof resetPbsForm === "function")resetPbsForm();}});
     register($("service-config"), {autoOpen:true,status:"services-status",onClose:()=>$("service-config-close").click()});

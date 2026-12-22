@@ -39,6 +39,11 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
         return;
     }
     match request {
+        Request::ResetJobBackups {job_id,preview_token,confirmation} => {
+            let result=tokio::time::timeout(std::time::Duration::from_secs(90),crate::jobreset::reset(&store,&job_id,preview_token.as_deref(),confirmation.as_deref())).await
+                .unwrap_or_else(|_|Err(anyhow::anyhow!("Reset inspection timed out. Backup files are preserved; preview again.")));
+            let _=responder.send(&result.map(|view|Reply::JobReset{view}).unwrap_or_else(|error|Reply::Error{message:format!("{error:#}")})).await;
+        }
         Request::GetConfigurationSchedule => {
             let result = crate::configuration_schedule::view(&store)
                 .map(|view| Reply::ConfigurationBackup { view })
@@ -863,6 +868,11 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
 // Keep its destination, encryption key and source profile stable until commit.
 fn protect_pending(store: &JobStore, request: &Request) -> anyhow::Result<()> {
     use crate::sql::native;
+    match request {
+        Request::SaveJob{job}|Request::SaveConfigurationJob{job,..} => anyhow::ensure!(!crate::jobreset::in_progress(&job.id)?,"Finish the interrupted day 0 reset before editing this job"),
+        Request::DeleteJob{id} => anyhow::ensure!(!crate::jobreset::in_progress(id)?,"Finish the interrupted day 0 reset before deleting this job"),
+        _=>{}
+    }
     let blocked = match request {
         Request::SaveJob { job } | Request::SaveConfigurationJob { job, .. }
             if native::has_pending_job(&job.id)? =>
