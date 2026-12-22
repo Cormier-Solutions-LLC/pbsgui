@@ -5,7 +5,7 @@ This guide applies to [{{branch}}]({{repo}}/tree/{{branch}}) in this fork.
 ## Choose a package
 
 The Windows graphical installer offers **Original Desktop, Web, CLI or All**.
-All choices share the backup engine. Desktop/All require Desktop Experience;
+All choices share the backup engine. Explicit Desktop requires Desktop Experience;
 select Web or CLI on Server Core. See [installation choices]({{wiki}}/Installation-Choices)
 for the executable installer, unified ZIP, unattended flags and upgrade behavior.
 

@@ -192,7 +192,7 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
             })();
             let _ = responder.send(&saved_reply(id, result)).await;
         }
-        request @ (Request::GetBackupServiceSetup
+        request @ (Request::UpdateRelayAgent { .. } | Request::GetBackupServiceSetup
         | Request::EnrollBackupService { .. }
         | Request::RemoveBackupService { .. }
         | Request::GetBackupServiceConfig { .. }

@@ -18,7 +18,7 @@
       <label>SQL-visible staging folder<input id="sqln-sqlpath" placeholder="\\\\DB01\\PBSGuiSqlStaging$"></label>
       <label>Engine-readable local folder<input id="sqln-readpath" placeholder="C:\\PBSGuiSqlStaging"></label>
       <label>Windows accounts allowed to write staging files (one per line)<textarea id="sqln-writers" placeholder="DOMAIN\\SqlServiceAccount"></textarea></label>
-      <p>Use the Windows account running the SQL Database Engine service, not the SQL backup login. For remote UNC access, virtual service accounts use DOMAIN\\HOSTNAME$. Managed service accounts can be selected in Backup Services.</p>
+      <p>Use the Windows account running the SQL Database Engine service, not the SQL backup login. For remote UNC access, virtual service accounts use DOMAIN\\HOSTNAME$. Managed service accounts can be selected in Relay agents.</p>
       <p>Remote virtual service accounts use the SQL host computer account on the share. Use the actual domain SQL service account when one is configured.</p>
       <label>Backup databases (one per line)<textarea id="sqln-databases"></textarea></label>
       <p>Enter known database names, or discover and select them in the next step.</p>

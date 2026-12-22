@@ -1511,3 +1511,5 @@ main.content {min-height:0;margin-bottom:var(--running-dock-height,0px);padding-
 .running-dock-toolbar .dock-toggle {width:32px;height:32px;padding:6px;margin:0}
 #running-dock[data-minimized=true] .running-dock-toolbar {cursor:pointer}
 @media(max-width:640px){.running-dock-toolbar{flex-wrap:wrap;gap:6px}.running-dock-toolbar .running-dock-tabs{flex:1 1 calc(100% - 40px);order:0}.running-dock-toolbar .dock-toggle{order:1}.running-dock-toolbar .dock-actions{order:2;width:100%;justify-content:flex-end}}
+
+#sql-discovery .settings-editor-footer { position:sticky; bottom:0; margin-top:20px; }

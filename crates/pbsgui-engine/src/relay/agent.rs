@@ -197,6 +197,7 @@ async fn connect_and_serve(
             version: option_env!("PBSGUI_BUILD").unwrap_or("dev").to_string(),
             proto: RELAY_PROTO_VERSION,
             managed: super::managed_agent::enabled(),
+            update_capable: super::managed_agent::enabled(),
         },
     )
     .await?;
@@ -238,6 +239,20 @@ async fn connect_and_serve(
                 Frame::Control(msg) => msg,
                 Frame::Data(_) => anyhow::bail!("data frame on the control connection"),
             };
+            // Reserve the idle agent before spawning update work. Refuse all new work
+            // until the installer exits/restarts it; no active transfers are interrupted.
+            let requested = matches!(&msg, ControlMsg::Manage { action: super::proto::ManagedAction::Update { .. }, .. });
+            let session = match &msg {
+                ControlMsg::StartBackup { session_id, .. } | ControlMsg::StartRestore { session_id, .. }
+                | ControlMsg::Stage { session_id, .. } | ControlMsg::Manage { session_id, .. } => Some(session_id.clone()),
+                _ => None,
+            };
+            if let Some(id) = session {
+                if crate::updates::relays::busy() || (requested && !sessions.lock().unwrap().is_empty()) {
+                    let _ = ctl_tx.send(ControlMsg::SessionDone { session_id: id, ok: false, error: Some("Relay update deferred: wait for active work or installation to finish".into()), bytes: 0 }).await;
+                    continue;
+                }
+            }
             match msg {
                 ControlMsg::Ping => {
                     let _ = ctl_tx.send(ControlMsg::Pong).await;
@@ -327,6 +342,7 @@ async fn connect_and_serve(
                     if !super::managed_agent::enabled() {
                         anyhow::bail!("This is not a managed service installation");
                     }
+                    let update_guard = if requested { Some(crate::updates::relays::reserve()?) } else { None };
                     let cfg = cfg.clone();
                     let ctl = ctl_tx.clone();
                     let running = sessions.clone();
@@ -346,6 +362,7 @@ async fn connect_and_serve(
                                 },
                             )
                             .await?;
+                            let _update_guard = update_guard;
                             let result = super::managed_agent::serve(&mut stream, action).await;
                             if let Err(e) = &result {
                                 let _ = write_control(

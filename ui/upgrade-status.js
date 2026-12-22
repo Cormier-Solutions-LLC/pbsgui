@@ -1,8 +1,68 @@
-// Keep the installation handoff visible while both local services restart.
+// Persist the handoff before requesting installation, then load fresh sign-in assets.
 (()=>{
- "use strict";let target=null,timer=null,busy=false,start=0;const key='pbsgui-update-handoff';
- function begin(view){if(target&&view&&!view.installing){show(view.message||'Installation is no longer active. Check the update result before retrying.');document.querySelector('.upgrade-return').hidden=false;return;}if(!view?.installing||!view.available?.tag||target===view.available.tag)return;window.FormDialogs?.closeAll();for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();target=view.available.tag;start=Date.now();try{sessionStorage.setItem(key,JSON.stringify({target,start}));}catch{}show();if(!timer)timer=setInterval(poll,3000);}
- function show(message){let screen=document.getElementById('upgrade-status');if(!screen){screen=document.createElement('dialog');screen.addEventListener('cancel',event=>event.preventDefault());screen.id='upgrade-status';screen.className='upgrade-status';screen.setAttribute('role','status');screen.setAttribute('aria-live','polite');const panel=document.createElement('div');panel.className='startup-card';panel.innerHTML='<h1>Upgrading / Installing</h1><p class="upgrade-target"></p><p class="upgrade-message"></p><p class="muted">Services may be temporarily unavailable. This page will reload when the updated interface is ready. Keep this window open.</p><button type="button" class="upgrade-return" hidden>Return to application</button>';screen.append(panel);document.body.append(screen);panel.querySelector('.upgrade-return').onclick=()=>{if(timer)clearInterval(timer);timer=null;target=null;try{sessionStorage.removeItem(key);}catch{}screen.close();screen.hidden=true;};}screen.querySelector('.upgrade-target').textContent=`Installing ${target}`;screen.querySelector('.upgrade-message').textContent=message||'The installer is applying the update and restarting PBSGui services…';screen.hidden=false;if(!screen.open)screen.showModal();}
- async function poll(){if(busy||!target)return;const expected=target;busy=true;try{if(window.__TAURI__){const view=await window.pbsgui.invoke('get_updates');if(target!==expected)return;if(!view.installing){show(view.message||'Reconnect to the updated application.');if(String(view.current_version).includes(target.replace(/^v/,''))){clearInterval(timer);timer=null;target=null;sessionStorage.removeItem(key);location.reload();}}}else{const response=await fetch('/api/info',{cache:'no-store',signal:AbortSignal.timeout(5000)});if(!response.ok)throw Error('Waiting for web service');const info=await response.json();if(target!==expected)return;if(String(info.version).includes(target.replace(/^v/,''))){const ready=await fetch('/health/ready',{cache:'no-store',signal:AbortSignal.timeout(5000)});if(!ready.ok)throw Error('Waiting for engine readiness');sessionStorage.removeItem(key);const url=new URL(location.href);url.searchParams.set('ui',info.version);location.replace(url.href);}else show('Waiting for the updated services to become ready…');}}catch{if(target===expected)show('Restarting services; waiting for PBSGui to reconnect…');}finally{busy=false;if(target&&Date.now()-start>30*60*1000){show('Installation has not reported completion. Review the server update log and service status before trying again.');clearInterval(timer);timer=null;document.querySelector('.upgrade-return').hidden=false;}}}
- window.UpgradeStatus={observe:begin};window.addEventListener('DOMContentLoaded',()=>{try{const saved=JSON.parse(sessionStorage.getItem(key)||'null');if(saved?.target&&Date.now()-saved.start<30*60*1000){target=saved.target;start=saved.start;show();timer=setInterval(poll,3000);poll();}}catch{}});
+  "use strict";
+  const key="pbsgui-update-handoff";
+  let target=null,timer=null,busy=false,start=0,seenInstalling=false,redirecting=false;
+  function show(message){
+    let screen=document.getElementById("upgrade-status");
+    if(!screen){
+      screen=document.createElement("dialog");screen.id="upgrade-status";screen.className="upgrade-status";
+      screen.addEventListener("cancel",event=>event.preventDefault());screen.setAttribute("role","status");screen.setAttribute("aria-live","polite");
+      const panel=document.createElement("div");panel.className="startup-card";
+      panel.innerHTML='<h1>Upgrading / Installing</h1><p class="upgrade-target"></p><p class="upgrade-message"></p><p class="muted">Services may be temporarily unavailable. You will be sent to a fresh sign-in page when the updated services are ready. Keep this window open.</p><button type="button" class="upgrade-return" hidden>Return to application</button>';
+      screen.append(panel);document.body.append(screen);
+      panel.querySelector(".upgrade-return").onclick=()=>{if(timer)clearInterval(timer);timer=null;target=null;try{sessionStorage.removeItem(key);}catch{}screen.close();screen.hidden=true;};
+    }
+    screen.querySelector(".upgrade-target").textContent=`Installing ${target}`;
+    screen.querySelector(".upgrade-message").textContent=message||"The installer is applying the update and restarting PBSGui services…";
+    screen.hidden=false;if(!screen.open)screen.showModal();
+  }
+  function begin(view,requested=false){
+    if(!view?.available?.tag||(!requested&&!view.installing)){
+      if(target&&seenInstalling&&view&&!view.installing)failed(view.message||"Installation is no longer active. Review its result before retrying.");
+      return;
+    }
+    if(target===view.available.tag){seenInstalling ||= !!view.installing;return;}
+    window.FormDialogs?.closeAll();for(const dialog of document.querySelectorAll("dialog[open]"))dialog.close();
+    target=view.available.tag;start=Date.now();seenInstalling=!!view.installing;redirecting=false;
+    try{sessionStorage.setItem(key,JSON.stringify({target,start}));}catch{}
+    show(requested?"Preparing the verified update. Waiting for the installer and service restart…":null);
+    if(!timer)timer=setInterval(poll,3000);
+  }
+  function failed(error){
+    if(!target)return;
+    if(/fetch|network|connection|timed? ?out|sign in|session expired|\b(401|502|503|504)\b/i.test(String(error))){show("Restarting services; waiting for PBSGui to reconnect…");return;}
+    show(String(error));document.querySelector(".upgrade-return").hidden=false;
+  }
+  function signInUrl(href,version){
+    const url=new URL(href);url.search="";url.hash="";
+    url.searchParams.set("ui",version);url.searchParams.set("signin","1");return url.href;
+  }
+  async function poll(){
+    if(busy||!target||redirecting)return;
+    const expected=target;busy=true;
+    try{
+      if(window.__TAURI__){
+        const view=await window.pbsgui.invoke("get_updates");if(target!==expected)return;
+        if(!view.installing&&String(view.current_version).includes(expected.replace(/^v/,""))){redirecting=true;sessionStorage.removeItem(key);location.replace(signInUrl(location.href,view.current_version));}
+      }else{
+        const response=await fetch("/api/info",{cache:"no-store",signal:AbortSignal.timeout(5000)});
+        if(!response.ok)throw Error("Waiting for web service");
+        const info=await response.json();if(target!==expected)return;
+        if(String(info.version).includes(expected.replace(/^v/,""))){
+          const ready=await fetch("/health/ready",{cache:"no-store",signal:AbortSignal.timeout(5000)});
+          if(!ready.ok)throw Error("Waiting for engine readiness");
+          if(target!==expected)return;redirecting=true;sessionStorage.removeItem(key);
+          location.replace(signInUrl(location.href,info.version));
+        }else show("Waiting for the updated services to become ready…");
+      }
+    }catch{if(target===expected)show("Restarting services; waiting for PBSGui to reconnect…");}
+    finally{
+      busy=false;
+      if(target&&Date.now()-start>30*60*1000){show("Installation has not reported completion. Review the server update log and service status before trying again.");clearInterval(timer);timer=null;document.querySelector(".upgrade-return").hidden=false;}
+    }
+  }
+  window.UpgradeStatus={observe:begin,start:view=>begin(view,true),failed,active:()=>!!target};
+  window.addEventListener("DOMContentLoaded",()=>{try{const saved=JSON.parse(sessionStorage.getItem(key)||"null");if(saved?.target&&Date.now()-saved.start<30*60*1000){target=saved.target;start=saved.start;show();timer=setInterval(poll,3000);poll();}}catch{}});
+  if(typeof module!=="undefined")module.exports={signInUrl};
 })();

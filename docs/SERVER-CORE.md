@@ -29,7 +29,7 @@ elevated Windows PowerShell console in that directory:
 ```
 
 Without `-Components`, the console offers Original Desktop, Web, CLI or All.
-The Server Core ZIP supplies Web/CLI; Desktop/All require the unified Windows
+The Server Core ZIP supplies Web/CLI; Explicit Desktop requires the unified Windows
 package and Windows Desktop Experience. See [INSTALLATION.md](INSTALLATION.md).
 
 The Web selection installs binaries into `C:\Program Files\PBSGui`, registers the existing
