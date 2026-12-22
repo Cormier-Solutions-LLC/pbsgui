@@ -19,6 +19,7 @@ function New-TestModule {
 $passed=0
 foreach ($mode in @('Service','Desktop','Web','Cli','All')) {
     $module=New-TestModule
+    & $module { function script:Test-PBSGuiServerCore { return $false } }
     $destination=Join-Path $fixture $mode
     $plan=Get-PBSGuiInstallPlan $payload $destination $mode
     $expected=@('pbsgui-engine.exe','Install-PBSGui.ps1','PBSGui.Installer.psm1','Manage-PBSGui.ps1','PBSGui.Maintenance.psm1')
@@ -75,13 +76,27 @@ foreach ($mode in @('Service','Desktop','Web','Cli','All')) {
     if ($mode -in @('Web','All')) { Assert ($events[($events.IndexOf('stop:pbsgui-engine')-1)] -eq 'stop:pbsgui-web') 'Web must stop before engine.' }
     $passed++
 }
+# All stays available across host types and packages; explicit Desktop retains its preflight.
+foreach ($core in @($false,$true)) {
+    $module=New-TestModule
+    & $module { param($value); $script:isCore=$value; function script:Test-PBSGuiServerCore { return $script:isCore } } $core
+    $plan=Get-PBSGuiInstallPlan $payload (Join-Path $fixture "compatible-$core") All
+    Assert (('Desktop' -in $plan.Components) -eq (-not $core)) 'All selected an incompatible desktop.'
+    Assert ('Web' -in $plan.Components -and 'Cli' -in $plan.Components) 'All omitted headless interfaces.'
+    $passed++
+}
 # Package errors must be caught without requiring elevation or stopping a service.
 $module=New-TestModule
 Expect-Failure { Get-PBSGuiInstallPlan $payload 'relative/path' Cli } 'absolute'
 $headless=Join-Path $fixture 'headless'
 New-Item -ItemType Directory -Path $headless | Out-Null
 foreach ($name in @('pbsgui-engine.exe','Install-PBSGui.ps1','PBSGui.Installer.psm1','Manage-PBSGui.ps1','PBSGui.Maintenance.psm1')) { Copy-Item (Join-Path $payload $name) $headless }
-Expect-Failure { Get-PBSGuiInstallPlan $headless (Join-Path $fixture 'missing') All } 'missing pbsgui.exe'
+foreach ($name in @('pbsgui-web.exe','pbsgui-config.exe','pbsgui-cli.exe')) { Copy-Item (Join-Path $payload $name) $headless }
+& $module { function script:Test-PBSGuiServerCore { return $false } }
+$plan=Get-PBSGuiInstallPlan $headless (Join-Path $fixture 'headless-all') All
+Assert (($plan.Components -join ',') -eq 'Web,Cli') 'Headless All must select Web and CLI.'
+Remove-Item -LiteralPath (Join-Path $headless 'pbsgui-cli.exe')
+Expect-Failure { Get-PBSGuiInstallPlan $headless (Join-Path $fixture 'missing') All } 'missing pbsgui-cli.exe'
 $passed++
 # Upgrade failures must occur before any service stops or files are replaced.
 foreach ($scenario in @('core','no-webview','foreign-service','dependent-web','desktop-running')) {

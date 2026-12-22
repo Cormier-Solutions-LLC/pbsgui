@@ -381,6 +381,12 @@ pub struct RelayAgentInfo {
     pub version: Option<String>,
     #[serde(default)]
     pub managed: bool,
+    #[serde(default)]
+    pub update_capable: bool,
+    #[serde(default)]
+    pub incompatible: bool,
+    #[serde(default)]
+    pub update_status: Option<String>,
 }
 
 /// A file inside a snapshot's archive.
@@ -633,6 +639,7 @@ pub struct UpdateSettings {
     pub auto_download: bool,
     pub auto_install: bool,
     pub auto_install_when_idle: bool,
+    pub update_relay_agents_asap: bool,
     pub schedule: UpdateSchedule,
     pub install_window_minutes: u32,
 }
@@ -646,6 +653,7 @@ impl Default for UpdateSettings {
             auto_download: false,
             auto_install: false,
             auto_install_when_idle: false,
+            update_relay_agents_asap: true,
             schedule: UpdateSchedule::default(),
             install_window_minutes: 120,
         }
@@ -1250,6 +1258,7 @@ pub enum Request {
     /// relay proxy.
     ListRelayAgents,
     GetBackupServiceSetup,
+    UpdateRelayAgent { name: String },
     EnrollBackupService {
         name: String,
         controller: String,

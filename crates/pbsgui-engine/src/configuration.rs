@@ -42,6 +42,7 @@ pub fn writes_configuration(request: &pbsgui_ipc::Request) -> bool {
             | EnrollBackupService { .. }
             | RemoveBackupService { .. }
             | ConfigureBackupService { .. }
+            | UpdateRelayAgent { .. }
             | RestoreConfiguration { .. }
             | SaveConfigurationJob { .. }
             | SaveConfigurationSchedule { .. }

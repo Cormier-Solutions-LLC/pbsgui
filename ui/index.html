@@ -4,8 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>pbsgui</title>
-    <meta name="pbsgui-ui-version" content="0.4.0-cs.rc.28" />
-    <link rel="stylesheet" href="styles.css?v=0.4.0-cs.rc.28" />
+    <meta name="pbsgui-ui-version" content="0.4.0-cs.rc.29" />
+    <link rel="stylesheet" href="styles.css?v=0.4.0-cs.rc.29" />
   </head>
   <body class="app-locked">
     <div id="app-startup" class="startup-overlay" role="status" aria-live="polite">
@@ -17,7 +17,7 @@
         <button id="tab-jobs" class="tab active" type="button">Jobs</button>
         <button id="tab-browse" class="tab" type="button">Browse &amp; restore</button>
         <button id="tab-sql" class="tab" type="button">SQL Servers</button>
-        <button id="tab-services" class="tab" type="button">Backup Services</button>
+        <button id="tab-services" class="tab" type="button">Relay agents</button>
         <button id="tab-pbs" class="tab" type="button">PBS servers</button>
         <button id="tab-notify" class="tab hidden" type="button">Notifications</button>
         <button id="tab-reports" class="tab" type="button">Reports</button>
@@ -323,20 +323,6 @@
           <button id="add-sql-conn" type="button">Add connection</button>
           <button id="discover-sql" class="primary" type="button">Discover</button>
         </div>
-        <p class="help muted">Finds SQL Server instances installed on this machine, then use
-          Probe to read each instance's version, topology (standalone, failover cluster, or
-          Always On), and databases. Probe connects as the backup service identity (Windows
-          integrated auth). To use a Windows account or a SQL login instead, or to reach a
-          remote instance, add or edit a saved connection.</p>
-        <div class="browse-pick">
-          <label class="enc-toggle">
-            <input id="sql-search-network" type="checkbox" />
-            <span>Also search the network (SQL Browser, UDP 1434)</span>
-          </label>
-          <label>Hosts or subnets to scan (optional, comma or space separated)
-            <input id="sql-targets" type="text" placeholder="e.g. 192.168.1.0/24, dbhost2" />
-          </label>
-        </div>
         <form id="sqlc-form" class="hidden" autocomplete="off">
           <h2 id="sqlc-title">Add a SQL connection</h2>
           <nav id="sqlw-progress" class="cui-wizard-progress" aria-label="SQL setup steps"></nav>
@@ -401,23 +387,30 @@
         </form>
         <h2>Saved connections</h2>
         <div id="sql-conns"><div class="muted">No saved connections yet.</div></div>
-        <h2>Relay agents</h2>
-        <p class="help muted">For a remote SQL Server, run a thin pbsgui agent on the database
-          host that streams its backup to this machine (the proxy), which does the
-          compression, encryption, and upload so the database server keeps its CPU.
-          Enroll and configure a service from <strong>Backup Services</strong>, then
-          use the saved connection's service selector to bind it.</p>
-        <div id="relay-agents"><div class="muted">This machine is not configured as a relay proxy.</div></div>
-        <h2>Discovered instances</h2>
-        <div id="sql-list">
-          <div class="muted">Click Discover to find SQL Server instances on this machine.</div>
-        </div>
       </section>
+
+      <form id="sql-discovery" class="hidden"><h2>Discover SQL Servers</h2>
+        <p class="help muted">Finds SQL Server instances installed on this machine, then use
+          Probe to read each instance's version, topology (standalone, failover cluster, or
+          Always On), and databases. Probe connects as the backup service identity (Windows
+          integrated auth). To use a Windows account or a SQL login instead, or to reach a
+          remote instance, add or edit a saved connection.</p>
+        <div class="browse-pick">
+          <label class="enc-toggle">
+            <input id="sql-search-network" type="checkbox" />
+            <span>Also search the network (SQL Browser, UDP 1434)</span>
+          </label>
+          <label>Hosts or subnets to scan (optional, comma or space separated)
+            <input id="sql-targets" type="text" placeholder="e.g. 192.168.1.0/24, dbhost2" />
+          </label>
+        </div>
+        <div id="sql-list"><div class="muted">Choose discovery options, then search for SQL Server instances.</div></div>
+<footer class="settings-editor-footer"><button id="sql-discover-run" type="submit" class="primary">Discover</button></footer></form>
 
       <!-- PBS servers -->
       <section id="services-view" class="hidden">
-        <div class="section-header"><h1>Backup Services</h1><button id="services-add" class="hidden" type="button">Add SQL-host service</button><button id="services-refresh" type="button">Refresh status</button></div>
-        <p>Install only the backup service on SQL hosts. Manage their setup, configuration and backup jobs here.</p>
+        <div class="section-header"><h1>Relay agents</h1><button id="services-add" class="hidden" type="button">Add SQL-host service</button><button id="services-refresh" type="button">Refresh status</button></div>
+        <p>Enroll SQL-host relay agents, configure their staging access and deploy updates here. Compatible older agents keep working; breaking protocol changes disable backup work until updated.</p>
         <p id="services-controller" class="muted"></p>
         <p><a id="services-installer" class="hidden">Download service-only installer</a></p>
         <form id="services-enroll" class="hidden">
@@ -800,36 +793,36 @@
         <div class="actions"><button class="primary" type="submit">Use paths</button><button id="server-path-cancel" type="button">Cancel</button></div>
       </form>
     </div>
-    <script src="startup-health.js?v=0.4.0-cs.rc.28"></script>
-    <script src="transport.js?v=0.4.0-cs.rc.28"></script>
-    <script src="login-recovery.js?v=0.4.0-cs.rc.28"></script>
-      <script src="accounts.js?v=0.4.0-cs.rc.28"></script>
-    <script src="integrations.js?v=0.4.0-cs.rc.28"></script>
-    <script src="sql-setup-guide.js?v=0.4.0-cs.rc.28"></script>
-    <script src="sql-native.js?v=0.4.0-cs.rc.28"></script>
-    <script src="sql-metadata-repair.js?v=0.4.0-cs.rc.28"></script>
-    <script src="services.js?v=0.4.0-cs.rc.28"></script>
-  <script src="configuration.js?v=0.4.0-cs.rc.28"></script>
-  <script src="tls-settings.js?v=0.4.0-cs.rc.28"></script>
-  <script src="updates.js?v=0.4.0-cs.rc.28"></script>
-  <script src="runtime-settings.js?v=0.4.0-cs.rc.28"></script>
-  <script src="cli-component.js?v=0.4.0-cs.rc.28"></script>
-    <script src="main.js?v=0.4.0-cs.rc.28"></script>
-    <script src="component-versions.js?v=0.4.0-cs.rc.28"></script>
-    <script src="job-pause.js?v=0.4.0-cs.rc.28"></script>
-    <script src="job-run-log.js?v=0.4.0-cs.rc.28"></script>
-    <script src="upgrade-status.js?v=0.4.0-cs.rc.28"></script>
-    <script src="job-actions.js?v=0.4.0-cs.rc.28"></script>
-    <script src="running-dock.js?v=0.4.0-cs.rc.28"></script>
-    <script src="job-timing.js?v=0.4.0-cs.rc.28"></script>
-    <script src="logging.js?v=0.4.0-cs.rc.28"></script>
-    <script src="reports.js?v=0.4.0-cs.rc.28"></script>
-    <script src="run-history.js?v=0.4.0-cs.rc.28"></script>
-    <script src="job-details.js?v=0.4.0-cs.rc.28"></script>
-    <script src="job-reset.js?v=0.4.0-cs.rc.28"></script>
-    <script src="sql-connection-wizard.js?v=0.4.0-cs.rc.28"></script>
-    <script src="pbs-connection-wizard.js?v=0.4.0-cs.rc.28"></script>
-    <script src="settings-editors.js?v=0.4.0-cs.rc.28"></script>
-    <script src="form-dialogs.js?v=0.4.0-cs.rc.28"></script>
+    <script src="startup-health.js?v=0.4.0-cs.rc.29"></script>
+    <script src="transport.js?v=0.4.0-cs.rc.29"></script>
+    <script src="login-recovery.js?v=0.4.0-cs.rc.29"></script>
+      <script src="accounts.js?v=0.4.0-cs.rc.29"></script>
+    <script src="integrations.js?v=0.4.0-cs.rc.29"></script>
+    <script src="sql-setup-guide.js?v=0.4.0-cs.rc.29"></script>
+    <script src="sql-native.js?v=0.4.0-cs.rc.29"></script>
+    <script src="sql-metadata-repair.js?v=0.4.0-cs.rc.29"></script>
+    <script src="services.js?v=0.4.0-cs.rc.29"></script>
+  <script src="configuration.js?v=0.4.0-cs.rc.29"></script>
+  <script src="tls-settings.js?v=0.4.0-cs.rc.29"></script>
+  <script src="updates.js?v=0.4.0-cs.rc.29"></script>
+  <script src="runtime-settings.js?v=0.4.0-cs.rc.29"></script>
+  <script src="cli-component.js?v=0.4.0-cs.rc.29"></script>
+    <script src="main.js?v=0.4.0-cs.rc.29"></script>
+    <script src="component-versions.js?v=0.4.0-cs.rc.29"></script>
+    <script src="job-pause.js?v=0.4.0-cs.rc.29"></script>
+    <script src="job-run-log.js?v=0.4.0-cs.rc.29"></script>
+    <script src="upgrade-status.js?v=0.4.0-cs.rc.29"></script>
+    <script src="job-actions.js?v=0.4.0-cs.rc.29"></script>
+    <script src="running-dock.js?v=0.4.0-cs.rc.29"></script>
+    <script src="job-timing.js?v=0.4.0-cs.rc.29"></script>
+    <script src="logging.js?v=0.4.0-cs.rc.29"></script>
+    <script src="reports.js?v=0.4.0-cs.rc.29"></script>
+    <script src="run-history.js?v=0.4.0-cs.rc.29"></script>
+    <script src="job-details.js?v=0.4.0-cs.rc.29"></script>
+    <script src="job-reset.js?v=0.4.0-cs.rc.29"></script>
+    <script src="sql-connection-wizard.js?v=0.4.0-cs.rc.29"></script>
+    <script src="pbs-connection-wizard.js?v=0.4.0-cs.rc.29"></script>
+    <script src="settings-editors.js?v=0.4.0-cs.rc.29"></script>
+    <script src="form-dialogs.js?v=0.4.0-cs.rc.29"></script>
   </body>
 </html>

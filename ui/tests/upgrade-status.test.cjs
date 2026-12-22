@@ -1,0 +1,32 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+function fixture(){
+ const elements=[],stored=new Map(),events={},redirects=[],responses=[];let poll;
+ class Element{
+  constructor(){this.children=[];this.parts={};this.hidden=false;this.open=false;elements.push(this);}
+  append(...nodes){this.children.push(...nodes);}setAttribute(){}addEventListener(){}showModal(){this.open=true;}close(){this.open=false;}
+  set innerHTML(value){for(const name of ['upgrade-target','upgrade-message','upgrade-return']){this.parts['.'+name]=new Element();this.parts['.'+name].hidden=name==='upgrade-return';}}
+  querySelector(name){return this.parts[name]||this.children.map(n=>n.querySelector(name)).find(Boolean);}
+ }
+ const body=new Element();
+ const context={URL,AbortSignal,module:{exports:{}},Date,sessionStorage:{setItem:(k,v)=>stored.set(k,v),getItem:k=>stored.get(k)||null,removeItem:k=>stored.delete(k)},setInterval:fn=>{poll=fn;return 1;},clearInterval(){},window:{addEventListener:(name,fn)=>events[name]=fn,FormDialogs:{closeAll(){}}},document:{body,createElement:()=>new Element(),getElementById:id=>elements.find(e=>e.id===id),querySelector:name=>body.querySelector(name),querySelectorAll:()=>elements.filter(e=>e.open)},location:{href:'https://host:8079/?ui=old#settings',replace:url=>redirects.push(url)},fetch:async()=>{const next=responses.shift();if(next instanceof Error)throw next;return next;}};
+ vm.runInNewContext(fs.readFileSync(require.resolve('../upgrade-status.js'),'utf8'),context);
+ return {api:context.window.UpgradeStatus,context,stored,redirects,responses,poll:()=>poll(),screen:()=>context.document.getElementById('upgrade-status')};
+}
+const view={available:{tag:'v0.4.0-cs.rc.29'},installing:false};
+test('install intent displays and persists before the request can restart services',()=>{
+ const f=fixture();f.api.start(view);assert.equal(f.screen().open,true);assert.ok(f.stored.size);assert.match(f.screen().querySelector('.upgrade-message').textContent,/Preparing/);
+ f.api.observe(view);assert.equal(f.screen().querySelector('.upgrade-return').hidden,true);
+ f.api.failed(Error('Failed to fetch'));assert.equal(f.api.active(),true);assert.equal(f.screen().querySelector('.upgrade-return').hidden,true);
+});
+test('handoff waits for new version and readiness then redirects to fresh sign-in',async()=>{
+ const f=fixture();f.api.start(view);
+ f.responses.push({ok:true,json:async()=>({version:'0.4.0-cs.rc.28'})});await f.poll();assert.equal(f.redirects.length,0);
+ f.responses.push({ok:true,json:async()=>({version:'0.4.0-cs.rc.29'})},{ok:false});await f.poll();assert.equal(f.redirects.length,0);
+ f.responses.push({ok:true,json:async()=>({version:'0.4.0-cs.rc.29'})},{ok:true});await f.poll();
+ const url=new URL(f.redirects[0]);assert.equal(url.searchParams.get('ui'),'0.4.0-cs.rc.29');assert.equal(url.searchParams.get('signin'),'1');assert.equal(url.hash,'');assert.equal(f.stored.size,0);
+ await f.poll();assert.equal(f.redirects.length,1);
+});
+test('an explicit failed install can return without a later navigation',async()=>{
+ const f=fixture();f.api.start(view);f.api.failed(Error('Admin role required'));assert.equal(f.screen().querySelector('.upgrade-return').hidden,false);
+ f.screen().querySelector('.upgrade-return').onclick();assert.equal(f.api.active(),false);await f.poll();assert.equal(f.redirects.length,0);
+});

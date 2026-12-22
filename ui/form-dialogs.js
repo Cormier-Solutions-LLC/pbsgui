@@ -72,6 +72,7 @@
     register($("run"),{title:"Job run log"});
     const editorRecord=register($("editor"), {autoOpen:true,onClose:()=>{if(typeof editing!=="undefined")editing=null;}});
     if(editorRecord){editorRecord.dialog.classList.add("settings-editor");editorRecord.dialog.append($("job-editor-actions"));}
+    register($("sql-discovery"), {title:"Discover SQL Servers"});
     register($("sqlc-form"), {title:"SQL connection and backup setup",autoOpen:true,onClose:()=>{if(typeof closeSqlConnForm === "function")closeSqlConnForm();}});
     register($("pbs-form"), {title:"PBS server",onClose:()=>{if(typeof resetPbsForm === "function")resetPbsForm();}});
     register($("service-config"), {autoOpen:true,status:"services-status",onClose:()=>$("service-config-close").click()});

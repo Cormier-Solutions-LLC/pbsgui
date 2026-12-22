@@ -262,7 +262,7 @@ async fn demo_handler(request: Request, mut responder: Responder) {
         Request::ListRelayAgents => {
             let _ = responder.send(&Reply::RelayAgents { agents: vec![] }).await;
         }
-        Request::GetBackupServiceSetup
+        Request::UpdateRelayAgent { .. } | Request::GetBackupServiceSetup
         | Request::EnrollBackupService { .. }
         | Request::RemoveBackupService { .. }
         | Request::GetBackupServiceConfig { .. }
