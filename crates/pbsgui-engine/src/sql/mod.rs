@@ -19,4 +19,5 @@ pub mod provision_cli;
 pub mod settings;
 pub mod ssrp;
 pub mod streaming;
+pub(crate) mod progress;
 pub mod vdi;

@@ -403,6 +403,7 @@ where
     async fn get_info(&mut self) -> crate::Result<ReceivedToken> {
         let info = TokenInfo::decode(self.conn).await?;
         event!(Level::DEBUG, "{}", info.message);
+        self.conn.context().report_info(&info.message);
         Ok(ReceivedToken::Info(info))
     }
 
@@ -736,6 +737,21 @@ mod tests {
             .await
             .expect("a plain DONE must succeed");
         assert!(done.is_final());
+    }
+
+    #[tokio::test]
+    async fn client_info_callback_receives_wire_messages_without_hiding_errors_or_leaking_between_clients() {
+        let mut info=error_token(3211,"5 percent processed.","server","",1);info[0]=0xAB;info[8]=0;
+        let mut payload=info.clone();payload.extend_from_slice(&done_token(0,0,0));
+        let mut client=crate::Client{connection:conn_over(&payload)};
+        let received=std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));let output=received.clone();
+        client.set_info_handler(move|line|output.lock().unwrap().push(line.into()));
+        TokenStream::new(&mut client.connection).flush_done().await.unwrap();
+        assert_eq!(*received.lock().unwrap(),vec!["5 percent processed."]);
+        client.clear_info_handler();client.connection.context().report_info("not forwarded");assert_eq!(received.lock().unwrap().len(),1);
+        let mut payload=info;payload.extend_from_slice(&error_token(3013,"BACKUP failed","server","",2));payload.extend_from_slice(&done_token(0,0,0));
+        let mut other=crate::Client{connection:conn_over(&payload)};
+        assert!(TokenStream::new(&mut other.connection).flush_done().await.is_err());assert_eq!(received.lock().unwrap().len(),1);
     }
 
     // --- (b) get_env_change packet-size bound ------------------------------

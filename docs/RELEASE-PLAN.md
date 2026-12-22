@@ -11,10 +11,7 @@ The release workflow also stamps these values from its selected tag before
 building. Windows product metadata uses the numeric base; downloads and runtime
 package versions use the full candidate version. Published releases are immutable.
 
-The current scope restores shared host settings, moves notifications into
-Settings, adds integration setup and user grids, explains VDI/SQL staging and
-provides an explicit staging fallback for VDI failures. Existing staging
-connections retain their behavior. Self Hosted identifies this deployment.
+RC26 adds shared logging preferences, independent syslog forwarding, detailed-log retention and SQL progress/runtime estimates. See [logging](LOGGING.md) for defaults, preserved data and validation limits.
 
 Validate behavior using offline fixtures and disposable SQL/PBS environments.
 Use compilation and installer extraction/hash verification to qualify packaging.

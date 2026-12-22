@@ -98,9 +98,10 @@ impl JobStore {
         }
         self.persist()?;
         if self.get(id).is_some() {
-            if let Err(error) = crate::jobhistory::record(&self.path, id, time, &history_status,run_id) {
+            let timing=run_id.as_deref().and_then(|run|crate::joblog::logs().timing(id,run).ok().flatten());
+            if let Err(error) = crate::jobhistory::record_with_timing(&self.path, id, time, &history_status,run_id.clone(),timing) {
                 tracing::warn!(job = id, "Could not record job history: {error:#}");
-            }
+            }else if let Some(run)=run_id {crate::joblog::logs().summary_recorded(&run);}
         }
         Ok(())
     }
@@ -109,10 +110,13 @@ impl JobStore {
         let mut runs = crate::jobhistory::list(&self.path, id)?;
         if runs.is_empty() {
             if let (Some(finished), Some(status)) = (job.last_run, job.last_status) {
-                runs.push(pbsgui_ipc::JobRunRecord { finished, status,run_id:None });
+                runs.push(pbsgui_ipc::JobRunRecord { finished, status,run_id:None,timing:None });
             }
         }
         Ok(runs)
+    }
+    pub fn preserve_log_timings(&self,id:&str)->anyhow::Result<()> {
+        crate::jobhistory::preserve_timings(&self.path,id)
     }
 
     pub(crate) fn preserve_legacy_history(&self,id:&str)->anyhow::Result<()> {

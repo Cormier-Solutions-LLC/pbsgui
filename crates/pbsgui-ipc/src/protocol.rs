@@ -176,12 +176,24 @@ pub struct Job {
     #[serde(default = "default_true")]
     pub compress: bool,
 }
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct JobRunTiming {
+    pub started:i64,
+    pub duration_seconds:u64,
+    pub backup_kind:String,
+    pub workload_key:String,
+    pub success:bool,
+    pub backup_committed:bool,
+}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct JobRunRecord {
     pub finished: i64,
     pub status: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_id: Option<String>,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub timing:Option<JobRunTiming>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -901,6 +913,10 @@ pub enum Request {
     Ping,
     /// List all saved jobs (without secrets).
     ListJobs,
+    GetLogging,
+    SaveLogging { settings:serde_json::Value },
+    TestSyslog { settings:serde_json::Value },
+    CleanupLogs { #[serde(default)] job_id:Option<String>, #[serde(default)] purge_all:bool, #[serde(default)] confirmation:Option<String> },
     ResetJobBackups {
         job_id: String,
         #[serde(default)]
@@ -1355,6 +1371,7 @@ pub enum Reply {
     },
     JobRunLog { view: serde_json::Value },
     JobReset { view: serde_json::Value },
+    Logging { view: serde_json::Value },
     SqlBackupSettings {
         backup_timeout_seconds: u32,
     },
@@ -1412,6 +1429,7 @@ impl Reply {
                 | Reply::JobHistory { .. }
                 | Reply::JobRunLog { .. }
                 | Reply::JobReset { .. }
+                | Reply::Logging { .. }
                 | Reply::SqlBackupSettings { .. }
                 | Reply::Updates { .. }
                 | Reply::SqlProvisioned { .. }

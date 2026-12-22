@@ -148,6 +148,8 @@ fn configured_router(config: Config, settings: Option<crate::settings::Context>)
                 )
             }),
         )
+        .route("/logging.js",get(||async{asset("text/javascript; charset=utf-8",include_str!("../../../ui/logging.js"))}))
+        .route("/job-timing.js",get(||async{asset("text/javascript; charset=utf-8",include_str!("../../../ui/job-timing.js"))}))
         .route("/startup-health.js",get(||async{asset("text/javascript; charset=utf-8",include_str!("../../../ui/startup-health.js"))}))
         .route("/job-reset.js",get(||async{asset("text/javascript; charset=utf-8",include_str!("../../../ui/job-reset.js"))}))
         .route("/sql-metadata-repair.js", get(|| async { asset("text/javascript; charset=utf-8", include_str!("../../../ui/sql-metadata-repair.js")) }))

@@ -17,3 +17,14 @@ test('an unrelated run cannot overwrite the selected run and failed reads can re
  const p=reader((_args,count)=>count===1?view([entry(1,'unrelated')],{run_id:'other'}):view([entry(1,'correct run')]));
  await assert.rejects(p.log.read(),/different run/);assert.equal(p.log.text,'');await p.log.read();assert.match(p.log.text,/correct run/);
 });
+
+test('display filters advance the cursor and changing them rebuilds from retained engine output',async()=>{
+ let display={information:false,progress:false,warnings:true,errors:true,timestamps:false};
+ const entries=[{...entry(1,'hidden information'),level:'info'}, {...entry(2,'hidden progress'),kind:'progress'}, {...entry(3,'WARNING: keep warning'),level:'warning'}, {...entry(4,'FAILED: keep failure'),level:'error'}];
+ const p=reader(()=>view(entries,{display}));await p.log.read();assert.equal(p.calls[0].args.after,0);assert.doesNotMatch(p.log.text,/hidden/);assert.match(p.log.text,/WARNING: keep warning/);assert.match(p.log.text,/FAILED: keep failure/);assert.doesNotMatch(p.log.text,/\[/);
+ display={...display,information:true,progress:true};await p.log.read();assert.equal(p.calls.at(-1).args.after,0);assert.match(p.log.text,/hidden information/);assert.match(p.log.text,/hidden progress/);assert.equal(p.log.text.match(/keep failure/g).length,1);
+});
+test('purging details clears a previously displayed buffer and retains the recorded outcome',async()=>{
+ const p=reader((_args,count)=>count===1?view([entry(1,'sensitive old detail')]):view([],{purged:true,running:false,status:'SQL backup failed',success:false,timing:{elapsed_seconds:42}}));
+ await p.log.read();const state=await p.log.read();assert.doesNotMatch(p.log.text,/sensitive/);assert.match(p.log.text,/Detailed logs were purged/);assert.equal(state.status,'SQL backup failed');assert.equal(state.timing.elapsed_seconds,42);
+});

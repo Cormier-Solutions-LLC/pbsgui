@@ -698,6 +698,7 @@ async fn issue(
     j: &mut Journal,
     client: &mut SqlClient,
     command_timeout: Option<std::time::Duration>,
+    events:&Sender<Reply>,
 ) -> anyhow::Result<()> {
     let what = if j.kind == SqlBackupType::Log {
         "LOG"
@@ -705,16 +706,20 @@ async fn issue(
         "DATABASE"
     };
     let operation = format!("PBSGui/{}", j.operation);
-    let sql=format!("DECLARE @operation nvarchar(128)={op}; DECLARE @context varbinary(128)=CONVERT(varbinary(128),@operation); SET CONTEXT_INFO @context; BACKUP {what} {db} TO DISK={path} WITH NAME={op},CHECKSUM,NO_COMPRESSION{copy};",op=literal(&operation),db=ident(&j.database),path=literal(&j.sql_file),copy=if j.copy_only{",COPY_ONLY"}else{""});
+    let sql=format!("DECLARE @operation nvarchar(128)={op}; DECLARE @context varbinary(128)=CONVERT(varbinary(128),@operation); SET CONTEXT_INFO @context; BACKUP {what} {db} TO DISK={path} WITH NAME={op},CHECKSUM,NO_COMPRESSION,STATS={stats}{copy};",op=literal(&operation),db=ident(&j.database),path=literal(&j.sql_file),stats=crate::logging::capture().sql_stats_percent,copy=if j.copy_only{",COPY_ONLY"}else{""});
     // BACKUP can be silent for much longer than the driver's 30-second default.
     // Scope the override to this command; metadata queries keep their bounds.
     // Cancellation drops this client and preserves the journal for reconciliation.
-    let result = client.simple_query_with_timeout(sql, command_timeout).await;
+    let monitor=super::progress::Monitor::new(&j.job_id,&j.database,events);
+    client.set_info_handler(monitor.handler());
+    let result=monitor.during(async {client.simple_query_with_timeout(sql,command_timeout).await.map(|_|())}).await;
+    client.clear_info_handler();
     if let Err(error) = result {
         j.known_failed = matches!(&error, tiberius::error::Error::Server(_));
         store(j)?;
         return Err(error.into());
     }
+    crate::backup::report_phase(events,&j.job_id,format!("Verifying exact SQL completion metadata for [{}]",j.database)).await;
     complete_metadata(connection, password, j).await
 }
 fn staged_file(j: &Journal) -> anyhow::Result<PathBuf> {
@@ -1214,7 +1219,7 @@ async fn create_and_upload(
     store(&journal)?;
     let _=events.send(Reply::Log{line:format!("SQL staging {:?} backup of [{database}] on {} (operation {}); completed files remain staged until destination commit",kind,journal.source.server,journal.operation)}).await;
     crate::backup::report_phase(events,job,format!("SQL staging {:?} backup of [{database}] on {}",kind,journal.source.server)).await;
-    tokio::select! {r=issue(connection,password,&mut journal,&mut client,command_timeout)=>r?,_=cancel.cancelled()=>anyhow::bail!("SQL operation cancelled; its journal was preserved for reconciliation before any further backup")};
+    tokio::select! {r=issue(connection,password,&mut journal,&mut client,command_timeout,events)=>r?,_=cancel.cancelled()=>anyhow::bail!("SQL operation cancelled; its journal was preserved for reconciliation before any further backup")};
     crate::backup::report_phase(events,job,format!("Verifying and uploading [{database}] to its backup destination")).await;
     let stats = upload(&mut journal, crypt, compress, events, cancel).await?;
     finish(&journal).await?;
@@ -1274,7 +1279,7 @@ pub async fn backup_job(
                 total.stored_bytes += stats.stored_bytes;
             }
             Err(e) => {
-                let message = format!("[{database}]: {e:#}");
+                let message = format!("ERROR [{database}]: {e:#}");
                 let _ = events
                     .send(Reply::Log {
                         line: message.clone(),
