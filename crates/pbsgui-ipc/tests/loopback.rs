@@ -13,6 +13,12 @@ async fn demo_handler(request: Request, mut responder: Responder) {
         | Request::SaveUpdateSettings { .. }
         | Request::GetConfigurationSchedule
         | Request::SaveConfigurationSchedule { .. }
+        | Request::GetIntegrations
+        | Request::SaveIntegration { .. }
+        | Request::SetIntegrationEnabled { .. }
+        | Request::DiscoverIntegration { .. }
+        | Request::TestIntegration { .. }
+        | Request::SetProxmoxAccess { .. }
         | Request::WebHostSettings { .. }
         | Request::GetCliComponent
         | Request::PrepareCliComponent
@@ -266,6 +272,7 @@ fn sample_notifications() -> pbsgui_ipc::NotificationSettings {
     use pbsgui_ipc::{EmailSecurity, EmailSettings, NotificationSettings, WebhookSettings};
     NotificationSettings {
         on_success: false,
+        on_warning: None,
         on_failure: true,
         on_stall: true,
         email: EmailSettings {

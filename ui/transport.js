@@ -14,7 +14,7 @@
     "get_backup_service_setup", "enroll_backup_service", "remove_backup_service", "get_backup_service_config", "configure_backup_service",
     "list_pbs_servers", "save_pbs_server", "delete_pbs_server", "test_pbs_server", "preview_pbs_certificate", "browse_pbs", "parse_pbs_repository",
     "generate_encryption_key", "import_encryption_key", "get_encryption_key", "clear_encryption_key",
-    "get_notifications", "save_notifications", "get_metrics", "save_metrics", "test_notification",
+    "get_integrations", "save_integration", "set_integration_enabled", "discover_integration", "test_integration", "set_proxmox_access", "get_notifications", "save_notifications", "get_metrics", "save_metrics", "test_notification",
     "list_users", "save_user", "delete_user", "change_password",
     "get_proxmox_auth", "preview_proxmox_certificate", "trust_proxmox_certificate", "join_proxmox", "set_proxmox_role",
     "sql_provision_preview", "sql_provision_apply", "check_sql_backup", "list_sql_pending",
@@ -150,7 +150,7 @@
       case "proxmox_auth": return reply.view;
       case "configuration_backup": return reply.view;
       case "tls_settings": case "sql_backup_settings": return reply;
-      case "engine_control": case "web_host_settings": return reply.view;
+      case "integrations": case "engine_control": case "web_host_settings": return reply.view;
       case "updates": return reply.view;
       case "sql_provision_preview": return reply.view;
       case "sql_provisioned": return reply;

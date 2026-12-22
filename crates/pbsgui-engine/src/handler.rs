@@ -294,6 +294,7 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
         | Request::PreviewProxmoxCertificate { .. }
         | Request::JoinProxmox { .. }
         | Request::TrustProxmoxCertificate { .. }
+        | Request::SetProxmoxAccess { .. }
         | Request::SetProxmoxRole { .. }
         | Request::AuthUnlock { .. }
         | Request::AuthLogin { .. }
@@ -693,6 +694,77 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
             let _ = responder.send(&reply).await;
         }
 
+        Request::GetIntegrations => {
+            let result = crate::integrations::view();
+            let _ = responder
+                .send(
+                    &result
+                        .map(|view| Reply::Integrations { view })
+                        .unwrap_or_else(|e| Reply::Error {
+                            message: format!("{e:#}"),
+                        }),
+                )
+                .await;
+        }
+        Request::SaveIntegration {
+            integration,
+            secret,
+        } => {
+            let result = crate::integrations::save(integration, secret).await;
+            let _ = responder
+                .send(
+                    &result
+                        .map(|view| Reply::Integrations { view })
+                        .unwrap_or_else(|e| Reply::Error {
+                            message: format!("{e:#}"),
+                        }),
+                )
+                .await;
+        }
+        Request::SetIntegrationEnabled { id, enabled } => {
+            let result = crate::integrations::enable(&id, enabled).await;
+            let _ = responder
+                .send(
+                    &result
+                        .map(|view| Reply::Integrations { view })
+                        .unwrap_or_else(|e| Reply::Error {
+                            message: format!("{e:#}"),
+                        }),
+                )
+                .await;
+        }
+        Request::DiscoverIntegration {
+            integration,
+            secret,
+        } => {
+            let result = crate::integrations::discover(integration, secret).await;
+            let _ = responder
+                .send(
+                    &result
+                        .map(|view| Reply::Integrations { view })
+                        .unwrap_or_else(|e| Reply::Error {
+                            message: format!("{e:#}"),
+                        }),
+                )
+                .await;
+        }
+        Request::TestIntegration {
+            integration,
+            secret,
+            channel,
+            confirmed,
+        } => {
+            let result = crate::integrations::test(integration, secret, &channel, confirmed).await;
+            let _ = responder
+                .send(
+                    &result
+                        .map(|view| Reply::Integrations { view })
+                        .unwrap_or_else(|e| Reply::Error {
+                            message: format!("{e:#}"),
+                        }),
+                )
+                .await;
+        }
         Request::GetNotifications => {
             let settings = notify::load();
             let (has_smtp_password, has_webhook_url) = notify::secret_flags();

@@ -1350,3 +1350,14 @@ button.running {
 #job-details-summary dd { margin:0; overflow-wrap:anywhere; }
 
 .users-settings-content > h2, #editor > h2, #job-details > h2 { display:none; }
+
+.data-grid-wrap, #integration-groups { overflow-x:auto; }
+.data-grid { width:100%; border-collapse:collapse; }
+.data-grid th, .data-grid td { text-align:left; padding:12px; border-bottom:1px solid var(--border); overflow-wrap:anywhere; }
+.data-grid td:last-child { white-space:nowrap; }
+.data-grid td button + button { margin-left:8px; }
+#app-users-list { max-height:none; }
+#app-users-form .settings-editor-footer { position:sticky; bottom:0; margin:20px -20px -20px; }
+#integration-types label { display:flex; gap:10px; align-items:center; }
+#integration-types input { width:auto; }
+#integration-wizard .cui-form-dialog-body { overflow-y:auto; }
