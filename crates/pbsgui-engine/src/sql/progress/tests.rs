@@ -35,8 +35,30 @@ async fn driver_messages_and_derived_progress_reach_the_job_event_stream() {
     let (tx, mut rx) = tokio::sync::mpsc::channel(8);
     let monitor = Monitor::new("fixture", "db", &tx);
     monitor.handler()("25 percent processed.");
-    assert!(matches!(rx.recv().await,Some(Reply::Progress{fraction,..}) if fraction==0.25));
+    assert!(matches!(rx.recv().await,Some(Reply::Heartbeat{fraction,..}) if fraction==0.25));
     assert!(
         matches!(rx.recv().await,Some(Reply::Log{line}) if line.contains("25 percent processed"))
     );
+}
+
+#[test]
+fn elapsed_and_phase_estimates_use_hours_minutes_seconds() {
+    assert_eq!(hms(450), "0h 07m 30s");
+    assert_eq!(hms(3661), "1h 01m 01s");
+}
+#[tokio::test]
+async fn unchanged_sql_percent_messages_are_not_repeated_in_the_log() {
+    let (tx, mut rx) = tokio::sync::mpsc::channel(16);
+    let monitor = Monitor::new("fixture", "db", &tx);
+    let handler = monitor.handler();
+    handler("5 percent processed.");
+    handler("5 percent processed.");
+    handler("10 percent processed.");
+    let mut lines = Vec::new();
+    while let Ok(reply) = rx.try_recv() {
+        if let Reply::Log { line } = reply {
+            lines.push(line);
+        }
+    }
+    assert_eq!(lines.len(), 2);
 }

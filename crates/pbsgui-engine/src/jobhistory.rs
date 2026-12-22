@@ -27,8 +27,9 @@ pub fn record_with_timing(store:&Path,id:&str,finished:i64,status:&str,run_id:Op
     let status = status.chars().take(4096).collect();
     runs.insert(0, JobRunRecord { finished, status, run_id, timing });
     runs.truncate(100);
-    crate::signed::write_atomic(&path(store, id), &crate::signed::serialize(&runs)?)
+    write_bounded(store,id,&mut runs)
 }
+fn write_bounded(store:&Path,id:&str,runs:&mut [JobRunRecord])->anyhow::Result<()> {let mut bytes=crate::signed::serialize(&runs)?;if bytes.len()>2*1024*1024 {for index in (0..runs.len()).rev(){if let Some(timing)=&mut runs[index].timing{timing.phases.clear();}bytes=crate::signed::serialize(&runs)?;if bytes.len()<=2*1024*1024{break;}}}anyhow::ensure!(bytes.len()<=2*1024*1024,"Run summaries exceed the history limit");crate::signed::write_atomic(&path(store,id),&bytes)}
 /// Copy available legacy duration summaries before their detailed output is removed.
 pub fn preserve_timings(store:&Path,id:&str)->anyhow::Result<()> {
     let _guard=WRITE.lock().unwrap();

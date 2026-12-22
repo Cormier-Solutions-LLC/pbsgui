@@ -61,6 +61,7 @@ impl JobStore {
 
     /// Insert or replace a job (matched by id), then persist.
     pub fn save_job(&self, job: Job) -> anyhow::Result<()> {
+        anyhow::ensure!(!crate::jobmaintenance::deleted(&job.id),"This job ID was deleted; create a new job instead");
         self.ensure_writable()?;
         {
             let mut jobs = self.jobs.lock().unwrap();
@@ -115,6 +116,7 @@ impl JobStore {
         }
         Ok(runs)
     }
+    pub(crate) fn archived_history(&self,id:&str)->anyhow::Result<Vec<pbsgui_ipc::JobRunRecord>>{crate::jobhistory::list(&self.path,id)}
     pub fn preserve_log_timings(&self,id:&str)->anyhow::Result<()> {
         crate::jobhistory::preserve_timings(&self.path,id)
     }

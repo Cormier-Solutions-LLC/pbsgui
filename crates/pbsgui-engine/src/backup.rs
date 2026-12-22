@@ -53,7 +53,7 @@ pub(crate) fn progress_reporter(
         // (or attaching later) sees a background run's progress, not just the live
         // event stream.
         set_run_status(&job_id, fraction, &message);
-        let _ = events.try_send(Reply::Progress { fraction, message });
+        let _ = events.try_send(Reply::Heartbeat { fraction, message });
     }
 }
 
@@ -61,6 +61,12 @@ pub(crate) fn progress_reporter(
 /// progress, so a freshly opened GUI sees the current phase (e.g. the long initial
 /// read of a large database) even for a run the scheduler started.
 pub(crate) async fn report_phase(events: &Sender<Reply>, job_id: &str, message: String) {
+    let key=if message.starts_with("scanning "){"scan"}else if message.starts_with("archiving "){"archive"}else{"prepare"};
+    report_stage(events,job_id,key,message).await;
+}
+pub(crate) async fn report_sql_phase(events:&Sender<Reply>,job:&str,database:&str,stage:&str,message:String){report_stage(events,job,&crate::jobruntime::sql_phase_key(database,stage),message).await;}
+pub(crate) async fn report_stage(events:&Sender<Reply>,job_id:&str,key:&str,message:String){
+    crate::joblog::logs().phase(job_id,key,&message);
     set_run_status(job_id, 0.0, &message);
     let _ = events
         .send(Reply::Progress {
@@ -175,7 +181,7 @@ pub(crate) fn observe_event(job_id: &str, reply: &Reply) {
     if let Some(run)=status.get_mut(job_id) {
         match reply {
             Reply::Log {line}=>run.message=line.chars().take(512).collect(),
-            Reply::Progress {fraction,message}=>{run.fraction=*fraction;run.message=message.clone();}
+            Reply::Progress {fraction,message}|Reply::Heartbeat{fraction,message}=>{run.fraction=*fraction;run.message=message.clone();}
             _=>{}
         }
     }
@@ -192,6 +198,7 @@ pub fn running_snapshot() -> Vec<RunningJob> {
         .unwrap()
         .iter()
         .map(|(id, s)| RunningJob {
+            timing:None,phase:None,
             job_id: id.clone(),
             run_id: s.run_id.clone(),
             started: s.started,
@@ -202,7 +209,7 @@ pub fn running_snapshot() -> Vec<RunningJob> {
 }
 
 /// An RAII claim that a job is running; releases the claim when dropped.
-struct RunGuard(String);
+pub(crate) struct RunGuard(String);
 
 impl Drop for RunGuard {
     fn drop(&mut self) {
@@ -217,7 +224,7 @@ impl Drop for RunGuard {
 /// `None` if a run is already in progress for it.
 fn try_claim_run(job_id: &str) -> Option<(RunGuard, CancellationToken)> {
     let mut map = running_jobs().lock().unwrap();
-    if map.contains_key(job_id) {
+    if map.contains_key(job_id)||crate::jobmaintenance::deleted(job_id) {
         return None;
     }
     let token = CancellationToken::new();
@@ -233,6 +240,7 @@ fn try_claim_run(job_id: &str) -> Option<(RunGuard, CancellationToken)> {
     );
     Some((RunGuard(job_id.to_string()), token))
 }
+pub(crate) fn claim_maintenance(id:&str)->Option<impl Drop>{try_claim_run(id).map(|(guard,_)|guard)}
 #[cfg(test)]
 pub(crate) fn hold_run_for_test(id: &str) -> impl Drop {
     try_claim_run(id).expect("test run claim").0
@@ -431,7 +439,7 @@ async fn run_claimed(job:&Job,sql_run:SqlRun,events:Sender<Reply>,cancel:&Cancel
     let _=events.send(Reply::Log {line:"Backup attempt finished; notification delivery continues independently.".into()}).await;
     queue_notification(job,sql_run,&outcome);
 
-    if matches!(&outcome,Ok((_,Some(_),_))) {crate::joblog::logs().committed(&job.id);crate::jobreset::completed(job)?;}
+    if let Ok((_,Some(stats),_))=&outcome {crate::joblog::logs().committed(&job.id,stats);crate::jobreset::completed(job)?;}
 
     // Feed the metrics exporter: a backup with stats is a success, a stats-less Ok
     // is a skip (no change, or not the preferred replica), an Err is a failure.
@@ -532,6 +540,7 @@ async fn run_inner(
     }
 
     let (summary, stats, warning) = do_backup(job, sql_run, events, cancel).await?;
+    report_stage(events,&job.id,"finalize","Finalizing backup".into()).await;
 
     // Record the fingerprint only after a successful backup.
     if let Some(fp) = &fingerprint {
@@ -560,6 +569,7 @@ async fn do_backup(
                 backup_id,
             },
         ) => {
+            report_stage(events,&job.id,"export","Exporting application configuration".into()).await;
             let password = secrets::get(&crate::configuration::password_key(&job.id))?
                 .ok_or_else(|| anyhow::anyhow!("Configuration recovery password is not stored"))?;
             let data = tokio::task::spawn_blocking(move || crate::configuration::export(&password))
@@ -580,6 +590,7 @@ async fn do_backup(
                     size: data.len() as u64,
                 }])?,
             ));
+            report_stage(events,&job.id,"commit","Uploading configuration and committing destination".into()).await;
             let params = pbs_session_params(server_id, backup_id, "host", unix_now())?;
             let stats = backup_dynamic_reader(
                 &params,
@@ -597,10 +608,12 @@ async fn do_backup(
             Ok((format!("Backed up password-encrypted PBSGui configuration, credentials and encryption keys{}",warning.as_ref().map(|e|format!("; cleanup/status warning: {e:#}")).unwrap_or_default()),Some(stats),warning.is_some()))
         }
         (JobSource::Configuration, JobDestination::Folder { .. }) => {
+            report_stage(events,&job.id,"export","Exporting application configuration".into()).await;
             let password = secrets::get(&crate::configuration::password_key(&job.id))?
                 .ok_or_else(|| anyhow::anyhow!("Configuration recovery password is not stored"))?;
             let data = tokio::task::spawn_blocking(move || crate::configuration::export(&password))
                 .await??;
+            report_stage(events,&job.id,"commit","Committing configuration to destination".into()).await;
             let path = crate::configuration_schedule::write_backup(job, &data)?;
             let cleanup = crate::configuration_schedule::completed(job);
             let warning = cleanup
@@ -613,7 +626,7 @@ async fn do_backup(
                     "Saved encrypted configuration backup to {}{warning}",
                     path.display()
                 ),
-                None,
+                Some(BackupStats{bytes:data.len() as u64,stored_bytes:data.len() as u64,uploaded_bytes:data.len() as u64,..Default::default()}),
                 cleanup.is_err(),
             ))
         }

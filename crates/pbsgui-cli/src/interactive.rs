@@ -656,6 +656,7 @@ pub(crate) async fn pbs(client: &Client, existing: Option<PbsServer>) -> anyhow:
 pub(crate) async fn sql(client: &Client, existing: Option<SqlConnection>) -> anyhow::Result<()> {
     let is_new = existing.is_none();
     let mut c = existing.unwrap_or_else(|| SqlConnection {
+        recovery_policy:Default::default(),
         backup_method: pbsgui_ipc::SqlBackupMethod::Vdi,
         fallback_to_staging: false,
         backup_timeout_seconds: None,
@@ -670,6 +671,9 @@ pub(crate) async fn sql(client: &Client, existing: Option<SqlConnection>) -> any
         relay_agent: None,
         trust_server_certificate: None,
     });
+    c.recovery_policy.retry_full_after_failure=yes("Retry with a fresh full backup after failure",c.recovery_policy.retry_full_after_failure)?;
+    c.recovery_policy.cleanup_after_full=yes("Clean obsolete staging after a verified successful full backup",c.recovery_policy.cleanup_after_full)?;
+    if c.recovery_policy.cleanup_after_full {c.recovery_policy.cleanup_retained=yes("Clean retained staging",c.recovery_policy.cleanup_retained)?;c.recovery_policy.cleanup_failed=yes("Clean failed staging",c.recovery_policy.cleanup_failed)?;c.recovery_policy.cleanup_cancelled=yes("Clean cancelled staging",c.recovery_policy.cleanup_cancelled)?;}
     c.name = required("Connection name", &c.name)?;
     c.server = required("SQL server / HOST\\INSTANCE", &c.server)?;
     let port = ask(
@@ -1310,10 +1314,9 @@ async fn jobs_menu(client: &Client) -> anyhow::Result<()> {
                 .await?;
         }
         "6" => {
-            if confirm("Delete job configuration and its encryption key? Keep a backup of the key")?
-            {
-                execute(client, Request::DeleteJob { id: selected.id }, true).await?;
-            }
+            let confirmation=delete_confirmation()?;
+            let remove_staged_data=yes("Remove any staged data related to this job",true)?;
+            client.execute(Request::DeleteJob { id:selected.id,confirmation,remove_staged_data }).await?;
         }
         "7" => document(&selected, false)?,
         "8" => {
@@ -1561,3 +1564,5 @@ async fn backup_services_menu(client: &Client) -> anyhow::Result<()> {
     }
     Ok(())
 }
+
+pub(crate) fn delete_confirmation()->anyhow::Result<String>{let value=ask("Type delete to confirm job deletion","")?;anyhow::ensure!(value=="delete","Job was not deleted; type delete to confirm");Ok(value)}

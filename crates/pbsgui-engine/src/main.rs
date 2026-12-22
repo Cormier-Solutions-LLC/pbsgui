@@ -23,9 +23,11 @@ mod handler;
 mod integrations;
 mod jobhistory;
 mod joblog;
+mod jobmaintenance;
 mod logging;
 mod jobruntime;
 mod jobpause;
+mod reports;
 mod jobstore;
 mod jobreset;
 mod metrics;
@@ -373,7 +375,9 @@ mod instance_tests {
 
 /// Run the scheduler and the IPC server until the process stops.
 pub(crate) async fn run_engine(store: Arc<JobStore>, socket: &str) -> anyhow::Result<()> {
+    if let Err(error)=jobmaintenance::recover(&store){tracing::warn!("Job deletion recovery needs attention: {error:#}");}
     logging::start(store.clone());
+    sql::native::maintenance::start(store.clone());
     updates::initialize();
     tokio::spawn(updates::run());
     let auth = auth::Auth::machine()?;

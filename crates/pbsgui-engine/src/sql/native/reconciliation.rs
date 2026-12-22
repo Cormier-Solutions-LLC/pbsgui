@@ -211,7 +211,7 @@ fn retain_exact(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
 /// Archive both original records before invalidating the active base. A retry
 /// after interruption between writes accepts only the same chain with its full
 /// flag cleared; it never overwrites an unrelated archive or a newer operation.
-fn retain_record(
+pub(super) fn retain_record(
     active: &Path,
     checkpoint: &Path,
     archived: &Path,

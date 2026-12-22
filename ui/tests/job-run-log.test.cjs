@@ -28,3 +28,5 @@ test('purging details clears a previously displayed buffer and retains the recor
  const p=reader((_args,count)=>count===1?view([entry(1,'sensitive old detail')]):view([],{purged:true,running:false,status:'SQL backup failed',success:false,timing:{elapsed_seconds:42}}));
  await p.log.read();const state=await p.log.read();assert.doesNotMatch(p.log.text,/sensitive/);assert.match(p.log.text,/Detailed logs were purged/);assert.equal(state.status,'SQL backup failed');assert.equal(state.timing.elapsed_seconds,42);
 });
+
+test('a raw download ignores display filters and includes all retained pages',async()=>{let cursor=0;const window={pbsgui:{invoke:async(_command,args)=>{cursor=args.after;return view([{...entry(args.after+1,'raw information'),level:'info'}],{display:{information:false},has_more:args.after<2});}}};vm.runInNewContext(fs.readFileSync(require.resolve('../job-run-log.js'),'utf8'),{window,Date});const log=window.JobRunLogs.create('j','run-one',{all:true});await log.read();assert.equal(cursor,2);assert.equal(log.text.match(/raw information/g).length,3);});

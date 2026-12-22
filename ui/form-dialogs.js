@@ -69,6 +69,7 @@
   function closeAll() { for (const record of records.values()) close(record.node.id); }
   window.FormDialogs = {open, close, register, closeAll};
   window.addEventListener("DOMContentLoaded", () => {
+    register($("run"),{title:"Job run log"});
     const editorRecord=register($("editor"), {autoOpen:true,onClose:()=>{if(typeof editing!=="undefined")editing=null;}});
     if(editorRecord){editorRecord.dialog.classList.add("settings-editor");editorRecord.dialog.append($("job-editor-actions"));}
     register($("sqlc-form"), {title:"SQL connection and backup setup",autoOpen:true,onClose:()=>{if(typeof closeSqlConnForm === "function")closeSqlConnForm();}});

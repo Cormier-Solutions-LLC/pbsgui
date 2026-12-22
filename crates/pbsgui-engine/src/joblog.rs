@@ -36,11 +36,18 @@ struct Run {
     #[serde(default)] backup_committed:bool,
     #[serde(default)] summary_recorded:bool,
     #[serde(default)] details_purged:bool,
+    #[serde(default)] sizes:Option<pbsgui_ipc::JobRunSizes>,
+    #[serde(default)] phases:Vec<pbsgui_ipc::JobPhaseTiming>,
+    #[serde(default)] current_phase:String,
+    #[serde(default)] current_phase_key:String,
+    #[serde(default)] phase_plan:Vec<pbsgui_ipc::JobPhaseTiming>,
+    #[serde(default)] phase_started:i64,
+    #[serde(default)] destination_kind:String,
+    #[serde(default)] size_databases:std::collections::BTreeSet<String>,
     entries: VecDeque<Entry>,
     #[serde(skip)]
     bytes: usize,
-    #[serde(skip)]
-    last_progress: Option<std::time::Instant>,
+
 }
 pub struct Logs {
     root: PathBuf,
@@ -89,13 +96,14 @@ impl Logs {
                 status: "Starting backup".into(),
                 sequence: 0,
                 backup_kind:String::new(),workload_key:String::new(),backup_committed:false,summary_recorded:false,details_purged:false,
+                sizes:None,phases:Vec::new(),current_phase:"Preparing backup".into(),current_phase_key:"prepare".into(),phase_plan:Vec::new(),phase_started:started,destination_kind:String::new(),size_databases:Default::default(),
                 entries: VecDeque::new(),
                 bytes: 0,
-                last_progress: None,
+
             },
         );
         drop(runs);
-        self.append(id,&Reply::Log {line:"Backup started. Output is retained by the engine and can be opened from another window.".into()});
+        self.append(id,&Reply::Log {line:"Backup started.".into()});
         if let Err(error) = self.checkpoint(id).and_then(|_| {
             crate::signed::write_atomic(&self.pointer(job), &crate::signed::serialize(&id)?)
         }) {
@@ -104,14 +112,36 @@ impl Logs {
     }
     pub fn begin_for_job(&self,job:&pbsgui_ipc::Job,kind:crate::backup::SqlRun,id:&str,started:i64) {
         self.begin(&job.id,id,started);
+        if let Some(run)=self.runs.lock().unwrap().get_mut(id){run.phase_plan=crate::jobruntime::phase_plan(job);}
+        if let Some(run)=self.runs.lock().unwrap().get_mut(id){run.destination_kind=if matches!(job.destination,pbsgui_ipc::JobDestination::Pbs{..}){"pbs"}else{"folder"}.into();}
         if let Some(run)=self.runs.lock().unwrap().get_mut(id){run.backup_kind=crate::jobruntime::kind(job,kind).into();run.workload_key=if crate::jobpause::pauses().resumed(&job.id){String::new()}else{crate::jobruntime::workload(job)};}
         let _=self.checkpoint(id);
     }
-    pub fn committed(&self,job:&str) {for run in self.runs.lock().unwrap().values_mut().filter(|run|run.job_id==job&&run.finished.is_none()){run.backup_committed=true;}}
+    pub fn recovery_full(&self,job:&str){for run in self.runs.lock().unwrap().values_mut().filter(|r|r.job_id==job&&r.finished.is_none()){run.backup_kind="sql_recovery_full".into();}}
+    pub fn committed(&self,job:&str,stats:&pbs_client::BackupStats) {for run in self.runs.lock().unwrap().values_mut().filter(|run|run.job_id==job&&run.finished.is_none()){run.backup_committed=true;if run.sizes.is_none(){run.sizes=Some(pbsgui_ipc::JobRunSizes{bytes:stats.bytes,uploaded_bytes:stats.uploaded_bytes,stored_bytes:stats.stored_bytes,destination_kind:run.destination_kind.clone(),..Default::default()});}}}
+    pub fn database_committed(&self,job:&str,database:&str,stats:&pbs_client::BackupStats){for run in self.runs.lock().unwrap().values_mut().filter(|r|r.job_id==job&&r.finished.is_none()){
+        let key=format!("{:x}",Sha256::digest(database.as_bytes()));if !run.size_databases.insert(key){continue;}let size=run.sizes.get_or_insert_with(||pbsgui_ipc::JobRunSizes{destination_kind:run.destination_kind.clone(),..Default::default()});size.bytes=size.bytes.saturating_add(stats.bytes);size.uploaded_bytes=size.uploaded_bytes.saturating_add(stats.uploaded_bytes);size.stored_bytes=size.stored_bytes.saturating_add(stats.stored_bytes);size.committed_databases=size.committed_databases.saturating_add(1);
+    }}
+    fn end_phase(run:&mut Run,now:i64){
+        if !run.current_phase.is_empty()&&run.phase_started>0 {
+            let key=run.current_phase_key.clone();
+            let seconds=now.saturating_sub(run.phase_started).max(0) as u64;
+            if let Some(phase)=run.phases.iter_mut().find(|p|p.key==key){phase.seconds=phase.seconds.saturating_add(seconds);}
+            else if run.phases.len()<32 {let name=run.phase_plan.iter().find(|p|p.key==key).map(|p|p.name.clone()).unwrap_or_else(||run.current_phase.clone());run.phases.push(pbsgui_ipc::JobPhaseTiming{key,name,seconds});}
+        }
+        run.phase_started=now;
+    }
+    pub fn phase(&self,job:&str,key:&str,name:&str){
+        let now=crate::config::unix_now();
+        for run in self.runs.lock().unwrap().values_mut().filter(|r|r.job_id==job&&r.finished.is_none()) {
+            if run.current_phase_key!=key {Self::end_phase(run,now);run.current_phase_key=key.chars().take(160).collect();run.current_phase=name.chars().take(160).collect();}
+        }
+    }
     pub fn timing(&self,job:&str,id:&str)->anyhow::Result<Option<pbsgui_ipc::JobRunTiming>> {
-        let run=if let Some(run)=self.runs.lock().unwrap().get(id).cloned(){run}else{let bytes=std::fs::read(self.path(id)?)?;ensure!(bytes.len()<=2*1024*1024,"Run output is too large");crate::signed::deserialize(&bytes)?};
+        let mut run=if let Some(run)=self.runs.lock().unwrap().get(id).cloned(){run}else{let bytes=std::fs::read(self.path(id)?)?;ensure!(bytes.len()<=2*1024*1024,"Run output is too large");crate::signed::deserialize(&bytes)?};
         ensure!(run.job_id==job,"Run timing belongs to another job");
-        Ok(run.finished.map(|finished|pbsgui_ipc::JobRunTiming{started:run.started,duration_seconds:finished.saturating_sub(run.started).max(0) as u64,backup_kind:run.backup_kind,workload_key:run.workload_key,success:run.success==Some(true),backup_committed:run.backup_committed}))
+        if let Some(size)=&mut run.sizes {size.partial=!run.backup_committed;}
+        Ok(run.finished.map(|finished|pbsgui_ipc::JobRunTiming{started:run.started,duration_seconds:finished.saturating_sub(run.started).max(0) as u64,backup_kind:run.backup_kind,workload_key:run.workload_key,success:run.success==Some(true),backup_committed:run.backup_committed,sizes:run.sizes,phases:run.phases}))
     }
     pub fn summary_recorded(&self,id:&str) {
         let found=if let Some(run)=self.runs.lock().unwrap().get_mut(id){run.summary_recorded=true;true}else{false};
@@ -125,22 +155,14 @@ impl Logs {
         };
         let (kind, line) = match reply {
             Reply::Log { line } => ("log", line),
-            Reply::Progress { message, .. } => {
-                if run
-                    .last_progress
-                    .is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(5))
-                {
-                    return;
-                }
-                run.last_progress = Some(std::time::Instant::now());
-                ("progress", message)
-            }
+            Reply::Progress { message, .. } => ("progress",message),
             _ => return,
         };
         if matches!(reply,Reply::Progress{..}){run.status=line.chars().take(4096).collect();}
         Self::push(run, kind, line);
     }
     fn push(run: &mut Run, kind: &str, line: &str) {
+        if run.entries.back().is_some_and(|previous|previous.line.trim()==line.trim()){return;}
         let line: String = line.chars().take(4096).collect();
         run.sequence += 1;
         run.status = line.clone();
@@ -168,6 +190,7 @@ impl Logs {
         let Some(run) = runs.get_mut(id).filter(|r| r.finished.is_none()) else {
             return;
         };
+        Self::end_phase(run,crate::config::unix_now());
         let prefix = if status.starts_with("paused:") {
             "PAUSED"
         } else if status == "cancelled" {
@@ -296,7 +319,7 @@ impl Logs {
             .collect();
         let next = entries.last().map_or(after, |e| e.sequence);
         Ok(
-            serde_json::json!({"job_id":job,"run_id":id,"interrupted":interrupted,"backup_kind":run.backup_kind,"workload_key":run.workload_key,"purged":run.details_purged,"started":run.started,"finished":run.finished,"running":run.finished.is_none(),"success":run.success,"status":run.status,"entries":entries,"first_sequence":first,"next_sequence":next,"has_more":!run.details_purged&&next<run.sequence,"truncated":after.saturating_add(1)<first}),
+            serde_json::json!({"job_id":job,"run_id":id,"interrupted":interrupted,"backup_kind":run.backup_kind,"workload_key":run.workload_key,"phase":{"key":run.current_phase_key,"name":run.current_phase,"started":run.phase_started,"index":run.phase_plan.iter().position(|p|p.key==run.current_phase_key).map(|n|n+1),"total":run.phase_plan.len()},"purged":run.details_purged,"started":run.started,"finished":run.finished,"running":run.finished.is_none(),"success":run.success,"status":run.status,"entries":entries,"first_sequence":first,"next_sequence":next,"has_more":!run.details_purged&&next<run.sequence,"truncated":after.saturating_add(1)<first}),
         )
     }
 }
@@ -338,6 +361,7 @@ fn record_and_forward(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn heartbeats_do_not_create_log_entries_and_changed_phases_are_not_dropped(){let dir=tempfile::tempdir().unwrap();let logs=Logs::at(dir.path().into());let id=uuid::Uuid::new_v4().to_string();logs.begin("job",&id,1);for _ in 0..10{logs.append(&id,&Reply::Heartbeat{fraction:0.5,message:"Still executing".into()});}for line in ["Backup phase","Backup phase","Upload phase"]{logs.append(&id,&Reply::Progress{fraction:0.5,message:line.into()});}let view=logs.view("job",Some(&id),0).unwrap();let entries=view["entries"].as_array().unwrap();assert_eq!(entries.len(),3);assert!(entries.iter().all(|e|e["line"]!="Still executing"));assert_eq!(entries[2]["line"],"Upload phase");}
     #[tokio::test]
     async fn slow_viewers_and_surviving_senders_never_block_the_backup_or_completion() {
         let id=uuid::Uuid::new_v4().to_string();logs().begin("slow-viewer",&id,1);

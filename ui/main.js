@@ -232,7 +232,7 @@ function isBrowsable(job) {
 
 function showView(which) {
   if(which==="notify")which="settings";
-  if (["jobs", "browse", "sql", "services", "pbs", "notify", "settings"].includes(which) && location.hash !== `#${which}`) {
+  if (["jobs", "browse", "sql", "services", "pbs", "notify", "settings", "reports"].includes(which) && location.hash !== `#${which}`) {
     history.pushState(null, "", `#${which}`);
   }
   el("jobs-view").classList.toggle("hidden", which !== "jobs");
@@ -243,6 +243,8 @@ function showView(which) {
   el("pbs-view").classList.toggle("hidden", which !== "pbs");
   el("notify-view").classList.toggle("hidden", which !== "notify");
   el("settings-view").classList.toggle("hidden", which !== "settings");
+  el("reports-view")?.classList.toggle("hidden",which!=="reports");
+  el("tab-reports").classList.toggle("active",which==="reports");
   el("tab-jobs").classList.toggle("active", which === "jobs" || which === "editor");
   el("tab-browse").classList.toggle("active", which === "browse");
   el("tab-sql").classList.toggle("active", which === "sql");
@@ -293,7 +295,7 @@ async function loadJobs() {
       '<div class="job-card-top">' +
       '<span class="status-dot"></span>' +
       `<button class="job-name job-details-trigger" type="button" aria-label="View ${escapeHtml(job.name)} details and history">${escapeHtml(job.name)}</button>` +
-      `<span class="chip chip-${cls}">${chip}</span>` +
+      `<span class="chip chip-${cls}">${chip}</span><span class="job-estimation muted" hidden></span>` +
       '<span class="spacer"></span>' +
       jobBadges(job) +
       "</div>" +
@@ -325,6 +327,7 @@ async function loadJobs() {
       mkbtn("Delete", "", () => deleteJob(job)),
     );
     card.addEventListener("click",event=>{if(!event.target.closest(".job-actions"))window.JobDetails?.open(job);});
+    card.append(card.querySelector(".job-running"));
     window.JobPauses?.attach(card,job);
     list.append(card);
 
@@ -979,9 +982,9 @@ async function saveJob() {
 }
 
 async function deleteJob(job) {
-  if (!confirm(`Delete job "${job.name}"?`)) return;
+  const options=await window.JobActions.confirmDelete(job);if(!options)return;
   try {
-    await invoke("delete_job", { id: job.id });
+    const result=await invoke("delete_job", { id: job.id,...options });if(result?.message)settingsStatus(result.message,"ok");
   } catch (err) {
     alert("delete failed: " + err);
   }
@@ -995,9 +998,11 @@ async function deleteJob(job) {
 // time and the tab bar swaps between them. A backup run also flips its job
 // card's button to "Running..." for its lifetime.
 
+function syncRunningDock(){if(!window.RunningDock)return;const list=[...engineRunning.values()].map(r=>({...r,cancelPending:cancellationRequests.has(r.job_id)})),jobs=[...jobsCache];for(const run of runs.values()){if(!run.running||run.monitor||run.jobId&&list.some(r=>r.job_id===run.jobId))continue;const id=run.jobId||run.runId;jobs.push({id,name:runTabLabel(run)});list.push({job_id:id,run_id:run.engineRunId||run.runId,started:run.started,fraction:run.fraction,message:run.label,local:true,logText:run.logText,cancellable:run.cancellable,localRun:run.runId,timing:run.timing,phase:run.phase});}window.RunningDock.update(jobs,list);}
 // Append a line to a run's buffered log, updating the panel if it is showing.
 function appendRunLog(run, line) {
   run.logText += line + "\n";
+  syncRunningDock();
   if(run.logText.length>512*1024)run.logText="[Earlier displayed output was trimmed.]\n"+run.logText.slice(run.logText.indexOf("\n",run.logText.length-512*1024)+1);
   if (run.runId === selectedRunId) {
     const log = el("log");
@@ -1010,6 +1015,7 @@ function appendRunLog(run, line) {
 function setRunProgress(run, fraction, label) {
   run.fraction = fraction;
   run.label = label;
+  syncRunningDock();
   if (run.runId === selectedRunId) {
     el("progress-bar").style.width = `${Math.round(fraction * 100)}%`;
     el("progress-label").textContent = run.running?progressMessage(label):label;
@@ -1026,8 +1032,9 @@ function renderRunTabs() {
   const tabs = el("run-tabs");
   tabs.innerHTML = "";
   // The whole switcher (label + tabs) only matters with more than one run.
-  el("run-switcher").classList.toggle("hidden", runs.size <= 1);
+  el("run-switcher").classList.toggle("hidden", [...runs.values()].filter(r=>!r.running).length <= 1);
   for (const run of runs.values()) {
+    if(run.running)continue;
     const state = run.running ? "running" : run.success === null ? "idle" : run.success ? "ok" : "fail";
     const tab = document.createElement("div");
     tab.className =
@@ -1060,9 +1067,9 @@ function renderRunTabs() {
 // Wire the Stop button to the shown run (only a cancellable, still-running one).
 function renderRunStop(run) {
   const stop = el("run-stop");
-  if (run.cancellable && run.running) {
+  if (run.running) {
     stop.classList.remove("hidden");
-    stop.disabled = cancellationRequests.has(run.jobId) || window.pbsgui.user?.role !== "admin";
+    stop.disabled = !run.cancellable || cancellationRequests.has(run.jobId) || window.pbsgui.user?.role !== "admin";
     stop.textContent = cancellationRequests.has(run.jobId) ? "Cancelling…" : "Cancel job";
     stop.onclick = () => cancelRunningJob(run.jobId);
   } else {
@@ -1096,16 +1103,7 @@ function selectRun(runId) {
 // Open the output for a running job (a card's "Running..." button): its live
 // stream if this window started it, otherwise a monitor that follows the engine's
 // reported progress for a run started in the background.
-function viewRun(jobId, engineRunId = null) {
-  el("run").classList.remove("hidden");
-  for (const run of runs.values()) {
-    if (run.jobId === jobId && run.running && (!engineRunId || run.engineRunId === engineRunId)) {
-      selectRun(run.runId);
-      return;
-    }
-  }
-  monitorJob(jobId, engineRunId);
-}
+function viewRun(jobId,engineRunId=null){const active=engineRunning.get(jobId);if(active&&(!engineRunId||active.run_id===engineRunId)){window.RunningDock?.select(jobId);return;}for(const run of runs.values()){if(run.jobId===jobId&&run.running&&(!engineRunId||run.engineRunId===engineRunId)){syncRunningDock();window.RunningDock?.select(jobId);return;}}monitorJob(jobId,engineRunId);window.FormDialogs?.open('run');}
 
 // Attach to engine-owned output, including scheduled runs and retained history.
 function monitorJob(jobId, engineRunId = null) {
@@ -1141,7 +1139,7 @@ async function refreshMonitorOutput(run) {
     const view=await run.output.read();
     if(!runs.has(run.runId))return true;
     if(view.unavailable){run.logText=view.status+"\n";if(run.runId===selectedRunId)renderRunPanel();return false;}
-    run.engineRunId=view.run_id;run.started=view.started;run.timing=view.timing;run.display=view.display;run.timingReceived=Date.now();
+    run.engineRunId=view.run_id;run.started=view.started;run.timing=view.timing;run.phase=view.phase;run.display=view.display;run.timingReceived=Date.now();
     run.logText=run.output.text;run.logError=null;
     const live=engineRunning.get(run.jobId);
     if(view.running) {
@@ -1224,6 +1222,7 @@ function finishRun(run, success) {
     refreshJobRunButtons();
     updateCardProgress();
   }
+  syncRunningDock();
   renderRunTabs();
   if (run.runId === selectedRunId) renderRunPanel();
 }
@@ -1237,15 +1236,18 @@ function setCancelButtonState(button, jobId) {
 }
 async function cancelRunningJob(jobId) {
   if (window.pbsgui.user?.role !== "admin" || cancellationRequests.has(jobId)) return;
+  const options=await window.JobActions.confirmCancel(jobsCache.find(j=>j.id===jobId)||{name:jobId});if(!options)return;
   viewRun(jobId);
   cancellationRequests.add(jobId);
+  syncRunningDock();
   const active = [...runs.values()].filter(run => run.jobId === jobId && run.running);
-  for (const run of active) { run.cancelRequested = true; appendRunLog(run, "Cancellation requested; waiting for the engine to stop this job. Pending SQL files will be preserved."); }
+  for (const run of active) { run.cancelRequested = true; appendRunLog(run, "Cancellation requested; waiting for the engine to stop this job. Selected staged-data cleanup waits for confirmed inactivity."); }
   refreshJobRunButtons();
   if (active.some(run => run.runId === selectedRunId)) renderRunPanel();
-  try { await invoke("cancel_job", {id:jobId}); }
+  try { await invoke("cancel_job_with_options", {id:jobId,...options}); }
   catch (error) {
     cancellationRequests.delete(jobId);
+    syncRunningDock();
     for (const run of active) appendRunLog(run, "Cancel request failed: " + error);
     refreshJobRunButtons();renderRunPanel();
   }
@@ -1288,7 +1290,7 @@ function progressMessage(message) {return /^(?:starting(?: backup)?|running)[.\u
 function liveInfo(jobId) {
   for (const run of runs.values()) {
     if (run.jobId === jobId && run.running && !run.monitor) {
-      return { fraction: run.fraction, message: run.label };
+      return { fraction: run.fraction, message: run.label, timing:engineRunning.get(jobId)?.timing||run.timing,phase:engineRunning.get(jobId)?.phase||run.phase };
     }
   }
   return engineRunning.get(jobId) || null;
@@ -1305,6 +1307,7 @@ function updateCardProgress() {
     const chip=card.querySelector(".chip"),previousError=card.querySelector(".job-error"),previousWarning=card.querySelector(".job-warning");
     if(chip){if(!chip.dataset.previousResult)chip.dataset.previousResult=chip.textContent;const paused=window.JobPauses?.get(btn.dataset.jobRun);chip.textContent=paused?.requested&&!paused.pausing?"paused":info?"running":chip.dataset.previousResult;}
     for(const previous of [previousError,previousWarning])previous?.classList.toggle("hidden",!!info);
+    const estimation=card.querySelector(".job-estimation");if(estimation){estimation.hidden=!info;estimation.textContent=info?window.JobTiming?.job(info.timing,true)||"": "";}
     if (info) {
       row.classList.remove("hidden");
       card.querySelector(".mini-bar").style.width =
@@ -1318,7 +1321,7 @@ function updateCardProgress() {
 
 // Poll the engine for in-progress runs and reflect them in the cards (and any
 // open monitors). Cheap and silent; a missing engine just leaves the last state.
-let runningPollBusy=false;
+let runningPollBusy=false;const outcomeRefresh=new Map();
 async function pollRunning() {
   if(runningPollBusy)return;
   runningPollBusy=true;
@@ -1326,7 +1329,10 @@ async function pollRunning() {
     const revision=runningStateRevision;
     const list=await invoke("list_running");
     if(revision!==runningStateRevision)return;
+    for(const [id,run]of engineRunning)if(!list.some(r=>r.job_id===id))outcomeRefresh.set(id,{started:run.started,until:Date.now()+30000});
     engineRunning=new Map(list.map(r=>[r.job_id,r]));
+    if(outcomeRefresh.size){await loadJobs();for(const[id,run]of outcomeRefresh){const job=jobsCache.find(j=>j.id===id);if(!job||Date.now()>run.until||job.last_run>=run.started){outcomeRefresh.delete(id);cancellationRequests.delete(id);}}}
+    syncRunningDock();
     refreshJobRunButtons();updateCardProgress();await updateMonitors();
   }catch{ /* Retain the last known state; never queue overlapping polls. */ }
   finally{runningPollBusy=false;}
@@ -1371,6 +1377,7 @@ function streamRun(title, command, args) {
       case "log":
         if(!run.output)appendRunLog(run, reply.line);
         break;
+      case "heartbeat":
       case "progress":
         if(run.running)setRunProgress(run, reply.fraction, reply.message);
         break;
@@ -3018,6 +3025,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   applyDisplay();
   await window.pbsgui.ready;
   el("tab-jobs").onclick = () => showView("jobs");
+  el("tab-reports").onclick=()=>{showView("reports");window.Reports?.load();};
   el("tab-browse").onclick = () => {
     showView("browse");
     populateBrowseJobs();
