@@ -4,8 +4,11 @@ Main tabs show saved records and summary cards. Add, Edit and Configure open
 modal editors. Close or Escape returns to the previous control and clears typed
 passwords and selected files. Long editors scroll within the dialog.
 
-SQL setup uses Connection, Staging, Credentials and replicas, then Review and
-save. A successful credential preview opens Review for the numbered scripts
+SQL setup starts with Connection and Backup Options, with VDI selected by
+default. Under VDI, Use SQL Staging if VDI fails adds a separate Staging step,
+as does choosing SQL Staging. Staging is followed by Credentials and replicas,
+then Review and save. VDI without fallback goes directly to Review and save.
+Step numbers update with the selected options; Back keeps staging inputs. A successful credential preview opens Review for the numbered scripts
 and explicit grant confirmation. Existing connections can be saved without
 creating an account. PBS setup uses Connection, Certificate, Destination, then
 Test and save; manual entry skips the discovery stages. Back retains inputs.
