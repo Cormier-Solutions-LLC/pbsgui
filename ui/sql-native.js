@@ -8,10 +8,12 @@
   const section = document.createElement("fieldset");
   section.id = "sql-native";
   section.innerHTML = `<legend>SQL backup method and setup</legend>
+    <section id="sqlw-options">
     <div id="sqlw-native-intro"><p>Choose how SQL Server sends backup data to PBSGui.</p><dl><dt>VDI — default</dt><dd>Streams SQL Server backup data through PBSGui or a selected Windows SQL-host service to PBS or a folder. No SQL staging file is needed. Requires Windows VDI on the SQL host and an existing SQL sysadmin connection; PBSGui never grants sysadmin.</dd><dt>SQL staging</dt><dd>SQL Server writes .bak/.trn files to a protected folder. PBSGui uploads or copies them, keeping completed files until the destination confirms success. Supports scoped backup permissions and remote UNC access, or local staging through a SQL-host service. Requires backup disk space.</dd></dl></div>
-    <fieldset id="sqlw-enabled"><legend>Backup method</legend><label class="check"><input id="sqln-vdi" name="sql-backup-method" type="radio" value="vdi" checked> VDI (default)</label><label class="check"><input id="sqln-enabled" name="sql-backup-method" type="radio" value="staging"> SQL staging</label><div id="sqln-fallback-panel"><label class="check"><input id="sqln-fallback" type="checkbox"> Fall back to SQL staging</label><p>Configure both methods below. If VDI fails, PBSGui retries that database using SQL staging. Cancellation stops the job. After a failed VDI log stream, staging takes a new full backup to establish a recoverable chain.</p></div></fieldset>
+    <fieldset id="sqlw-enabled"><legend>Backup method</legend><label class="check"><input id="sqln-vdi" name="sql-backup-method" type="radio" value="vdi" checked> VDI (default)</label><div id="sqln-fallback-panel"><label class="check"><input id="sqln-fallback" type="checkbox"> Use SQL Staging if VDI fails</label><p>Configure SQL staging in the next step. If VDI fails, PBSGui retries that database using SQL staging. Cancellation stops the job. After a failed VDI log stream, staging takes a new full backup to establish a recoverable chain.</p></div><label class="check"><input id="sqln-enabled" name="sql-backup-method" type="radio" value="staging"> SQL Staging</label></fieldset>
+    </section>
     <div id="sqln-fields" class="hidden">
-      <section id="sqlw-staging">
+      <section id="sqlw-staging"><h3>Staging</h3>
       <label>SQL-visible staging folder<input id="sqln-sqlpath" placeholder="\\\\DB01\\PBSGuiSqlStaging$"></label>
       <label>Engine-readable local folder<input id="sqln-readpath" placeholder="C:\\PBSGuiSqlStaging"></label>
       <label>Windows accounts allowed to write staging files (one per line)<textarea id="sqln-writers" placeholder="DOMAIN\\SqlServiceAccount"></textarea></label>
@@ -181,7 +183,7 @@
   }
   section.addEventListener("input", event=>{if(event.target.id!=="sqln-confirm")invalidate();});
   for(const id of ["sqlc-server","sqlc-port","sqlc-name","sqlc-trust"])$(id).addEventListener("input",invalidate);
-  const methodChanged=()=>{if($("sqln-enabled").checked)$("sqln-fallback").checked=false;$("sqln-fallback-panel").classList.toggle("hidden",!$("sqln-vdi").checked);$("sqln-fields").classList.toggle("hidden",!needsStaging());invalidate();};
+  const methodChanged=()=>{if($("sqln-enabled").checked)$("sqln-fallback").checked=false;$("sqln-fallback-panel").classList.toggle("hidden",!$("sqln-vdi").checked);$("sqln-fields").classList.toggle("hidden",!needsStaging());invalidate();window.SqlConnectionWizard?.optionsChanged();};
   $("sqln-enabled").onchange=methodChanged;$("sqln-vdi").onchange=methodChanged;$("sqln-fallback").onchange=methodChanged;
   $("sqln-runtime").onchange=()=>$("sqln-runtime-label").classList.toggle("hidden",$("sqln-runtime").value!=="windows_account");
   $("sqln-admin-kind").onchange=()=>$("sqln-admin-label").classList.toggle("hidden",$("sqln-admin-kind").value==="integrated");
@@ -215,10 +217,10 @@
     if(!stage&&connection?.relay_agent&&needsStaging()){const opened=revision;
       invoke("get_backup_service_config",{name:connection.relay_agent}).then(setup=>{
         if(revision!==opened||$("sqln-sqlpath").value||$("sqln-readpath").value)return;
-        $("sqln-fields").classList.remove("hidden");
+        if(!window.SqlConnectionWizard)$("sqln-fields").classList.remove("hidden");
         $("sqln-sqlpath").value=setup.staging_root;$("sqln-readpath").value=setup.staging_root;
         $("sqln-writers").value=(setup.writer_identities||[]).join("\n");
-        output("Using the approved SQL-host service staging folder. Select databases below. Existing agent-free/UNC settings are never overwritten.");
+        output("Using the approved SQL-host service staging folder. Select databases below. Existing agent-free/UNC settings are never overwritten.");window.SqlConnectionWizard?.refresh();
       }).catch(()=>{});
     }
   }};
