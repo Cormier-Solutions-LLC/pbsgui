@@ -53,6 +53,46 @@ async fn login(app: &axum::Router, _key: &str) -> String {
 }
 
 #[tokio::test]
+async fn stalled_metadata_and_backup_streams_cannot_exhaust_job_controls() {
+    use pbsgui_ipc::{Reply, Request as Engine};
+    let (mut config,key,_engine)=configuration();
+    config.engine_socket=format!("pbsgui-web-capacity-{}",pbsgui_web::config::random_key());
+    let listener=ListenerOptions::new().name(pbsgui_ipc::socket_name(&config.engine_socket).unwrap()).create_tokio().unwrap();
+    let (release,finish)=tokio::sync::watch::channel(false);
+    let server=tokio::spawn(async move {
+        loop {
+            let conn=listener.accept().await.unwrap();let mut finish=finish.clone();
+            tokio::spawn(async move {
+                let mut reader=BufReader::new(conn);let mut line=String::new();reader.read_line(&mut line).await.unwrap();
+                let request:Engine=serde_json::from_str(&line).unwrap();
+                let reply=if let Some(reply)=support::auth_reply(&request){reply}else{
+                    let Engine::Authenticated {request,..}=request else {panic!("authentication required")};
+                    match *request {
+                        Engine::ListSnapshots {..}|Engine::RunJob {..}=>{let _=finish.changed().await;Reply::Finished {success:true,message:"fixture finished".into()}},
+                        Engine::CancelJob {..}=>Reply::Finished {success:true,message:"cancelling".into()},
+                        Engine::ListRunning=>Reply::Running {jobs:vec![]},
+                        Engine::GetJobRunLog {..}=>Reply::JobRunLog {view:json!({"entries":[]})},
+                        Engine::SaveSqlBackupSettings {backup_timeout_seconds}=>Reply::SqlBackupSettings {backup_timeout_seconds},
+                        _=>panic!("unexpected fixture operation"),
+                    }
+                };
+                let mut bytes=serde_json::to_vec(&reply).unwrap();bytes.push(b'\n');let _=reader.get_mut().write_all(&bytes).await;
+            });
+        }
+    });
+    let app=router(config);let cookie=login(&app,&key).await;
+    let mut held=Vec::new();
+    for _ in 0..24 {let response=app.clone().oneshot(request("POST","/api/request",Some(&cookie),json!({"request":"list_snapshots","job_id":"fixture"}))).await.unwrap();assert_eq!(response.status(),StatusCode::OK);held.push(response);}
+    for _ in 0..8 {let response=app.clone().oneshot(request("POST","/api/request",Some(&cookie),json!({"request":"run_job","id":"fixture"}))).await.unwrap();assert_eq!(response.status(),StatusCode::OK);held.push(response);}
+    let response=app.clone().oneshot(request("POST","/api/request",Some(&cookie),json!({"request":"list_snapshots","job_id":"fixture"}))).await.unwrap();assert_eq!(response.status(),StatusCode::TOO_MANY_REQUESTS);
+    for value in [json!({"request":"cancel_job","id":"fixture"}),json!({"request":"list_running"}),json!({"request":"get_job_run_log","job_id":"fixture"}),json!({"request":"save_sql_backup_settings","backup_timeout_seconds":0})] {
+        let response=app.clone().oneshot(request("POST","/api/request",Some(&cookie),value)).await.unwrap();assert_eq!(response.status(),StatusCode::OK);
+        let bytes=tokio::time::timeout(std::time::Duration::from_secs(2),response.into_body().collect()).await.unwrap().unwrap().to_bytes();assert!(!bytes.is_empty());
+    }
+    drop(held);let _=release.send(true);server.abort();
+}
+
+#[tokio::test]
 async fn email_signin_is_https_only_same_origin_and_issues_the_existing_secure_cookie() {
     let (mut config, _, _engine) = configuration();
     let plaintext = router(config.clone());
@@ -472,4 +512,12 @@ async fn reports_unavailable_engine_and_serves_bundled_ui_without_desktop_depend
             .status(),
         StatusCode::NOT_FOUND
     );
+}
+
+
+#[tokio::test]
+async fn temporary_metadata_repair_credentials_require_https() {
+    let (config,key,_engine)=configuration();let app=router(config);let cookie=login(&app,&key).await;
+    let result=app.oneshot(request("POST","/api/request",Some(&cookie),json!({"request":"repair_sql_metadata","connection_id":"saved","provision":{"auth":{"kind":"sql_login","username":"fixture"},"password":"fixture-secret"},"confirmed":false}))).await.unwrap();
+    assert_eq!(result.status(),StatusCode::FORBIDDEN);
 }

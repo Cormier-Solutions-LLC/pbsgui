@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::Context;
 use pbs_client::api::ApiClient;
@@ -192,6 +193,11 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
                 )
                 .await;
         }
+        Request::RepairSqlMetadata { connection_id, provision, preview_token, confirmed } => {
+            let result=tokio::time::timeout(Duration::from_secs(90),crate::sql::provision::repair_saved(&connection_id,provision,preview_token.as_deref(),confirmed)).await
+                .unwrap_or_else(|_|Err(anyhow::anyhow!("Metadata repair timed out. Inspect readiness before retrying; completed helper installation is retained.")));
+            let _=responder.send(&result.unwrap_or_else(|error|Reply::Error {message:format!("{error:#}")})).await;
+        }
         Request::SqlProvisionPreview { plan, provision } => {
             let result = crate::sql::provision::preview(&plan, &provision, false)
                 .await
@@ -320,6 +326,10 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
             let _ = responder.send(&Reply::Pong).await;
         }
 
+        Request::GetJobRunLog {job_id,run_id,after} => {
+            let reply=store.get(&job_id).ok_or_else(||anyhow::anyhow!("No such job")).and_then(|_|crate::joblog::logs().view(&job_id,run_id.as_deref(),after)).map(|view|Reply::JobRunLog {view}).unwrap_or_else(|error|Reply::Error {message:format!("{error:#}")});
+            let _=responder.send(&reply).await;
+        }
         Request::GetJobHistory { job_id } => {
             let reply = store
                 .history(&job_id)
@@ -1233,9 +1243,7 @@ async fn restore_sql(
     mut responder: Responder,
 ) {
     let _ = responder
-        .send(&Reply::Accepted {
-            job_id: database.clone(),
-        })
+        .send(&Reply::Accepted { job_id: database.clone(), run_id: None, started: None })
         .await;
     let result = run_restore_sql(
         &store,
@@ -1774,9 +1782,7 @@ async fn restore_sql_to_file(
     mut responder: Responder,
 ) {
     let _ = responder
-        .send(&Reply::Accepted {
-            job_id: database.clone(),
-        })
+        .send(&Reply::Accepted { job_id: database.clone(), run_id: None, started: None })
         .await;
     let result = run_restore_sql_to_file(
         &store,
@@ -2183,9 +2189,7 @@ async fn restore_job(
     };
 
     let _ = responder
-        .send(&Reply::Accepted {
-            job_id: job_id.clone(),
-        })
+        .send(&Reply::Accepted { job_id: job_id.clone(), run_id: None, started: None })
         .await;
 
     let result = run_restore(
@@ -2287,7 +2291,7 @@ async fn run_job(store: Arc<JobStore>, id: String, mut responder: Responder) {
     };
 
     let _ = responder
-        .send(&Reply::Accepted { job_id: id.clone() })
+        .send(&Reply::Accepted { job_id: id.clone(), run_id: None, started: None })
         .await;
 
     let (tx, mut rx) = mpsc::channel::<Reply>(64);
@@ -2300,13 +2304,27 @@ async fn run_job(store: Arc<JobStore>, id: String, mut responder: Responder) {
     // run.await. Draining to completion lets the run finish and be recorded, the
     // same as a scheduled run with no GUI attached.
     let mut forward = true;
-    while let Some(reply) = rx.recv().await {
-        if forward && responder.send(&reply).await.is_err() {
-            forward = false;
+    let mut run_id=None;
+    let mut run=run;
+    // The task's result ends observation even if an old progress sender survives.
+    let result=loop {
+        tokio::select! {
+            biased;
+            result=&mut run=>break result,
+            reply=rx.recv()=>match reply {
+                Some(reply)=>{
+                    if let Reply::Accepted {run_id:Some(id),..}=&reply {run_id=Some(id.clone());}
+                    if forward && tokio::time::timeout(Duration::from_secs(2),responder.send(&reply)).await.map_or(true,|r|r.is_err()) {forward=false;}
+                }
+                None=>break run.await,
+            }
         }
+    };
+    while let Ok(reply)=rx.try_recv() {
+        if let Reply::Accepted {run_id:Some(id),..}=&reply {run_id=Some(id.clone());}
+        if forward && tokio::time::timeout(Duration::from_secs(2),responder.send(&reply)).await.map_or(true,|r|r.is_err()) {forward=false;}
     }
-
-    let (success, message, status, attempted) = match run.await {
+    let (success, message, status, attempted) = match result {
         Ok(Ok(report)) => (
             report.success(),
             report.message.clone(),
@@ -2324,7 +2342,7 @@ async fn run_job(store: Arc<JobStore>, id: String, mut responder: Responder) {
         }
     };
     if attempted {
-        let _ = store.record_run(&id, unix_now(), status);
+        let _ = store.record_run_with_id(&id, unix_now(), status,run_id);
         crate::updates::jobs_completed();
     }
     // Refresh the metrics textfile (no-op unless textfile mode is on).

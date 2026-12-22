@@ -221,3 +221,11 @@ async fn idle_installation_defers_until_active_work_has_released_the_engine() {
         .await
         .unwrap();
 }
+
+#[test]
+fn update_blockers_name_retained_sql_work_even_after_cancellation() {
+    let pending=vec![json!({"database":"ARGOSY_SITE","job_id":"nightly","operation":"pending-one","completed":false,"uploaded":false})];
+    let reasons=describe_blockers(&[],false,&pending);
+    assert_eq!(reasons.len(),1);assert!(reasons[0].contains("ARGOSY_SITE"));assert!(reasons[0].contains("pending-one"));assert!(reasons[0].contains("completion verification"));
+    assert!(describe_blockers(&[],false,&[]).is_empty());
+}

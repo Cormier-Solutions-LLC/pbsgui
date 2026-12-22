@@ -69,6 +69,10 @@ fn validate(plan: &SqlProvisionPlan) -> anyhow::Result<()> {
             "Invalid backup database"
         );
     }
+    if plan.repair_metadata {
+        ensure!(targets(plan).len() <= 32, "Too many replica targets");
+        return Ok(());
+    }
     let stage = plan
         .connection
         .staging
@@ -223,9 +227,9 @@ async fn preview_inner(
                     })))
     }) && missing.is_empty()
         && (plan.repair_metadata || databases_without_writable_primary.is_empty())
-        && !plan.databases.is_empty();
+        && (plan.repair_metadata || !plan.databases.is_empty());
     Ok(
-        json!({"available_databases":available,"staging_commands":super::native::setup_commands(plan.connection.staging.as_ref().unwrap()),"engine_host":std::env::var("COMPUTERNAME").unwrap_or_default(),"identity":views.first().and_then(|v|v.get("identity")),"targets":views,"discovered_replicas":discovered,"unreviewed_replicas":missing,"databases_without_writable_primary":databases_without_writable_primary,"can_apply":allowed,"preview_token":token,"login_name":plan.windows_account.as_deref().unwrap_or(&plan.login_name),"databases":plan.databases,"log_backups":plan.log_backups,"sql_preview":grant_preview(plan),"instructions":"Review all discovered replica ports and certificates, then preview again. CONTROL SERVER is required on each instance; selected-database CONTROL is required only on writable primaries. AG secondaries receive database users and grants through replication. Every selected database needs an approved writable primary. Existing logins are never overwritten/adopted. Windows-only instances require an existing dedicated Windows identity or manual setup; mixed mode is never changed."}),
+        json!({"available_databases":available,"staging_commands":plan.connection.staging.as_ref().map(super::native::setup_commands).unwrap_or_default(),"engine_host":std::env::var("COMPUTERNAME").unwrap_or_default(),"identity":views.first().and_then(|v|v.get("identity")),"targets":views,"discovered_replicas":discovered,"unreviewed_replicas":missing,"databases_without_writable_primary":databases_without_writable_primary,"can_apply":allowed,"preview_token":token,"login_name":plan.windows_account.as_deref().unwrap_or(&plan.login_name),"databases":plan.databases,"log_backups":plan.log_backups,"sql_preview":grant_preview(plan),"instructions":"Review all discovered replica ports and certificates, then preview again. CONTROL SERVER is required on each instance; selected-database CONTROL is required only on writable primaries. AG secondaries receive database users and grants through replication. Every selected database needs an approved writable primary. Existing logins are never overwritten/adopted. Windows-only instances require an existing dedicated Windows identity or manual setup; mixed mode is never changed."}),
     )
 }
 pub fn grant_preview(plan: &SqlProvisionPlan) -> String {
@@ -262,6 +266,28 @@ pub struct Applied {
     pub connection: SqlConnection,
     pub password: Option<String>,
     pub message: String,
+}
+/// Repair only the approved saved endpoints; temporary credentials never enter a store.
+pub async fn repair_saved(
+    connection_id:&str, provision:Option<SqlTemporaryCredentials>, token:Option<&str>, confirmed:bool,
+)->anyhow::Result<pbsgui_ipc::Reply> {
+    let connection=crate::connstore::sql_connections().get(connection_id).context("SQL connection not found")?;
+    let saved=provision.is_none();
+    let creds=match provision {
+        Some(creds)=>creds,
+        None=>SqlTemporaryCredentials {auth:connection.auth.clone(),password:crate::secrets::get(&crate::connstore::sql_secret_key(connection_id))?},
+    };
+    let plan=saved_repair_plan(connection);
+    if confirmed {
+        repair_metadata(&plan,&creds,token.context("Preview metadata repair before applying")?,true,saved).await
+    } else {
+        let view=preview(&plan,&creds,saved).await?;
+        Ok(pbsgui_ipc::Reply::SqlProvisionPreview {view})
+    }
+}
+fn saved_repair_plan(connection:SqlConnection)->SqlProvisionPlan {
+    // Database grants and account changes are never part of this operation.
+    SqlProvisionPlan {connection,repair_metadata:true,login_name:"existing-backup-account".into(),windows_account:None,windows_password:None,windows_integrated:false,databases:vec![],log_backups:false}
 }
 pub async fn repair_metadata(
     plan: &SqlProvisionPlan,
@@ -379,6 +405,12 @@ pub fn save_applied(applied: Applied) -> anyhow::Result<pbsgui_ipc::Reply> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn saved_metadata_repair_needs_no_staging_or_new_account() {
+        let connection:SqlConnection=serde_json::from_value(json!({"id":"saved","name":"VDI","server":"SQL01","auth":{"kind":"sql_login","username":"backup"},"backup_method":"vdi","failover_cluster":false,"replicas":[{"server":"SQL02","port":1433}]})).unwrap();
+        let plan=saved_repair_plan(connection.clone());validate(&plan).unwrap();assert!(plan.repair_metadata);assert!(plan.databases.is_empty());assert_eq!(plan.connection,connection);assert_eq!(targets(&plan).len(),2);
+        let sql=grant_preview(&plan);assert!(!sql.contains("CREATE LOGIN"));assert!(!sql.contains("CREATE USER"));assert!(sql.contains("No runtime login"));
+    }
     #[test]
     fn reflected_temporary_credentials_are_redacted_from_errors() {
         let error = anyhow::anyhow!("SQL returned provision-secret and runtime-secret");
