@@ -81,6 +81,7 @@ impl JobStore {
 
     /// Record the outcome of a run, then persist.
     pub fn record_run(&self, id: &str, time: i64, status: String) -> anyhow::Result<()> {
+        let history_status = status.clone();
         self.ensure_writable()?;
         {
             let mut jobs = self.jobs.lock().unwrap();
@@ -89,7 +90,23 @@ impl JobStore {
                 job.last_status = Some(status);
             }
         }
-        self.persist()
+        self.persist()?;
+        if self.get(id).is_some() {
+            if let Err(error) = crate::jobhistory::record(&self.path, id, time, &history_status) {
+                tracing::warn!(job = id, "Could not record job history: {error:#}");
+            }
+        }
+        Ok(())
+    }
+    pub fn history(&self, id: &str) -> anyhow::Result<Vec<pbsgui_ipc::JobRunRecord>> {
+        let job = self.get(id).ok_or_else(|| anyhow::anyhow!("No such job"))?;
+        let mut runs = crate::jobhistory::list(&self.path, id)?;
+        if runs.is_empty() {
+            if let (Some(finished), Some(status)) = (job.last_run, job.last_status) {
+                runs.push(pbsgui_ipc::JobRunRecord { finished, status });
+            }
+        }
+        Ok(runs)
     }
 
     fn persist(&self) -> anyhow::Result<()> {

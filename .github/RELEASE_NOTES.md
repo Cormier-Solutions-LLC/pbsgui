@@ -1,37 +1,40 @@
-Core 19.4: guided setup, uncluttered Settings and runtime recovery controls.
+Core 19.5: tabbed Settings, shared desktop controls and job history.
 
-Editors open in modals, with step-by-step SQL and PBS connection setup, responsive
-inputs, and two-column Settings cards on desktop. Apply Changes replaces the old
-reload/apply controls and confirms that the web GUI service will restart. Outbound
-TLS policy is now in Certificates.
+Settings editors use tabs and a persistent bottom-right Save/Cancel footer.
+Certificates has automatic identity, replacement and outbound TLS tabs. Unsaved
+changes and saved web-interface changes show a full-width yellow banner; pending
+updates show a green banner across the application. Removes Settings loaded text.
+The account name opens a menu with the user, Change password and Sign out.
+Users / authentication moves into Settings. Shared application settings are now
+reachable in the desktop GUI as well as the web GUI. Web listener, HTTPS-server
+certificate and firewall controls remain specific to the web service.
 
-Settings can schedule password-encrypted application configuration backups to a
-local/network folder or PBS. Daily, weekly, monthly and interval schedules use the
-engine host's clock. Local cleanup supports count and age limits, affects only
-this automatic job's completed recovery files, and retains the newest copy. PBS
-retention uses the server's pruning policy. The card shows auto-backup state,
-last successful backup and schedule. Passwords remain in the OS credential store.
+Settings can add the matching pbsgui-cli.exe to the Windows PBSGui server or
+prepare its browser download. The running version's GitHub package is verified
+using the release checksum/digest. Only the exact CLI entry is extracted. Adding
+it preserves existing binaries and future updates retain the installed CLI.
 
-Application updates shows last checked, current version and new version, with
-version links to release notes. The GitHub repository source is editable. Changing
-source invalidates the previous available/downloaded update selection; package
-checksum verification remains enabled.
+Automatic update checks default on for new installations; automatic download and
+installation default off. Adds an opt-in mode to install as soon as running jobs
+complete, outside scheduled windows, while still deferring for active operations,
+pending SQL uploads and locked interfaces. Download & Install performs the two
+operations in one command and confirms the service restart.
 
-SQL BACKUP result waits can be configured globally or per connection. Blank
-inherits the global setting, zero is unlimited, and positive seconds bound silence
-between results. Metadata query timeouts remain unchanged. Existing pending SQL
-operations can be reconciled after changing the timeout without deleting files.
+Proxmox setup creates PBS-SQL-Backup and PBS-SQL-Backup-Admin. Members of the latter
+receive full PBSGui Admin rights. The reader remains scoped to those groups;
+these groups do not grant Proxmox infrastructure administration. Existing setups
+can reconnect with temporary root credentials to create both groups and update
+reader access. The local recovery administrator remains available.
 
-Running jobs can be cancelled from the job card or active run view. Failed and
-cancelled runs stop displaying Running; cancellation is recorded as cancelled.
+Job create/edit uses the modal wizard. Clicking a job opens details and history.
+Up to 100 outcomes per job are retained locally, including failed and cancelled
+runs that have no PBS snapshot. Earlier versions supply their last saved outcome;
+full earlier history cannot be reconstructed. Run history is excluded from portable
+configuration backups.
 
-Restart engine is available in Settings and in elevated pbsgui-config.exe via
-restart-engine --yes or menu option 18. Local recovery does not require application
-sign-in or a reachable Proxmox server. The web service is reconnected when running;
-active operations block web-triggered restart. Pending SQL files are preserved.
-
-Includes the Core 19.2 installer metadata-folder extraction fix and Core 19.3
-long-running SQL backup fix. Installer payload extraction/hash verification remains
-mandatory. Optional release validation is skipped for this requested expedited
-build. Live Windows service restart was not exercised during development.
-Fork artifacts remain unsigned.
+Includes Core 19.4 configuration schedules/cleanup, SQL timeout controls, engine
+restart and cancellation-state fixes, plus the installer metadata extraction fix.
+Optional release validation is skipped for the expedited build; actual installer
+payload extraction/hash checks remain mandatory. Live service replacement and
+Proxmox group creation were not performed during development. Fork artifacts
+remain unsigned.

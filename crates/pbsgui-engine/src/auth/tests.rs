@@ -403,6 +403,10 @@ fn update_installation_and_policy_changes_require_admin() {
         Request::CheckUpdates,
         Request::DownloadUpdate,
         Request::InstallUpdate,
+        Request::DownloadAndInstallUpdate,
+        Request::GetCliComponent,
+        Request::PrepareCliComponent,
+        Request::InstallCliComponent,
     ] {
         assert!(super::allowed(UserRole::Admin, &request));
         assert!(!super::allowed(UserRole::Config, &request));

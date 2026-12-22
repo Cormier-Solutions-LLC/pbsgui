@@ -11,6 +11,7 @@
     if (!record.permission) record.node.classList.remove("hidden");
     record.title.textContent = record.label();
     if (!record.dialog.open) record.dialog.showModal();
+    record.node.dispatchEvent(new Event("pbsgui-form-opened"));
     return true;
   }
   function close(id) { const record = records.get(id); if (record?.dialog.open) record.dialog.close(); }
@@ -23,7 +24,7 @@
     header.className = "cui-form-dialog-header"; body.className = "cui-form-dialog-body";
     dismiss.type = "button"; dismiss.textContent = "Close"; dismiss.setAttribute("aria-label", "Close editor");
     dismiss.onclick = () => close(node.id); header.append(title, dismiss);
-    const record = {node, dialog, title, permission: !!options.permission, label: () => options.title || node.querySelector("h2")?.textContent || "Configure", opener: null};
+    const record = {node, dialog, title, header, body, permission: !!options.permission, label: () => options.title || node.querySelector("h2")?.textContent || "Configure", opener: null};
     records.set(node.id, record);
     let card;
     if (options.card) {
@@ -50,6 +51,7 @@
       new MutationObserver(sync).observe(source, {attributes: true, childList: true, subtree: true, characterData: true}); sync(); body.append(status);
     }
     dialog.append(header, body); document.body.append(dialog);
+    window.SettingsEditors?.attach(record);
     if (options.trigger) $(options.trigger)?.addEventListener("click", () => open(node.id));
     if (options.autoOpen) new MutationObserver(() => {
       if (node.classList.contains("hidden")) close(node.id); else if (!dialog.open) open(node.id);
@@ -67,6 +69,7 @@
   function closeAll() { for (const record of records.values()) close(record.node.id); }
   window.FormDialogs = {open, close, register, closeAll};
   window.addEventListener("DOMContentLoaded", () => {
+    register($("editor"), {autoOpen:true,onClose:()=>{if(typeof editing!=="undefined")editing=null;}});
     register($("sqlc-form"), {title:"SQL connection and backup setup",autoOpen:true,onClose:()=>{if(typeof closeSqlConnForm === "function")closeSqlConnForm();}});
     register($("pbs-form"), {title:"PBS server",onClose:()=>{if(typeof resetPbsForm === "function")resetPbsForm();}});
     register($("service-config"), {autoOpen:true,status:"services-status",onClose:()=>$("service-config-close").click()});
@@ -77,7 +80,7 @@
     register($("metrics-form"), {title:"Prometheus metrics",card:true,description:"Configure the metrics endpoint or exporter textfile."});
     function settings() {
       for (const panel of $("settings-view").querySelectorAll(".settings-panel:not(.cui-editor-card)")) {
-        const record=register(panel, {card:true,permission:true,status:"settings-status",summary:()=>panel.querySelector("#configuration-auto-summary, #updates-version, #engine-control-summary, #settings-active, #settings-cert-summary, #settings-firewall-target")});
+        const record=register(panel, {card:true,permission:true,status:"settings-status",summary:()=>panel.querySelector("#configuration-auto-summary, #updates-version, #engine-control-summary, #cli-component-summary, #settings-active, #settings-cert-summary, #settings-firewall-target")});
         const grid=$("settings-view").querySelector(".settings-layout");
         if(record?.card&&grid)grid.append(record.card);
       }

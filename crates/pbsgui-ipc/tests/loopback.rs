@@ -7,11 +7,16 @@ use pbsgui_ipc::{Job, JobDestination, JobSource, Reply, Request, Schedule};
 
 async fn demo_handler(request: Request, mut responder: Responder) {
     match request {
-        Request::AuthStatus
+        Request::GetJobHistory { .. }
+        | Request::AuthStatus
         | Request::GetUpdates
         | Request::SaveUpdateSettings { .. }
         | Request::GetConfigurationSchedule
         | Request::SaveConfigurationSchedule { .. }
+        | Request::GetCliComponent
+        | Request::PrepareCliComponent
+        | Request::InstallCliComponent
+        | Request::DownloadAndInstallUpdate
         | Request::GetEngineControl
         | Request::RestartEngine { .. }
         | Request::CheckUpdates

@@ -93,6 +93,7 @@ async fn run_due(store: &Arc<JobStore>, job: Job, kind: SqlRun) {
     // The SQL full/log chain timers are recorded inside run_job_kind on success,
     // so both manual and scheduled runs advance them.
     let _ = store.record_run(&job.id, unix_now(), status);
+    crate::updates::jobs_completed();
     // Refresh the metrics textfile (no-op unless textfile mode is on).
     crate::metrics::write_textfile(store);
 }

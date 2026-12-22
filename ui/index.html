@@ -19,17 +19,16 @@
         <button id="tab-settings" class="tab hidden" type="button">Settings</button>
       </nav>
       <span class="spacer"></span>
-      <span id="app-user" class="muted"></span>
-      <button id="app-users" class="hidden" type="button">Users / Authentication</button>
-      <button id="app-password" class="hidden" type="button">Change password</button>
+      <details id="account-menu" class="account-menu"><summary id="app-user" aria-label="Account menu"></summary><div class="account-menu-items"><span id="account-name" class="muted"></span><button id="app-password" type="button">Change password</button><button id="web-signout" class="hidden" type="button">Sign out</button></div></details>
       <label class="display-mode">Appearance
         <select id="display-mode" aria-label="Appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
       </label>
-      <button id="web-signout" class="hidden" type="button">Sign out</button>
       <span id="build-info" class="build muted"></span>
       <span class="engine">Service: <strong id="engine-status">checking...</strong></span>
     </header>
 
+    <div id="settings-change-banner" class="app-banner warning hidden" role="status"></div>
+    <div id="update-pending-banner" class="app-banner success hidden" role="status"></div>
     <main class="content">
       <section id="settings-view" class="hidden">
         <div class="section-head"><h1>Settings</h1><button id="settings-restart" class="primary" type="button">Apply Changes</button></div>
@@ -53,11 +52,12 @@
             <div class="actions"><button id="settings-save" class="primary" type="submit">Save settings</button><button id="settings-test" type="button">Test active listener</button></div>
             <div id="settings-checks" aria-live="polite"></div>
           </form>
-          <div class="settings-panel">
+          <div id="settings-certificates-panel" class="settings-panel">
             <h2>Certificates</h2>
+            <form id="settings-machine-form"><h3>Certificates</h3>
             <p id="settings-cert-summary" class="muted"></p>
-            <button id="settings-machine" type="button">Use automatic machine certificate</button>
-            <p class="help muted">Selecting or installing a certificate does not turn TLS on or off. It takes effect after a web restart.</p>
+            <p>Use the automatically generated machine certificate.</p><button id="settings-machine" type="submit">Use automatic machine certificate</button>
+            <p class="help muted">Selecting or installing a certificate does not turn TLS on or off. It takes effect after a web restart.</p></form>
             <form id="settings-cert-form">
               <h3>Install a replacement</h3>
               <p id="settings-cert-help" class="muted"></p>
@@ -68,7 +68,7 @@
             </form>
           </div>
         </div>
-        <div class="settings-panel">
+        <div id="settings-firewall-panel" class="settings-panel">
           <h2>Firewall access</h2>
           <p id="settings-firewall-target" class="muted"></p>
           <p class="help muted">For the saved listener port. Run the command in elevated PowerShell on this PBSGui server. It uses Windows' default profiles. The automatic engine helper manages its own Domain/Private rule.</p>
@@ -273,7 +273,7 @@
             plan on the Source step (full backup time and log interval).</p>
         </div>
 
-        <div class="actions">
+        <div class="actions cui-wizard-actions">
           <button id="wiz-back" type="button">Back</button>
           <button id="wiz-next" class="primary" type="button">Next</button>
           <button id="wiz-save" class="primary hidden" type="button">Save</button>
@@ -753,9 +753,9 @@
         <button id="app-openid" type="button" class="hidden">Sign in with OpenID</button>
       </form>
     </div>
-      <div id="app-users-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="app-users-title">
-        <div class="modal"><h2 id="app-users-title">Users and Proxmox authentication</h2><p>Admin runs backups/restores and manages users. Config edits settings, connections and jobs; scheduled jobs run automatically. Read-only can view.</p>
-          <details id="proxmox-setup"><summary>Connect to Proxmox VE</summary><p>Authenticate as root@pam to create the PBS-SQL-Backup access group and a group reader with read-only permissions. The root password is never saved. Local passwords are disabled after joining. Generate emergency admin tokens locally with pbsgui-config admin-token.</p>
+      <div id="app-users-modal" class="settings-panel hidden">
+        <div class="users-settings-content"><h2 id="app-users-title">Users / authentication</h2><p>Admin runs backups/restores and manages users. Config edits settings, connections and jobs; scheduled jobs run automatically. Read-only can view.</p>
+          <details id="proxmox-setup"><summary>Connect to Proxmox VE</summary><p>Authenticate as root@pam to create PBS-SQL-Backup and PBS-SQL-Backup-Admin and a scoped group reader. Members of PBS-SQL-Backup-Admin have full PBSGui Admin rights. The root password is never saved. The local administrator remains available for recovery. Generate emergency admin tokens locally with pbsgui-config admin-token.</p>
             <form id="proxmox-join-form"><label>Proxmox VE URL<input id="proxmox-endpoint" type="url" required placeholder="https://pve.example:8006" /></label><button id="proxmox-preview" type="button">Preview certificate</button><pre id="proxmox-certificate"></pre><label class="check"><input id="proxmox-trust" type="checkbox" required /> I verified and accept this certificate fingerprint</label><button id="proxmox-save-trust" type="button" disabled>Save trusted certificate for existing connection</button><label><span id="proxmox-root-label">root@pam password (or authenticated Proxmox ticket)</span><input id="proxmox-root-password" type="password" autocomplete="off" required maxlength="16384" /></label><button type="submit">Connect to Proxmox</button></form><p id="proxmox-join-status" role="status"></p>
           </details>
           <div id="app-users-list"></div>
@@ -782,9 +782,12 @@
   <script src="tls-settings.js"></script>
   <script src="updates.js"></script>
   <script src="runtime-settings.js"></script>
+  <script src="cli-component.js"></script>
     <script src="main.js"></script>
+    <script src="job-details.js"></script>
     <script src="sql-connection-wizard.js"></script>
     <script src="pbs-connection-wizard.js"></script>
+    <script src="settings-editors.js"></script>
     <script src="form-dialogs.js"></script>
   </body>
 </html>
