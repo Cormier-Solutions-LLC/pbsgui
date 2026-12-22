@@ -47,8 +47,24 @@ foreach ($mode in @('Service','Desktop','Web','Cli','All')) {
     # Force first-install behavior without reading or changing machine config.
     $savedData=$env:ProgramData
     try {
-        $env:ProgramData=Join-Path $fixture 'empty-program-data'
+        $env:ProgramData=Join-Path $fixture "program-data-$mode"
+        $pendingFolder=Join-Path $env:ProgramData 'pbsgui/pending-sql'
+        $stagingFolder=Join-Path $fixture "sql-staging-$mode"
+        foreach($folder in @($pendingFolder,$stagingFolder)) {New-Item -ItemType Directory -Path $folder -Force | Out-Null}
+        $journal=Join-Path $pendingFolder 'retained.pending.json'
+        $checkpoint=Join-Path $pendingFolder 'retained.checkpoint.json'
+        $staged=Join-Path $stagingFolder 'retained.bak'
+        [IO.File]::WriteAllBytes($journal,[Text.Encoding]::UTF8.GetBytes('{"data":"fixture recovery record","mac":"fixture signature"}'))
+        [IO.File]::WriteAllBytes($checkpoint,[Text.Encoding]::UTF8.GetBytes('{"data":"fixture checkpoint","mac":"fixture signature"}'))
+        [IO.File]::WriteAllBytes($staged,[byte[]](0..255))
+        $protected=@($journal,$checkpoint,$staged)
+        $before=@{};foreach($file in $protected){$before[$file]=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash}
         Install-PBSGuiComponents $plan -NonInteractive
+        if($mode -ne 'Service') {
+            $upgrade=Get-PBSGuiInstallPlan $payload $destination Existing
+            Install-PBSGuiComponents $upgrade -NonInteractive
+        }
+        foreach($file in $protected) {Assert ((Test-Path -LiteralPath $file) -and (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -eq $before[$file]) "$mode install/upgrade changed retained SQL recovery data: $file"}
     } finally { $env:ProgramData=$savedData }
     foreach ($file in $expected) { Assert (Test-Path -LiteralPath (Join-Path $destination $file)) "$mode failed to copy $file." }
     Assert (@(Get-ChildItem $destination).Count -eq ($expected.Count+1)) "$mode copied an unselected interface."

@@ -1,10 +1,7 @@
-## PBSGui 0.4.0-cs.rc.22
+## PBSGui 0.4.0-cs.rc.23
 
-- Live output is retained by the engine for manual and scheduled jobs. Open it from another browser, after refresh, from job details or from new history rows. Run identifiers keep old output separate from newer runs.
-- Slow viewers, surviving progress callbacks and notification delivery no longer hold a finished backup open. Cancelled runs show Cancelled. Active cards show Running rather than an old failure, and log output is readable in both themes.
-- Metadata requests have deadlines and separate request capacity. Live monitoring, cancellation and SQL timeout settings remain available when metadata calls or backup streams stall. Duplicate browser polling and snapshot reads are suppressed.
-- Application updates lists exact active-job and pending SQL-operation blockers, with Show pending SQL uploads directly in the update editor. Staged files and recovery records remain protected.
-- Refresh pending backup metadata checks exact SQL history for retained operations with the saved login or one-time credentials. Only verified completion evidence is recorded; job retry performs upload/confirmation. Incomplete operations and staged files are preserved.
-- SQL Servers includes Refresh / repair metadata for saved connections, including VDI-only setups. Preview with the existing login or a one-time administrator, then explicitly apply scoped helper repair. No backup account password is reset and temporary credentials are never saved.
+- Manual, scheduled and install-when-idle application updates are allowed when no active jobs/restores are running, even when SQL uploads remain pending.
+- Pending SQL operations are shown as informational recovery notes rather than installation blockers. Staged backup files, signed recovery journals, checkpoints, configuration and credentials are retained across the update. Resume the job afterward to reconcile completion metadata and upload/confirm the retained backup before any new backup.
+- Active-operation exclusion, staged configuration-restore protection, package verification and rollback remain enforced.
 
-Targeted engine, shared UI, web request-saturation and metadata-deadline checks cover these changes. Production SQL/PBS recovery and elevated SQL helper repair still require live qualification. Old versions did not retain job output, so old logs cannot be reconstructed. This expedited candidate skips broad CI validation; both Windows installer payloads must pass extraction/hash verification before publication.
+Targeted updater admission, shared UI and isolated updater-package preservation checks cover this change. No production SQL files, recovery records or services were changed during local validation. This expedited candidate skips broad CI validation; both Windows installers must pass payload extraction/hash verification before publication.
