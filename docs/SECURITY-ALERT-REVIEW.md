@@ -26,6 +26,11 @@ It does not retain certificates or credentials. No CodeQL rule is disabled; test
 and vendor sources remain scanned. New alerts still require individual review.
 Code changes are not closed until GitHub analyzes the merged code.
 
+GitHub read-back after applying the review confirmed 106 false-positive/test-fixture
+dispositions and four accepted-risk dispositions. Five code-change findings remain
+open. Each dismissal links its rationale to PR #49; this report is not a blanket
+allowlist for future findings.
+
 ## Accepted SQL TLS compatibility risk
 
 The owner explicitly requested preservation of the existing opt-in certificate

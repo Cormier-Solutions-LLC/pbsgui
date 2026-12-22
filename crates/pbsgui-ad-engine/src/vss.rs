@@ -375,7 +375,9 @@ unsafe fn select_system_state(
             comp.GetComponentInfo(&mut info)
                 .ok()
                 .context("GetComponentInfo failed")?;
-            let ci = info.as_ref().context("GetComponentInfo returned a null metadata pointer")?;
+            let ci = info
+                .as_ref()
+                .context("GetComponentInfo returned a null metadata pointer")?;
             let logical_path = pwsz_to_string(ci.bstrLogicalPath as *mut u16);
             let comp_name = pwsz_to_string(ci.bstrComponentName as *mut u16);
             let kind = ci.kind;
@@ -454,7 +456,6 @@ unsafe fn select_system_state(
                     .context("GetDatabaseLogFile failed")?;
                 push_desc(&bindings::IVssWMFiledesc::from_raw(raw))?;
             }
-
         }
     }
     backup
