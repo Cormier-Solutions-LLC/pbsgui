@@ -2,16 +2,16 @@
 (() => {
   "use strict";
   const $ = id => document.getElementById(id);
-  const labels = ["Connection", "Staging", "Credentials & replicas", "Review & save"];
+  const labels = ["Connection", "Backup method & staging", "Credentials & replicas", "Review & save"];
   let current = 0, reached = 0, buttons = [];
-  function stageEnabled() { return $("sqln-enabled").checked; }
+  function stageEnabled() { return $("sqln-enabled").checked || $("sqln-fallback").checked; }
   function validate(step) {
     if (step === 0) {
       for (const id of ["sqlc-name", "sqlc-server", "sqlc-port"]) if (!$(id).checkValidity()) { $(id).reportValidity(); return false; }
       if (!$("sqlc-name").value.trim() || !$("sqlc-server").value.trim()) { $("sqlw-error").textContent="Enter a connection name and SQL server."; return false; }
     }
     if (step === 1 && stageEnabled() && (!$("sqln-sqlpath").value.trim() || !$("sqln-readpath").value.trim())) {
-      $("sqlw-error").textContent="Enter the SQL-visible and engine-readable staging paths, or turn off native staging for this connection."; return false;
+      $("sqlw-error").textContent="Enter the SQL-visible and engine-readable staging paths, or select VDI streaming after reviewing its requirements."; return false;
     }
     return true;
   }
@@ -19,11 +19,13 @@
     const area = $("sqlw-summary"); area.replaceChildren();
     const stage = window.SqlNative.fields().staging;
     $("sqlc-save").disabled = !!stage && !stage.databases.length;
-    if ($("sqlc-save").disabled) $("sqlw-error").textContent = "Select at least one backup database in Credentials & replicas before saving native backup staging.";
+    if ($("sqlc-save").disabled) $("sqlw-error").textContent = "Select at least one backup database in Credentials & replicas before saving SQL staging.";
     const values = [
       ["Connection", $("sqlc-name").value], ["Endpoint", $("sqlc-server").value + ":" + ($("sqlc-port").value || "1433")],
       ["Authentication", $("sqlc-auth").selectedOptions[0]?.textContent || $("sqlc-auth").value],
-      ["Native staging", stage ? `${stage.sql_path} → ${stage.read_path}` : "Not configured"],
+      ["Backup method", $("sqln-vdi").checked ? "VDI" : "SQL staging"],
+      ["Fallback to SQL staging", $("sqln-fallback").checked ? "Enabled" : "Disabled"],
+      ["SQL staging", stage ? `${stage.sql_path} → ${stage.read_path}` : "Not configured"],
       ["Databases", stage?.databases.join(", ") || "None selected"],
       ["Windows staging writers", stage?.writer_identities.join(", ") || "None selected"],
       ["Log backups", stage?.log_backups ? "Enabled" : "Disabled"],

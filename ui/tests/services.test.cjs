@@ -7,7 +7,7 @@ function fixture(role="admin",protocol="https:",responses={}){
  }
  const elements=new Map(),events={},calls=[],blobs=[];
  const el=id=>{if(!elements.has(id))elements.set(id,new Element());return elements.get(id);};
- const setup={bind:"0.0.0.0",port:8317,listening:true,build:"0.4.0-cormier-core.12 (fixture)",agents:[{name:"db01",host:"DB01",version:"fixture",connected:true,managed:true}]};
+ const setup={bind:"0.0.0.0",port:8317,listening:true,build:"0.4.0-cs.rc.12 (fixture)",agents:[{name:"db01",host:"DB01",version:"fixture",connected:true,managed:true}]};
  const config={staging_root:"C:\\PBSGuiSqlStaging",sql_services:[{name:"MSSQLSERVER",account:"DOMAIN\\sqlsvc"}],writer_identities:[]};
  const context={Blob,URL:{createObjectURL:b=>{blobs.push(b);return "blob:private-fixture";},revokeObjectURL(){}},location:{protocol,hostname:"manager"},document:{getElementById:el,createElement:t=>new Element(t),createTextNode:text=>({textContent:text}),body:new Element()},window:{addEventListener:(e,h)=>events[e]=h,confirm:()=>true,pbsgui:{web:true,user:{username:"fixture",role},invoke:async(command,args)=>{calls.push({command,args});return responses[command]?responses[command](args):command==="get_backup_service_setup"?setup:command==="get_backup_service_config"?config:{enrollment:{agent_name:"db01",token:"PRIVATE-FIXTURE-TOKEN"},setup};}}}};
  vm.runInNewContext(fs.readFileSync(require.resolve("../services.js"),"utf8"),context);
@@ -27,7 +27,7 @@ test("enrollment produces a private download without exposing the credential in 
  assert.equal(f.blobs.length,1);assert.match(await f.blobs[0].text(),/PRIVATE-FIXTURE-TOKEN/);
  assert.doesNotMatch(f.el("services-status").textContent,/PRIVATE-FIXTURE-TOKEN/);
  assert.equal(f.el("services-download").children[0].download,"db01-enrollment.json");
- assert.match(f.el("services-installer").href,/pbsgui-service_0\.4\.0-cormier-core\.12_x64-setup\.exe$/);
+ assert.match(f.el("services-installer").href,/pbsgui-service_0\.4\.0-cs.rc\.12_x64-setup\.exe$/);
 });
 test("read-only can view service identities while Config saves only selected discovered writers",async()=>{
  for(const role of ["read_only","config"]){

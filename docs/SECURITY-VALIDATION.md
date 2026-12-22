@@ -51,7 +51,7 @@ The source/workflow review also changed:
 
 ## SQL certificate requirement
 
-The web listener policy in `cormier-core.2` is configurable independently of SQL
+The web listener policy is configurable independently of SQL
 transport security. New web configurations use HTTP on `0.0.0.0:8079`, with TLS
 enforcement and public URL/Host/Origin restrictions off. HTTP transmits the access
 key and administration traffic without encryption. Administrator authentication,

@@ -1,41 +1,32 @@
-Core 19.5: tabbed Settings, shared desktop controls and job history.
+PBSGui 0.4.0-cs.rc.20
 
-Settings editors use tabs and a persistent bottom-right Save/Cancel footer.
-Certificates has automatic identity, replacement and outbound TLS tabs. Unsaved
-changes and saved web-interface changes show a full-width yellow banner; pending
-updates show a green banner across the application. Removes Settings loaded text.
-The account name opens a menu with the user, Change password and Sign out.
-Users / authentication moves into Settings. Shared application settings are now
-reachable in the desktop GUI as well as the web GUI. Web listener, HTTPS-server
-certificate and firewall controls remain specific to the web service.
+Settings restores listener, firewall and all certificate controls in both web and
+desktop. Desktop uses the running web host's authenticated settings handlers.
+Notifications and metrics now live in Settings. Notifications has event, webhook,
+email and integration tabs. Integrations provides guided Slack, Teams, Bird and
+SparkPost setup, editable lists grouped by delivery type and explicit tests.
+Bird supports Email, SMS, WhatsApp templates, open Apple Messages conversations
+and published Voice sequences, with optional read-access discovery.
 
-Settings can add the matching pbsgui-cli.exe to the Windows PBSGui server or
-prepare its browser download. The running version's GitHub package is verified
-using the release checksum/digest. Only the exact CLI entry is extracted. Adding
-it preserves existing binaries and future updates retain the installed CLI.
+Users is a grid with Add, Edit and Enable/Disable actions and separate editors.
+Local recovery administrators stay protected; Proxmox disable controls application
+access and leaves infrastructure identities unchanged.
 
-Automatic update checks default on for new installations; automatic download and
-installation default off. Adds an opt-in mode to install as soon as running jobs
-complete, outside scheduled windows, while still deferring for active operations,
-pending SQL uploads and locked interfaces. Download & Install performs the two
-operations in one command and confirms the service restart.
+SQL connection setup explains VDI and SQL staging. New connections default to
+VDI and can enable Fall back to SQL staging, requiring both configurations.
+VDI uses an existing sysadmin connection and Windows on the SQL host; PBSGui does
+not grant sysadmin. Failed databases retry through configured SQL staging while
+successful VDI backups remain complete. Cancellation never starts fallback.
+A failed VDI log stream falls back to a new full to establish a recoverable chain.
+Existing connections retain their configured staging behavior.
 
-Proxmox setup creates PBS-SQL-Backup and PBS-SQL-Backup-Admin. Members of the latter
-receive full PBSGui Admin rights. The reader remains scoped to those groups;
-these groups do not grant Proxmox infrastructure administration. Existing setups
-can reconnect with temporary root credentials to create both groups and update
-reader access. The local recovery administrator remains available.
+Packages and the GUI now use 0.4.0-cs.rc.20, with whole-number release candidates
+moving forward. The header shows Self Hosted and the release version once.
+Release builds stamp every workspace package from the tag. Windows numeric
+product metadata remains 0.4.0; asset names retain the full release version.
 
-Job create/edit uses the modal wizard. Clicking a job opens details and history.
-Up to 100 outcomes per job are retained locally, including failed and cancelled
-runs that have no PBS snapshot. Earlier versions supply their last saved outcome;
-full earlier history cannot be reconstructed. Deferred/duplicate triggers do not advance
-last-run times or create false successful outcomes; their schedules remain due. Run history is excluded from portable
-configuration backups.
-
-Includes Core 19.4 configuration schedules/cleanup, SQL timeout controls, engine
-restart and cancellation-state fixes, plus the installer metadata extraction fix.
-Optional release validation is skipped for the expedited build; actual installer
-payload extraction/hash checks remain mandatory. Live service replacement and
-Proxmox group creation were not performed during development. Fork artifacts
-remain unsigned.
+Optional release-wide validation is skipped for this expedited build. Targeted
+local behavior tests and compilation are recorded in the merged PRs. Both actual
+Windows installers must still pass extraction and payload hash verification
+before publication. Live SQL/PBS backup, failover and provider delivery were not
+performed against production targets. These fork artifacts are unsigned.

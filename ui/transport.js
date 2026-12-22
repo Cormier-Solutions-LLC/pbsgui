@@ -195,7 +195,7 @@
     }
     if (command === "build_info") {
       const info = await (await api("/api/info")).json();
-      return `Internal / v${info.version} (${info.build})`;
+      return `Self Hosted / ${info.version}`;
     }
     if (command === "engine_status" || command === "engine_ping") {
       try {

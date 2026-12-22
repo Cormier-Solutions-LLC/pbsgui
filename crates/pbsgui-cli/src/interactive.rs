@@ -656,6 +656,8 @@ pub(crate) async fn pbs(client: &Client, existing: Option<PbsServer>) -> anyhow:
 pub(crate) async fn sql(client: &Client, existing: Option<SqlConnection>) -> anyhow::Result<()> {
     let is_new = existing.is_none();
     let mut c = existing.unwrap_or_else(|| SqlConnection {
+        backup_method: pbsgui_ipc::SqlBackupMethod::Vdi,
+        fallback_to_staging: false,
         backup_timeout_seconds: None,
         staging: None,
         replicas: Vec::new(),
@@ -752,7 +754,28 @@ pub(crate) async fn sql(client: &Client, existing: Option<SqlConnection>) -> any
         c.relay_agent.as_deref().unwrap_or(""),
     )?;
     c.relay_agent = if relay.is_empty() { None } else { Some(relay) };
-    if yes("Configure native backup staging?", c.staging.is_some())? {
+    println!("1. VDI: stream through Windows on the SQL host; requires an existing sysadmin connection.\n2. SQL staging: SQL writes protected files which PBSGui retains until destination commit.");
+    c.backup_method = if number(
+        "Backup method",
+        if c.backup_method == pbsgui_ipc::SqlBackupMethod::Vdi {
+            1
+        } else {
+            2
+        },
+        1,
+        2,
+    )? == 1
+    {
+        pbsgui_ipc::SqlBackupMethod::Vdi
+    } else {
+        pbsgui_ipc::SqlBackupMethod::Staging
+    };
+    c.fallback_to_staging = c.backup_method == pbsgui_ipc::SqlBackupMethod::Vdi
+        && yes(
+            "Fall back to SQL staging if VDI fails? Both must be configured",
+            c.fallback_to_staging,
+        )?;
+    if c.backup_method == pbsgui_ipc::SqlBackupMethod::Staging || c.fallback_to_staging {
         c.staging = Some(staging(c.staging.take())?);
     }
     if confirm("Save SQL connection?")? {

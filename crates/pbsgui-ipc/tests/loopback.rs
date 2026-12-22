@@ -288,6 +288,27 @@ fn sample_notifications() -> pbsgui_ipc::NotificationSettings {
     }
 }
 
+#[test]
+fn legacy_sql_connections_keep_staging_and_explicit_vdi_can_enable_fallback() {
+    let legacy =
+        serde_json::json!({"id":"sql","name":"SQL","server":"DB01","auth":{"kind":"integrated"}});
+    let connection: pbsgui_ipc::SqlConnection = serde_json::from_value(legacy.clone()).unwrap();
+    assert_eq!(
+        connection.backup_method,
+        pbsgui_ipc::SqlBackupMethod::Staging
+    );
+    assert!(!connection.fallback_to_staging);
+    let serialized = serde_json::to_value(connection).unwrap();
+    assert!(serialized.get("backup_method").is_none());
+    assert!(serialized.get("fallback_to_staging").is_none());
+    let mut explicit = legacy;
+    explicit["backup_method"] = serde_json::json!("vdi");
+    explicit["fallback_to_staging"] = serde_json::json!(true);
+    let connection: pbsgui_ipc::SqlConnection = serde_json::from_value(explicit).unwrap();
+    assert_eq!(connection.backup_method, pbsgui_ipc::SqlBackupMethod::Vdi);
+    assert!(connection.fallback_to_staging);
+}
+
 async fn collect(base: &str, request: Request) -> Vec<Reply> {
     let mut last_err = None;
     for _ in 0..50 {

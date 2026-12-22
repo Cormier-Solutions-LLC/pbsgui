@@ -14,7 +14,7 @@ function Expect-Failure([scriptblock]$Action) {
     try { & $Action | Out-Null } catch { $failed=$true }
     if (-not $failed) { throw 'An unsafe/ambiguous export was accepted.' }
 }
-foreach ($version in @('0.4.0-cormier-core.4','0.4.0-cormier-core.5','0.4.0','0.0.42-ci.12345.2-gabc1234')) {
+foreach ($version in @('0.4.0-cs.rc.4','0.4.0-cs.rc.5','0.4.0','0.0.42-ci.12345.2-gabc1234')) {
     foreach ($variant in @('Offline','Online')) {
         $file=& $export -Version $version -Variant $variant -BundleDirectory $bundle -OutputDirectory $output
         $suffix=if ($variant -eq 'Online') { '-online' } else { '' }
@@ -24,13 +24,13 @@ foreach ($version in @('0.4.0-cormier-core.4','0.4.0-cormier-core.5','0.4.0','0.
 }
 # A repeated destination must fail without replacing the existing download.
 [IO.File]::WriteAllText($source,'a different build')
-Expect-Failure { & $export -Version '0.4.0-cormier-core.5' -Variant Offline -BundleDirectory $bundle -OutputDirectory $output }
-$existing=Join-Path $output 'pbsgui_0.4.0-cormier-core.5_x64-setup.exe'
+Expect-Failure { & $export -Version '0.4.0-cs.rc.5' -Variant Offline -BundleDirectory $bundle -OutputDirectory $output }
+$existing=Join-Path $output 'pbsgui_0.4.0-cs.rc.5_x64-setup.exe'
 if ((Get-FileHash -LiteralPath $existing -Algorithm SHA256).Hash -ne $original) { throw 'Existing installer was overwritten.' }
-foreach ($invalid in @('../escape','0.4.0/escape','0.4.0 bad','v0.4.0-cormier-core.5','')) {
+foreach ($invalid in @('../escape','0.4.0/escape','0.4.0 bad','v0.4.0-cs.rc.5','')) {
     Expect-Failure { & $export -Version $invalid -Variant Offline -BundleDirectory $bundle -OutputDirectory $output }
 }
 [IO.File]::WriteAllText((Join-Path $bundle 'pbsgui_0.3.0_x64-setup.exe'),'stale bundle')
-Expect-Failure { & $export -Version '0.4.0-cormier-core.6' -Variant Offline -BundleDirectory $bundle -OutputDirectory $output }
+Expect-Failure { & $export -Version '0.4.0-cs.rc.6' -Variant Offline -BundleDirectory $bundle -OutputDirectory $output }
 if (@(Get-ChildItem -LiteralPath $output -File).Count -ne 8) { throw 'A rejected export created an extra installer.' }
 Write-Output 'PASS full release/CI identities, distinct versions/variants, unchanged bytes, overwrite and invalid/ambiguous input guards.'

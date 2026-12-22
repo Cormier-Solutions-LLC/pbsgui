@@ -5,14 +5,14 @@ const vm = require("node:vm");
 
 function view(tls = false) {
   const options = { listen: "0.0.0.0:8079", public_url: "", enforce_tls: tls, restrict_public_url: false, session_minutes: 30 };
-  return { deployment_version: "0.4.0-cormier-core.6 (fixture)", firewall_command: "New-NetFirewallRule -DisplayName 'PBSGui web 8079' -Direction Inbound -Protocol TCP -LocalPort 8079 -Action Allow", saved: { ...options }, active: { ...options }, certificate: { mode: "machine", fingerprint_sha256: null },
+  return { deployment_version: "0.4.0-cs.rc.6 (fixture)", firewall_command: "New-NetFirewallRule -DisplayName 'PBSGui web 8079' -Direction Inbound -Protocol TCP -LocalPort 8079 -Action Allow", saved: { ...options }, active: { ...options }, certificate: { mode: "machine", fingerprint_sha256: null },
     revision: "first", restart_required: false, can_restart: true, restart_in_progress: false, last_restart_error: null };
 }
 
 test("Settings displays the executable deployment version and configured-port command", async () => {
   const app = page({ get: async () => view() });
   await app.context.loadWebSettings();
-  assert.equal(app.el("settings-deployment").textContent, "Deployment: 0.4.0-cormier-core.6 (fixture)");
+  assert.equal(app.el("settings-deployment").textContent, "Deployment: 0.4.0-cs.rc.6 (fixture)");
   assert.match(app.el("settings-firewall-command").value, /PBSGui web 8079.*-LocalPort 8079 -Action Allow$/);
 });
 

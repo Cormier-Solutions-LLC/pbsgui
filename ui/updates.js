@@ -14,7 +14,7 @@
         <p>Changing the source clears the available and downloaded update selection. Packages must provide the PBSGui release assets and checksums.</p>
         <label><input id="updates-enabled" type="checkbox"> Check for updates automatically</label>
         <label>Check every (minutes)<input id="updates-interval" type="number" min="15" max="10080" value="360" required></label>
-        <label>Release channel<select id="updates-channel"><option value="all">Stable and Cormier prereleases</option><option value="stable">Stable releases only</option></select></label>
+        <label>Release channel<select id="updates-channel"><option value="all">Stable and release candidates</option><option value="stable">Stable releases only</option></select></label>
         <h3 id="updates-installation-heading">Installation policy</h3><label><input id="updates-download" type="checkbox"> Download updates automatically</label>
         <label><input id="updates-install" type="checkbox"> Install updates automatically during the schedule below</label>
         <label><input id="updates-when-idle" type="checkbox"> Install as soon as running jobs finish (outside the schedule)</label>

@@ -14,7 +14,7 @@ foreach($name in @('pbsgui-engine.exe','pbsgui-web.exe','pbsgui-config.exe')) { 
 function Assert($Condition,[string]$Message) { if (-not $Condition) { throw $Message } }
 function Manifest([string]$Package,[string]$Result='result.json') {
     $path=Join-Path $updater 'manifest.json'
-    @{package=$Package;sha256=(Get-FileHash -LiteralPath $Package).Hash;install_directory=$installed;version='v0.4.0-cormier-core.99';result_path=(Join-Path $updater $Result)} | ConvertTo-Json | Set-Content -LiteralPath $path -Encoding utf8
+    @{package=$Package;sha256=(Get-FileHash -LiteralPath $Package).Hash;install_directory=$installed;version='v0.4.0-cs.rc.99';result_path=(Join-Path $updater $Result)} | ConvertTo-Json | Set-Content -LiteralPath $path -Encoding utf8
     return $path
 }
 $archive=Join-Path $updater 'package.zip'
