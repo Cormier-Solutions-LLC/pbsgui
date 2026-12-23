@@ -711,30 +711,28 @@
       </div>
     </div>
 
-    <div id="rtarget-modal" class="modal-overlay hidden">
-      <div class="modal">
-        <h2>Restore target</h2>
-        <p class="help muted">Restores <strong>WITH REPLACE</strong>, overwriting the target
-          database if it already exists.</p>
-        <label>Restore as database
-          <input id="rtarget-name" type="text" />
-        </label>
-        <label>Target server
-          <select id="rtarget-server">
-            <option value="">Same instance (from the backup job)</option>
-          </select>
-        </label>
-        <p class="help muted">Restoring to a different server relocates the database files to
-          that server's default data and log folders. The connection must be a sysadmin.</p>
-        <div class="actions">
-          <p>Restores require separate temporary elevated SQL credentials. The backup login is never reused. Browser restores require HTTPS.</p>
-          <label>Authentication<select id="rtarget-auth"><option value="sql_login">SQL administrator</option><option value="windows_account">Windows administrator</option></select></label>
-          <label>Temporary administrator username<input id="rtarget-user" autocomplete="off" /></label>
-          <label>Temporary administrator password<input id="rtarget-pass" type="password" autocomplete="off" /></label>
-          <button id="rtarget-ok" class="primary" type="button">Restore</button>
-          <button id="rtarget-cancel" type="button">Cancel</button>
+    <form id="rtarget-modal" class="hidden restore-target-form">
+      <p class="restore-warning">Restores <strong>WITH REPLACE</strong>, overwriting the target database if it already exists.</p>
+      <fieldset class="restore-fields">
+        <legend>Destination</legend>
+        <label>Target server<select id="rtarget-server"><option value="">Same instance (from the backup job)</option></select></label>
+        <label>Restore as database<input id="rtarget-name" type="text" required maxlength="128" /></label>
+        <p class="help muted">A different server uses that server's default data and log folders.</p>
+      </fieldset>
+      <fieldset class="restore-fields">
+        <legend>One-time restore credentials</legend>
+        <p class="help muted">Use a SQL or Windows administrator with restore permissions on the target server. The backup login is never reused. These credentials are not saved. Browser restores require HTTPS.</p>
+        <label>Authentication<select id="rtarget-auth"><option value="sql_login">SQL administrator</option><option value="windows_account">Windows administrator</option></select></label>
+        <div class="restore-credentials-grid">
+          <label>Administrator username<input id="rtarget-user" type="text" required autocomplete="off" /></label>
+          <label>Administrator password<input id="rtarget-pass" type="password" required autocomplete="off" /></label>
         </div>
-      </div>
+      </fieldset>
+      <p id="rtarget-status" class="settings-status" role="status" aria-live="polite"></p>
+    </form>
+    <div id="rtarget-actions" class="settings-editor-footer hidden">
+      <button id="rtarget-cancel" type="button">Cancel</button>
+      <button id="rtarget-ok" class="primary" type="submit" form="rtarget-modal">Restore database</button>
     </div>
 
     <div id="web-login" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="web-login-title">
