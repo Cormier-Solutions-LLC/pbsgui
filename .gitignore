@@ -41,3 +41,6 @@ Thumbs.db
 .env.*
 
 .scanner-venv/
+
+# Tauri CLI installed by CI into .github/tools
+.github/tools/node_modules/
