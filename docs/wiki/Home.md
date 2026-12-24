@@ -4,9 +4,10 @@ PBSGui backs up Windows files and SQL Server databases to Proxmox Backup Server.
 PBSGui includes a standalone web interface, a complete terminal interface and
 repeatable operational validation for headless Windows Server Core use.
 
-**These changes are on [{{branch}}]({{repo}}/tree/{{branch}}).** The default `main`
-branch currently follows the upstream desktop baseline. Choose an artifact built
-from the development branch when installing the web/CLI version.
+adds browser Settings for the listener, TLS, sessions and certificates, and fixes
+SQL/PBS/job creation over HTTP. Core 3's firewall helper, uninstall/full wipe and
+optional WinRM setup remain available. Use a release package or workflow artifact that
+matches the source revision you intend to test.
 
 | Guide | Contents |
 | --- | --- |

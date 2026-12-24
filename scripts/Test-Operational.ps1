@@ -48,7 +48,8 @@ switch ($Profile) {
         Invoke-OperationalCheck 'OFF-04' 'Core, web and CLI regression suites' { Invoke-OperationalTool $cargo @('test','--locked','-p','pbsgui-core','-p','pbsgui-web','-p','pbsgui-cli') | Out-Null }
         Invoke-OperationalCheck 'OFF-05' 'Browser adapter regression suite' {
             $node = (Get-Command node -ErrorAction Stop).Source
-            Invoke-OperationalTool $node @('--test','ui/tests/transport.test.cjs') | Out-Null
+            $browserTests=@(Get-ChildItem -LiteralPath (Join-Path $script:OperationalRepo 'ui/tests') -Filter '*.test.cjs' | ForEach-Object FullName)
+            Invoke-OperationalTool $node (@('--test')+$browserTests) | Out-Null
         }
         Invoke-OperationalCheck 'OFF-06' 'Build CLI used by interoperability checks' { Invoke-OperationalTool $cargo @('build','--locked','-p','pbsgui-cli') | Out-Null }
         Invoke-OperationalCheck 'OFF-07' 'Real engine, HTTP host and CLI interoperability' {
@@ -74,6 +75,12 @@ switch ($Profile) {
                 Assert-Operational ($security.Stdout -match 'test result: ok\. [1-9][0-9]* passed') 'Windows ACL selection executed no tests.'
             }
         } else { Add-OperationalSkip 'OFF-11' 'Configuration ownership, ACLs and reparse rejection' 'Requires an elevated Windows process; only isolated fixture paths are changed.' }
+        if ($IsWindows -and $canTestPipes) {
+            Invoke-OperationalCheck 'OFF-12' 'Native Windows Firewall create, re-enable and ownership guard' {
+                $firewall=Invoke-OperationalTool $cargo @('test','--locked','-p','pbsgui-engine','--bin','pbsgui-engine','firewall_native','--','--ignored')
+                Assert-Operational ($firewall.Stdout -match 'test result: ok\. [1-9][0-9]* passed') 'Windows Firewall selection executed no tests.'
+            }
+        } else { Add-OperationalSkip 'OFF-12' 'Native Windows Firewall create, re-enable and ownership guard' 'Requires elevated disposable Windows; only a UUID-named fixture rule is changed and removed.' }
         Add-OperationalSkip 'LIVE' 'Live PBS / SQL / Windows services' 'Choose an explicit live profile and disposable test targets; offline success does not qualify production recovery.'
     }
     'Package' {

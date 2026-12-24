@@ -31,19 +31,26 @@ The repository ignores `artifacts/`.
 | OFF-02 | Existing PBS protocol/index/blob/crypto tests pass; live tests stay ignored | Local data |
 | OFF-03 | Legacy engine regressions and new file/store workflows pass | Temporary files, in-memory credentials |
 | OFF-04 | Shared core, web authentication/config and CLI subprocess tests pass | Temporary fixtures |
-| OFF-05 | Browser adapter command coverage, streaming, failures and desktop fallback pass | Node VM fixtures |
+| OFF-05 | Browser transport, HTTP UUID creation, actual SQL/PBS/job forms and web settings | Node VM fixtures |
 | OFF-06 | CLI executable builds for actual subprocess checks | Debug binaries |
 | OFF-07 | Real engine handler, real HTTP host and actual CLI agree on persisted state | Test-only pipe, loopback, temporary stores |
 | OFF-08 | Production IPC listener can exchange messages using its normal ACL | Temporary named pipes/Unix sockets |
 | OFF-09 | Missing package/live-target inputs return failure and emit failing JSON/JUnit, rather than false success | Local preflight only |
 | OFF-10 | Component/upgrade guards, PATH/firewall choices, optional WinRM, uninstall/wipe, wrong-host and reparse rejection | Fixture files and mocked destructive APIs; elevated Windows uses a numeric SYSTEM task fixture without vault access |
 | OFF-11 | Configuration owner/ACL protection applies to existing files and rejects junction traversal | Elevated Windows, isolated fixture directories |
+| OFF-12 | Actual Windows Firewall rule creation, idempotent re-enable and foreign-owner refusal | Elevated disposable Windows; UUID-named temporary rule removed on completion |
 | PKG-01 | ZIP integrity, expected contents, executable startup, configuration and HTTP/TLS lifecycle work | Extracted package and disposable configuration |
 
 OFF-08 needs elevation on Windows because production named pipes permit SYSTEM
 and Administrators only. A non-elevated run records that stage as skipped. OFF-07
 still exercises the real protocol and engine handler using a randomly named pipe
 with the test user's default DACL. Production pipe security is unchanged.
+
+OFF-12 is skipped outside elevated Windows. Its fixture uses an unused ephemeral
+port and a UUID rule name, and cleanup runs after successful and failed checks.
+Normal tests cover command printing, menu choices, invalid ports, conflicting
+actions and backend failures without changing firewall policy. Package checks
+print the TCP 8097 command only; they never apply it.
 
 The engine operational scenarios exercise:
 
@@ -69,8 +76,9 @@ build by an in-memory backend. They verify:
 - A nonexistent job run returns failure without invoking VSS, SQL or PBS.
 - Saved PBS secrets stay server-side, survive an update with a blank/absent secret,
   and are removed with their connection.
-- Restarting the HTTP host revokes old sessions while CLI access continues, even
-  with the web host stopped.
+- Applying saved session settings through the managed web restart revokes old
+  sessions, keeps the host process alive and leaves CLI access available before
+  and after restart, even when the web host is subsequently stopped.
 
 PKG-01 validates the **native Windows executables from the ZIP**, including:
 
