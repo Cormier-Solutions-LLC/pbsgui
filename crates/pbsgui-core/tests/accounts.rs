@@ -98,9 +98,10 @@ fn damaged_store_cannot_be_silently_reinitialized() {
 #[test]
 fn recovery_addresses_are_optional_unique_and_password_reset_is_revision_bound() {
     let (_dir, store, key) = fixture();
-    let original = store
-        .bootstrap(&key, "master", "master fixture password")
-        .unwrap();
+    let original_password = pbsgui_core::accounts::random_secret();
+    let replacement_password = pbsgui_core::accounts::random_secret();
+    let other_password = pbsgui_core::accounts::random_secret();
+    let original = store.bootstrap(&key, "master", &original_password).unwrap();
     assert_eq!(original.email, None);
     let user = store
         .save_with_email(
@@ -118,7 +119,7 @@ fn recovery_addresses_are_optional_unique_and_password_reset_is_revision_bound()
             "other",
             Role::ReadOnly,
             true,
-            Some("other fixture password"),
+            Some(other_password.as_str()),
             Some("OWNER@example.invalid")
         )
         .is_err());
@@ -137,16 +138,14 @@ fn recovery_addresses_are_optional_unique_and_password_reset_is_revision_bound()
         Some("owner@example.invalid")
     );
     assert!(store
-        .reset_password("master", &binding, "replacement fixture password")
+        .reset_password("master", &binding, &replacement_password)
         .is_err());
     let binding = store.recovery_binding("master").unwrap();
     store
-        .reset_password("master", &binding, "replacement fixture password")
+        .reset_password("master", &binding, &replacement_password)
         .unwrap();
-    assert!(store.verify("master", "master fixture password").is_err());
-    assert!(store
-        .verify("master", "replacement fixture password")
-        .is_ok());
+    assert!(store.verify("master", &original_password).is_err());
+    assert!(store.verify("master", &replacement_password).is_ok());
     let cleared = store
         .save_with_email("master", Role::Admin, true, None, Some(""))
         .unwrap();
