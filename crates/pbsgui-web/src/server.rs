@@ -77,6 +77,24 @@ fn configured_router(config: Config, settings: Option<crate::settings::Context>)
             }),
         )
         .route(
+            "/password.css",
+            get(|| async {
+                asset(
+                    "text/css; charset=utf-8",
+                    include_str!("../../../ui/password.css"),
+                )
+            }),
+        )
+        .route(
+            "/password.js",
+            get(|| async {
+                asset(
+                    "text/javascript; charset=utf-8",
+                    include_str!("../../../ui/password.js"),
+                )
+            }),
+        )
+        .route(
             "/styles.css",
             get(|| async {
                 asset(

@@ -58,7 +58,7 @@
     }).observe(node, {attributes: true, attributeFilter: ["class"]});
     dialog.addEventListener("close", () => {
       if (!record.permission) node.classList.add("hidden");
-      for (const input of node.querySelectorAll('input[type="password"], input[type="file"]')) input.value = "";
+      for (const input of node.querySelectorAll('input[type="password"], .cui-password > input, input[type="file"]')) input.value = "";
       options.onClose?.();
       node.dispatchEvent(new Event("pbsgui-form-closed"));
       if (record.opener?.isConnected && !document.body.classList.contains("app-locked")) record.opener.focus();
