@@ -494,6 +494,10 @@ fn dpapi(bytes: &[u8], encrypt: bool) -> anyhow::Result<Vec<u8>> {
                 &mut output,
             )?;
         }
+        ensure!(
+            !output.pbData.is_null(),
+            "Windows returned no protected key data"
+        );
         let value = std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec();
         let _ = LocalFree(HLOCAL(output.pbData.cast()));
         Ok(value)

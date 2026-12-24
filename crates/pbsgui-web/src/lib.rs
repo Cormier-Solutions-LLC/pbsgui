@@ -805,7 +805,7 @@ fn require_configuration_services_stopped() -> anyhow::Result<()> {
             service_manager::{ServiceManager, ServiceManagerAccess},
         };
         let manager = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)?;
-        for name in ["pbsgui-engine", "pbsgui-web", "pbsgui-ad-engine"] {
+        for name in ["pbsgui-engine", "pbsgui-web"] {
             match manager.open_service(name, ServiceAccess::QUERY_STATUS) {
                 Ok(service) => anyhow::ensure!(
                     service.query_status()?.current_state == ServiceState::Stopped,
