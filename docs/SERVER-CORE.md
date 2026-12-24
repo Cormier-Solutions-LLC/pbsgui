@@ -136,6 +136,21 @@ Otherwise add a rule restricted to your administration subnet, for example:
 New-NetFirewallRule -DisplayName 'PBSGui web management' -Direction Inbound -Protocol TCP -LocalPort 8079 -RemoteAddress 192.168.10.0/24 -Profile Domain,Private -Action Allow
 ```
 
+For an interactive **Try to enable / Show command** choice, use the engine's
+standalone helper. The example permits Domain/Private traffic from any remote
+address; it does not change the listener binding or start services:
+
+```powershell
+.\pbsgui-engine.exe port-access --port 8097
+# Or print only / try automatically:
+.\pbsgui-engine.exe port-access --port 8097 --show-command
+.\pbsgui-engine.exe port-access --port 8097 --try-enable
+```
+
+Automatic changes require elevation. Printed commands need no elevation and can
+be saved for an administrator. See [CLI.md](CLI.md#engine-firewall-helper) for rule
+ownership, persistence, removal and failure behavior.
+
 Open `http://SERVER-IP:8079` or `https://SERVER-IP:8079` according to the configured
 TLS mode and sign in with the generated access key. Browser sessions use HttpOnly, SameSite=Strict cookies
 (Secure under HTTPS), expire after the configured interval, and are lost on restart.
@@ -160,6 +175,49 @@ Diagnostics do not install certificates or modify firewall rules. Engine readine
 is a warning unless `--require-engine` is given. A local success does not prove
 inbound firewall/routing access: run `Test-NetConnection SERVER-IP -Port 8079`
 from another Windows machine to check that path.
+
+## Browser settings
+
+Open **Settings** in the web interface to configure its listener IP:port, TLS
+enforcement, session timeout (1–1440 minutes), optional browser URL and URL
+restriction. The page shows the running values separately from saved values.
+**Save settings** validates and stages the changes; **Restart web interface**
+applies them and ends existing browser sessions. The backup engine and its jobs
+continue running. Sign in again using the administrator access key. The page
+provides a reconnect link for the new HTTP/HTTPS address and port.
+
+The defaults remain HTTP on `0.0.0.0:8079`, TLS off and URL restrictions off.
+Creating SQL/PBS connections and jobs works over HTTP even when the browser's
+`crypto.randomUUID` API is unavailable. IDs use cryptographic random bytes as
+the fallback; existing connection/job IDs are retained when editing.
+
+Certificates are managed separately in **Settings → Certificates**. Choose the
+automatic machine certificate, or install a matching PEM certificate/chain and
+private key (up to 256 KiB each). Selection/installation leaves TLS enforcement
+unchanged and takes effect after a restart. The page shows the certificate's
+public SHA-256 fingerprint; it never returns the private key or administrator
+access-key hash.
+
+Private-key uploads require the **active HTTPS interface**. To replace a
+certificate when using HTTP, enable TLS, save and restart with the automatic
+machine certificate first; then reconnect using HTTPS and install the PEM pair.
+A CA-issued certificate is not required. Alternatively, use the local
+`pbsgui-config certificate install` command while remaining on HTTP. File fields
+are cleared after upload attempts and are not stored in browser storage.
+
+Changed-port restarts reserve the new listener before disconnecting the old one.
+Occupied/unavailable addresses are rejected while the old listener stays up.
+If an IP change on the same port needs a rebind and it fails, the host attempts
+to restore the previous listener and reports the error with settings still
+pending. Keep local `pbsgui-config` access available for recovery. Firewall rules
+are independent: adjust inbound access for a changed port using the engine's
+port-access helper, and verify it from another machine.
+
+**Test active listener** runs the existing transport/port/engine checks. It
+cannot establish remote firewall/routing reachability. Stale browser saves are
+rejected rather than silently overwriting settings changed by another client.
+Desktop users retain the local configuration console; this Settings page belongs
+to the standalone web host.
 
 ## Browser operations
 
