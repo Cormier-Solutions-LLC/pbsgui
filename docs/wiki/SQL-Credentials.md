@@ -34,7 +34,7 @@ as that user. The preview shows the actual SQL identity. If that identity lacks
 permission, enter temporary SQL or Windows administrator credentials. Browser
 setup requires explicit temporary credentials and HTTPS. They are never saved.
 
-The preview checks effective CONTROL SERVER and CONTROL on selected databases;
+The preview checks effective CONTROL SERVER on every approved instance and CONTROL on selected databases at their writable primaries. AG secondaries receive users/grants through replication; every selected database must have an approved writable primary. The checks use effective permissions;
 membership in sysadmin is not the check. Runtime grants are selected-database
 CONNECT, BACKUP DATABASE, and optionally BACKUP LOG. Certificate-signed master
 procedures expose database-scoped state/topology and operation-correlated backup
@@ -134,3 +134,21 @@ secret prompt. Protect/delete any generated SQL output containing secrets.
 Core 9 deliberately defers validation at the operator's request. Real SQL Server
 2019 restricted-login backup/restore, failover and PBS outage tests require
 explicit disposable targets and have not been claimed as completed.
+
+## Repair existing metadata helpers
+
+For existing backup accounts, select **Repair metadata helpers for existing backup
+accounts** in the original connection's credential wizard. Enter temporary
+administrator credentials, preview, confirm and select **Repair metadata helpers**.
+This repairs the signing principal's catalog/state permissions without changing
+backup logins, users, runtime passwords or saved connections. Every reviewed
+endpoint is repaired. Then run saved backup readiness and retry the job.
+
+## Global certificate setting
+
+Admins can enable **Settings > Outbound TLS certificates > Ignore TLS certificate
+errors globally**. It persists on this installation and applies to new SQL, PBS,
+Proxmox and outbound relay connections immediately. Encryption remains enabled;
+server certificates and fingerprints are not verified. Individual certificate
+acceptance is unnecessary while enabled. Disabling restores normal validation.
+The setting is off by default and is included in configuration backups.
