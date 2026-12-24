@@ -2223,20 +2223,27 @@ async fn run_job(store: Arc<JobStore>, id: String, mut responder: Responder) {
         }
     }
 
-    let (success, message, status) = match run.await {
-        Ok(Ok(report)) => (report.success(), report.message.clone(), report.status()),
+    let (success, message, status, attempted) = match run.await {
+        Ok(Ok(report)) => (
+            report.success(),
+            report.message.clone(),
+            report.status(),
+            report.attempted,
+        ),
         // `{:#}` includes the full error chain (the SQL Server message lives there).
         Ok(Err(e)) => {
             let m = format!("{e:#}");
-            (false, m.clone(), m)
+            (false, m.clone(), m, true)
         }
         Err(e) => {
             let m = format!("job task failed: {e}");
-            (false, m.clone(), m)
+            (false, m.clone(), m, true)
         }
     };
-    let _ = store.record_run(&id, unix_now(), status);
-    crate::updates::jobs_completed();
+    if attempted {
+        let _ = store.record_run(&id, unix_now(), status);
+        crate::updates::jobs_completed();
+    }
     // Refresh the metrics textfile (no-op unless textfile mode is on).
     metrics::write_textfile(&store);
     let _ = responder.send(&Reply::Finished { success, message }).await;
