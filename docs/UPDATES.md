@@ -1,13 +1,20 @@
 # Automatic application updates
 
+Starting with RC32, this fork publishes only the online setup and service EXEs.
+Install RC32 manually once on RC31-or-older controllers and relays; their old
+updaters require ZIP assets. RC32 supports verified installer-only releases for
+subsequent updates, remote installation and CLI downloads. See the
+[fork release policy](../.github/FORK-RELEASE.md) for the compatibility transition.
+
 Open **Settings > Application updates** as a PBSGui administrator. The engine
 checks the published releases in `Cormier-Solutions-LLC/pbsgui`; it does not require
 the desktop or web browser to stay open. Checks are enabled every six hours by
 default. Automatic downloads and installation are off until you enable them.
 
 Choose stable releases only or stable plus release candidates. The 0.4.0-cs.rc.N series uses release candidates with whole-number
-counters. Include prereleases to receive candidate updates. Releases are considered available only after their Windows ZIP and
-checksum have both finished uploading. Older versions are never installed.
+counters. Include prereleases to receive candidate updates. Releases are considered available only after the online installer has uploaded
+with a valid GitHub SHA-256 digest, or a legacy Windows ZIP and its checksum
+have both finished uploading. Older versions are never installed.
 
 Automatic installation supports Windows x64 management installations with the
 PBSGui engine service registered to the current installation directory. Isolated
@@ -17,8 +24,9 @@ Windows package. SQL-host agents are maintained separately.
 ## Download and install options
 
 **Download updates automatically** stages a release in the engine's protected
-configuration folder. SHA-256 must match the release checksum and GitHub's
-asset digest when provided. GitHub downloads use normal HTTPS certificate
+configuration folder. Online installers require a matching GitHub SHA-256
+asset digest. Legacy ZIPs require the release checksum and must also match
+GitHub's asset digest when provided. GitHub downloads use normal HTTPS certificate
 validation, independently of the optional SQL/PBS/Proxmox certificate override.
 
 **Install updates automatically** additionally requires automatic checks and

@@ -1,0 +1,320 @@
+# FORK ONLY: exclude this file and the fork packaging commit from sol1/pbsgui PRs.
+name: CS fork release
+
+# Build the Windows installer and publish a GitHub Release when a version tag is
+# pushed (for example `v0.0.1`). The tag drives the version stamped into the app.
+#
+# Code signing uses DigiCert KeyLocker. The inner engine exe, the app exe, and the
+# installer are signed. Releases from sol1/pbsgui must be signed, so a missing
+# secret fails the build instead of publishing unsigned installers. Forks without
+# the secrets still build, unsigned. Signing needs:
+#   secrets: SM_API_KEY, SM_CLIENT_CERT_FILE_B64, SM_CLIENT_CERT_PASSWORD
+#   vars:    SM_HOST, SM_CODE_SIGNING_CERT_SHA1_HASH
+on:
+  push:
+    tags: ["v0.4.0-cs.rc.*"]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Version tag to build and publish
+        required: true
+        type: string
+      source_commit:
+        description: Optional full source commit for a new, unpublished version tag
+        required: false
+        type: string
+      skip_validation:
+        description: Skip optional release validation for an expedited rebuild
+        default: false
+        type: boolean
+
+permissions:
+  contents: write # create the release and upload the installer
+
+env:
+  CARGO_TERM_COLOR: always
+  RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+  RELEASE_SOURCE: ${{ inputs.source_commit || '' }}
+  PBSGUI_SKIP_RELEASE_VALIDATION: ${{ inputs.skip_validation && 'true' || 'false' }}
+
+jobs:
+  release-windows:
+    if: github.repository == 'Cormier-Solutions-LLC/pbsgui'
+    name: Build and publish installer (Windows)
+    runs-on: windows-latest
+    env:
+      # DigiCert KeyLocker (empty until the secrets/vars are set -> unsigned build).
+      SM_HOST: ${{ vars.SM_HOST }}
+      SM_API_KEY: ${{ secrets.SM_API_KEY }}
+      SM_CLIENT_CERT_PASSWORD: ${{ secrets.SM_CLIENT_CERT_PASSWORD }}
+      SM_CODE_SIGNING_CERT_SHA1_HASH: ${{ vars.SM_CODE_SIGNING_CERT_SHA1_HASH }}
+    steps:
+      - name: Validate requested release tag
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ($env:RELEASE_TAG -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+[a-zA-Z0-9._-]*$') { throw 'An existing version tag is required.' }
+          if ($env:RELEASE_SOURCE -and $env:RELEASE_SOURCE -notmatch '^[a-fA-F0-9]{40}$') { throw 'A full source commit is required.' }
+          $existing = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$env:RELEASE_TAG" 2>$null
+          $lookupStatus = $LASTEXITCODE
+          $global:LASTEXITCODE = 0
+          if ($lookupStatus -eq 0 -and ($existing | ConvertFrom-Json).immutable) { throw 'This release is already immutable. Use a new version tag; do not rebuild a locked release.' }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.source_commit || env.RELEASE_TAG }}
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      # Release executables must be rebuilt from source without restoring a CI
+      # compilation cache that another workflow could populate.
+      - name: Install NASM (needed to build ring)
+        uses: ilammy/setup-nasm@72793074d3c8cdda771dba85f6deafe00623038b # v1
+      - name: Install Tauri CLI
+        shell: pwsh
+        run: |
+          npm ci --prefix .github/tools --ignore-scripts
+          (Resolve-Path .github/tools/node_modules/.bin).Path | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+      - name: Detect code-signing availability
+        id: signing
+        shell: bash
+        run: |
+          if [ -n "$SM_API_KEY" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "Code signing: ENABLED (DigiCert secrets present)."
+          elif [ "$GITHUB_REPOSITORY" = "sol1/pbsgui" ]; then
+            echo "::error::DigiCert secrets are not set; refusing to publish an unsigned release."
+            exit 1
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Code signing: disabled (DigiCert secrets not set); building unsigned."
+          fi
+
+      - name: Set up DigiCert KeyLocker
+        if: steps.signing.outputs.enabled == 'true'
+        shell: pwsh
+        env:
+          SM_CLIENT_CERT_FILE_B64: ${{ secrets.SM_CLIENT_CERT_FILE_B64 }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Decode the client-auth cert (mTLS to Software Trust Manager). Make it
+          # available to smctl in THIS step (process env) AND to the later signing
+          # steps (GITHUB_ENV reaches subsequent steps only, not this one) - without
+          # the process env var, certsync below has no client cert and cannot auth.
+          $certPath = "$env:RUNNER_TEMP\cert.p12"
+          [IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($env:SM_CLIENT_CERT_FILE_B64))
+          $env:SM_CLIENT_CERT_FILE = $certPath
+          "SM_CLIENT_CERT_FILE=$certPath" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          # Install the KeyLocker client tools (smctl + the signing KSP).
+          curl.exe -fSL -X GET "https://one.digicert.com/signingmanager/api-ui/v1/releases/Keylockertools-windows-x64.msi/download" -H "x-api-key:$env:SM_API_KEY" -o "$env:RUNNER_TEMP\keylockertools.msi"
+          $msi = Start-Process msiexec.exe -ArgumentList "/i `"$env:RUNNER_TEMP\keylockertools.msi`" /quiet /qn" -Wait -PassThru
+          if ($msi.ExitCode -ne 0) { throw "KeyLocker tools install failed (msiexec exit $($msi.ExitCode))." }
+          $ssm = "C:\Program Files\DigiCert\DigiCert KeyLocker Tools"
+          "$ssm" | Out-File $env:GITHUB_PATH -Append -Encoding utf8
+          # Validate the credentials up front: a clear failure here beats a cryptic
+          # signtool error later. Diagnostic only, so a healthcheck quirk cannot
+          # block an otherwise-good key. smctl prints part of the API key and the
+          # client cert password, which GitHub does not mask, so drop those lines.
+          & "$ssm\smctl.exe" healthcheck 2>&1 | Where-Object { $_ -notmatch 'API key:|password' } | ForEach-Object { Write-Host $_ }
+          if ($LASTEXITCODE -ne 0) { Write-Warning "smctl healthcheck reported a problem ($LASTEXITCODE); continuing to certsync." }
+          # Sync the signing cert into the Windows store and register the KSP, so
+          # signtool /sha1 <thumbprint> can sign through the cloud-held key.
+          & "$ssm\smctl.exe" windows certsync
+          if ($LASTEXITCODE -ne 0) { throw "smctl windows certsync failed ($LASTEXITCODE): check SM_HOST / SM_API_KEY / SM_CLIENT_CERT_FILE_B64 / SM_CLIENT_CERT_PASSWORD." }
+          # Guard: confirm certsync installed a code-signing certificate matching
+          # SM_CODE_SIGNING_CERT_SHA1_HASH before the build spends time signing. A
+          # mismatch here (renewed cert, wrong thumbprint) fails with a clear
+          # message instead of a late signtool "No certificates were found".
+          # Thumbprints and subjects are not secrets.
+          $want = $env:SM_CODE_SIGNING_CERT_SHA1_HASH
+          $signing = Get-ChildItem Cert:\CurrentUser\My, Cert:\LocalMachine\My |
+            Where-Object { $_.EnhancedKeyUsageList.FriendlyName -contains 'Code Signing' }
+          $signing | ForEach-Object {
+            Write-Host ("code-signing cert: Thumbprint={0}  Subject={1}" -f $_.Thumbprint, $_.Subject)
+          }
+          if (-not ($signing.Thumbprint -contains $want)) {
+            throw "SM_CODE_SIGNING_CERT_SHA1_HASH ($want) matches no code-signing certificate that certsync installed. Update the variable to a thumbprint listed above."
+          }
+          Write-Host "code-signing thumbprint $want is present."
+
+      - name: Compute version from the tag
+        id: version
+        shell: pwsh
+        run: |
+          $fullver = $env:RELEASE_TAG.TrimStart('v')
+          # The installer/product version must be a plain numeric semver, so drop
+          # any prerelease suffix (0.3.0-rc.1 -> 0.3.0) for what Tauri/NSIS stamp.
+          # The full tag still names the GitHub Release and the in-app build string.
+          ./scripts/Set-ReleaseVersion.ps1 -Version $fullver
+          $numver = ($fullver -split '-')[0]
+          $short = (git rev-parse --short=7 HEAD).Trim()
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot identify the checked-out release commit.' }
+          $releaseCommit = (git rev-parse HEAD).Trim()
+          "RELEASE_COMMIT=$releaseCommit" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "PBSGUI_VERSION=$numver"          | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "PBSGUI_INSTALLER_VERSION=$fullver" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "PBSGUI_BUILD=$fullver ($short)"  | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          '{"version":"' + $numver + '"}'   | Out-File -FilePath build-version.json -Encoding ascii
+          # A semver prerelease tag (containing a hyphen, e.g. v0.3.0-rc.1) is
+          # published as a GitHub pre-release: it does not become "Latest", so the
+          # last stable tag stays the default download.
+          $pre = if ($fullver -match '-') { 'true' } else { 'false' }
+          "prerelease=$pre" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Version $fullver (numeric $numver, prerelease=$pre)"
+
+      - name: Build headless applications
+        env:
+          RUSTFLAGS: '-C target-feature=+crt-static'
+        run: cargo build --locked -p pbsgui-engine -p pbsgui-web -p pbsgui-cli --release
+
+      - name: Sign headless applications
+        # Tauri signs the app exe and installer via signCommand, but the sidecar
+        # engine exe is signed explicitly here before it is staged.
+        if: steps.signing.outputs.enabled == 'true'
+        shell: pwsh
+        working-directory: src-tauri
+        run: |
+          foreach ($binary in @('pbsgui-engine', 'pbsgui-web', 'pbsgui-config', 'pbsgui-cli')) {
+            ./sign-windows.ps1 "../target/release/$binary.exe"
+            if ($LASTEXITCODE -ne 0) { throw "Signing $binary failed." }
+          }
+
+      - name: Stage selectable interfaces as Tauri sidecars
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path src-tauri/binaries | Out-Null
+          foreach ($binary in @('pbsgui-engine', 'pbsgui-web', 'pbsgui-config', 'pbsgui-cli')) {
+            Copy-Item "target/release/$binary.exe" "src-tauri/binaries/$binary-x86_64-pc-windows-msvc.exe"
+          }
+
+      - name: Build online app installer only
+        env:
+          RUSTFLAGS: '-C target-feature=+crt-static'
+          SIGNING_ENABLED: ${{ steps.signing.outputs.enabled }}
+        # Fork only: compile once; download WebView2 only when needed at install time.
+        shell: pwsh
+        run: |
+          $configs = @('--config', 'src-tauri/engine-sidecar.conf.json', '--config', 'build-version.json')
+          if ($env:SIGNING_ENABLED -eq 'true') {
+            # Tauri runs bundle.windows.signCommand from the build cwd (the repo
+            # root), not from src-tauri, so a relative script path is not found
+            # ("failed to run powershell"). Generate the config with an ABSOLUTE
+            # path to sign-windows.ps1, using the object form so the argument
+            # parsing is unambiguous. %1 is the artifact Tauri wants signed (the
+            # app exe and each installer; the engine sidecar is already signed).
+            $signScript = (Resolve-Path 'src-tauri/sign-windows.ps1').Path
+            $signConf = [ordered]@{ bundle = [ordered]@{ windows = [ordered]@{
+              signCommand = [ordered]@{
+                cmd  = 'powershell'
+                args = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $signScript, '%1')
+              }
+            } } }
+            ($signConf | ConvertTo-Json -Depth 8) |
+              Set-Content -Path 'src-tauri/signing.gen.conf.json' -Encoding ascii
+            $configs += @('--config', 'src-tauri/signing.gen.conf.json')
+          }
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          # Restored CI caches can contain an installer from a different build version.
+          $bundleRoot = [IO.Path]::GetFullPath((Join-Path $env:GITHUB_WORKSPACE 'target/release/bundle/nsis'))
+          $workspaceRoot = [IO.Path]::GetFullPath($env:GITHUB_WORKSPACE).TrimEnd('\') + '\'
+          if (-not $bundleRoot.StartsWith($workspaceRoot, [StringComparison]::OrdinalIgnoreCase)) { throw 'Invalid cached bundle directory.' }
+          foreach ($oldInstaller in @(Get-ChildItem -LiteralPath $bundleRoot -Filter '*_x64-setup.exe' -File -ErrorAction SilentlyContinue)) {
+            Remove-Item -LiteralPath $oldInstaller.FullName -Force
+          }
+          tauri build @configs --config src-tauri/webview-online.conf.json
+          if ($LASTEXITCODE -ne 0) { throw 'Online installer build failed.' }
+          ./scripts/Export-WindowsInstaller.ps1 -Version $env:PBSGUI_INSTALLER_VERSION -Variant Online
+          pwsh -NoProfile -File ./scripts/Test-NsisPayload.ps1 -InstallerPath "dist/pbsgui_$($env:PBSGUI_INSTALLER_VERSION)_x64-setup-online.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'The built online installer failed extraction-only verification.' }
+          if ($env:PBSGUI_SKIP_RELEASE_VALIDATION -ne 'true') {
+            pwsh -NoProfile -File ./scripts/Test-NsisPayload.ps1
+            if ($LASTEXITCODE -ne 0) { throw 'NSIS payload validation failed.' }
+            pwsh -NoProfile -File ./scripts/Test-Updates.ps1
+            if ($LASTEXITCODE -ne 0) { throw 'Updater staging validation failed.' }
+          }
+          Get-ChildItem dist | Select-Object Name, Length
+
+      - name: Build SQL-host service installer only
+        shell: pwsh
+        env:
+          SIGNING_ENABLED: ${{ steps.signing.outputs.enabled }}
+        run: ./scripts/build-service.ps1 -SkipBuild -SkipArchive -Version $env:RELEASE_TAG
+
+      - name: Test release package listeners and configuration diagnostics
+        if: ${{ !inputs.skip_validation }}
+        shell: pwsh
+        run: |
+          ./scripts/Test-CsRelease.ps1 -Version $env:PBSGUI_INSTALLER_VERSION
+
+      - name: Upload release validation reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-package-validation
+          path: |
+            artifacts/operational/**/results.json
+            artifacts/operational/**/junit.xml
+            artifacts/operational/**/*.log
+          if-no-files-found: warn
+
+      - name: Verify the installers are signed
+        # Confirm the published artifacts actually carry a valid Authenticode
+        # signature (chaining to a trusted root), so a silent signing no-op can
+        # never ship as a "signed" release.
+        if: steps.signing.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' |
+              Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $signtool) { throw "signtool.exe not found for verification." }
+          $binaries = @(Get-ChildItem dist\*.exe)
+          $binaries += Get-Item target/release/pbsgui-engine.exe, target/release/pbsgui-web.exe, target/release/pbsgui-config.exe, target/release/pbsgui-cli.exe
+          foreach ($f in $binaries) {
+              & $signtool.FullName verify /pa /v $f.FullName
+              if ($LASTEXITCODE -ne 0) { throw "signature verification failed for $($f.Name)" }
+          }
+
+      - name: Preserve built release packages
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-release-packages-${{ env.RELEASE_TAG }}
+          path: |
+            dist/*.exe
+          if-no-files-found: warn
+          compression-level: 0
+          retention-days: 3
+
+      - name: Upload all files to draft release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          name: pbsgui ${{ env.RELEASE_TAG }}
+          tag_name: ${{ env.RELEASE_TAG }}
+          target_commitish: ${{ env.RELEASE_COMMIT }}
+          draft: true
+          body_path: .github/RELEASE_NOTES.md
+          # Append the auto-generated commit/PR list since the previous tag.
+          generate_release_notes: true
+          # Mark a semver prerelease tag as a pre-release, so it is not flagged
+          # "Latest" and the last stable release stays the default download.
+          prerelease: ${{ steps.version.outputs.prerelease }}
+          files: |
+            dist/pbsgui_${{ env.PBSGUI_INSTALLER_VERSION }}_x64-setup-online.exe
+            dist/pbsgui-service_${{ env.PBSGUI_INSTALLER_VERSION }}_x64-setup.exe
+          fail_on_unmatched_files: true
+      - name: Publish completed release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $release=gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$env:RELEASE_TAG" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the draft release.' }
+          $expected=@("pbsgui_$($env:PBSGUI_INSTALLER_VERSION)_x64-setup-online.exe", "pbsgui-service_$($env:PBSGUI_INSTALLER_VERSION)_x64-setup.exe")
+          if ($release.assets.Count -ne 2 -or (Compare-Object $expected @($release.assets.name))) { throw 'Fork release must contain exactly the two EXE installers.' }
+          foreach ($asset in $release.assets) {
+            $sha=(Get-FileHash -LiteralPath (Join-Path dist $asset.name) -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($asset.state -ne 'uploaded' -or $asset.digest -cne "sha256:$sha") { throw 'Uploaded asset digest does not match the validated local installer.' }
+          }
+          gh release edit $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --draft=false
+          if ($LASTEXITCODE -ne 0) { throw 'Publishing the completed draft release failed; recover packages from the workflow artifact.' }

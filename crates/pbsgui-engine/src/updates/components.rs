@@ -77,7 +77,7 @@ async fn prepare_inner() -> anyhow::Result<()> {
         ..State::default()
     };
     download_inner(&settings, &mut state).await?;
-    let package = package_path(state.available.as_ref().unwrap())?;
+    let (package, _) = transport_package(&state).await?;
     let output = cli_path();
     std::fs::create_dir_all(output.parent().unwrap())?;
     crate::sql::native::no_reparse(&output)?;

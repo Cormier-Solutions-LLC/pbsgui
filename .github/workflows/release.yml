@@ -38,6 +38,7 @@ env:
 
 jobs:
   release-windows:
+    if: github.repository != 'Cormier-Solutions-LLC/pbsgui'
     name: Build and publish installer (Windows)
     runs-on: windows-latest
     env:

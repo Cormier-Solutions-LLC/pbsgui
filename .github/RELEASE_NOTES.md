@@ -1,11 +1,10 @@
-## PBSGui 0.4.0-cs.rc.31
+## PBSGui 0.4.0-cs.rc.32
 
-- Encrypt application settings, jobs, SQL/PBS connections, account records, relay configuration and managed TLS private keys at rest using authenticated encryption.
-- Protect the random configuration key with Windows machine-scope DPAPI and SYSTEM/Administrator permissions. Normal application upgrades, uninstall and reinstall retain the key in a separate protected directory.
-- Include the machine key in password-encrypted application backups. Add local administrator commands to export, inspect and recover the key when the application cannot start; passwords are prompted rather than passed on the command line.
-- Migrate existing configuration atomically and preserve files when a key is missing, ciphertext is damaged, or plaintext replaces an encrypted file. Configuration restore re-encrypts settings under the destination machine's key.
-- Keep installer listener inspection and HTTP/HTTPS configuration compatible with encrypted settings. Validate encrypted account setup, backup-key recovery and real HTTPS listener restarts on Windows and Linux.
+- Address the three remaining security alerts: generate per-test recovery passwords, omit usernames from sign-in diagnostics and keep remote-install responses out of browser session storage. Authenticated Tasks history retains installation progress after reload.
+- Publish only the online application installer and the backup-service installer on this fork. Remove downloadable ZIPs, checksum sidecars and the bundled WebView2 installer; the online setup downloads WebView2 only when required.
+- Support verified installer-only releases in the updater, relay updater, remote service installation and CLI download/install flow. Validate GitHub SHA-256 digests before extraction and preserve the existing selective-install and rollback behavior.
+- Avoid duplicate fork Windows installer builds while retaining Linux/Windows tests, encryption recovery, authentication and native HTTPS/service lifecycle checks. The fork release workflow is restricted to Cormier-Solutions-LLC/pbsgui; upstream retains its existing packaging.
 
-After upgrading, save an encrypted application configuration backup and keep its recovery password separately. Reinstalling Windows or moving encrypted configuration to another Windows installation requires recovery; copying the machine-wrapped key file alone is insufficient. The explicitly confirmed WIPE action removes the key.
+**One-time transition:** RC31 and older controllers and relay agents require ZIP assets in their old updater. Install RC32 manually using the appropriate EXE below. Stop or safely pause running jobs first. Normal upgrades preserve configuration, encryption keys, enrollment, staging files and recovery records; do not select WIPE. RC32 supports installer-only updates going forward.
 
-See the [configuration encryption and key recovery guide](https://github.com/Cormier-Solutions-LLC/pbsgui/blob/v0.4.0-cs.rc.31/docs/CONFIGURATION-ENCRYPTION.md) for scope, recovery commands and administrator access limits. Existing optional TLS compatibility settings and destination backups are preserved.
+The optional TLS certificate-error bypass remains available as the previously accepted compatibility risk. The service installer does not install WebView2 or a local GUI.
