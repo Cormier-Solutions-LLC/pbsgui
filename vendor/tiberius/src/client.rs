@@ -82,6 +82,16 @@ pub struct Client<S: AsyncRead + AsyncWrite + Unpin + Send> {
 }
 
 impl<S: AsyncRead + AsyncWrite + Unpin + Send> Client<S> {
+    /// Receive SQL Server INFO messages, such as BACKUP WITH STATS progress.
+    /// The handler runs synchronously while reading a response; keep it fast
+    /// and nonblocking. It is disabled by default and never handles ERROR tokens.
+    pub fn set_info_handler<F>(&mut self, handler:F)
+    where F:Fn(&str)+Send+Sync+'static {
+        self.connection.context_mut().set_info_handler(Some(crate::tds::InfoHandler(std::sync::Arc::new(handler))));
+    }
+    /// Stop forwarding SQL Server informational messages on this connection.
+    pub fn clear_info_handler(&mut self) {self.connection.context_mut().set_info_handler(None);}
+
     /// Uses an instance of [`Config`] to specify the connection
     /// options required to connect to the database using an established
     /// tcp connection

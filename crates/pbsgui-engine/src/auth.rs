@@ -578,6 +578,7 @@ fn allowed(role: UserRole, request: &Request) -> bool {
             | Request::RepairSqlMetadata { .. }
             | Request::ReconcileSqlPending { .. }
             | Request::ResetJobBackups { .. }
+            | Request::GetLogging | Request::SaveLogging{..} | Request::TestSyslog{..} | Request::CleanupLogs{..}
     ) {
         return false;
     }

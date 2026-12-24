@@ -2,7 +2,7 @@
 (()=>{
   "use strict";
   const $=id=>document.getElementById(id),records=new Map();let needsApply=false;
-  function fields(root){return [...root.querySelectorAll("input,select,textarea")].map(node=>({node,value:["password","file"].includes(node.type)?"":node.value,checked:node.checked}));}
+  function fields(root){return [...root.querySelectorAll("input,select,textarea")].filter(node=>node.dataset?.transient!=="true").map(node=>({node,value:["password","file"].includes(node.type)?"":node.value,checked:node.checked}));}
   function changed(record){return record.baseline?.some(({node,value,checked})=>node.type==="checkbox"||node.type==="radio"?node.checked!==checked:node.value!==value);}
   function banner(){const node=$("settings-change-banner");if(!node)return;const dirty=[...records.values()].some(r=>r.dirty);node.classList.toggle("hidden",!needsApply&&!dirty);node.textContent=dirty?"You have unsaved changes. Save each editor first. Saved web-interface changes require Apply Changes to restart the web GUI service.":"Saved changes need to be applied. Press Apply Changes in Settings to restart the web GUI service.";}
   function pending(value){needsApply=!!value;banner();}
@@ -11,6 +11,7 @@
   function saved(id){const record=records.get(id);if(!record)return;snapshot(record);window.FormDialogs?.close(id);}
   function group(root,start,end){const nodes=[...root.children],a=nodes.indexOf(start),b=end?nodes.indexOf(end):nodes.length;return nodes.slice(a,b);}
   function specs(node){const id=node.id;
+    if(id==="logging-panel"){const form=$("logging-form");return [{name:"Display & progress",host:form,nodes:[$("log-display")],form:"logging-form",button:"logging-save"},{name:"Syslog forwarding",host:form,nodes:[$("log-syslog")],form:"logging-form",button:"logging-save"},{name:"Retention & cleanup",host:form,nodes:[$("log-retention")],form:"logging-form",button:"logging-save"}];}
     if(id==="notify-form")return [{name:"Notification settings",nodes:group(node,$("n-events-heading"),$("n-email-heading")),form:"notify-form"},{name:"Webhooks",nodes:group(node,$("n-webhook-heading"),$("n-integrations-heading")),form:"notify-form"},{name:"Email",nodes:group(node,$("n-email-heading"),$("n-webhook-heading")),form:"notify-form"},{name:"Integrations",nodes:group(node,$("n-integrations-heading")),form:"notify-form"}];
     if(id==="settings-certificates-panel")return [{name:"Certificates",nodes:[$("settings-machine-form")],form:"settings-machine-form",button:"settings-machine"},{name:"Install a replacement",nodes:[$("settings-cert-form")],form:"settings-cert-form",button:"settings-cert-install"},{name:"Outbound TLS certificates",nodes:[$("outbound-tls-panel")],form:"tls-policy-form",button:()=>$("tls-policy-form")?.querySelector('button[type="submit"]')}];
     if(id==="configuration-panel"){const headings=[...node.querySelectorAll("h3")];return [{name:"Automatic backups",nodes:group(node,headings[0],headings[1]),form:"configuration-schedule-form"},{name:"Download backup",nodes:group(node,headings[1],headings[2]),form:"configuration-export"},{name:"Restore configuration",nodes:group(node,headings[2]),button:"configuration-restore"}];}

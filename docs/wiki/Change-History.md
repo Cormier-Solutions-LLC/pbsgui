@@ -3,6 +3,8 @@
 These changes are available on [{{branch}}]({{repo}}/tree/{{branch}}).
 This page describes implementation and test evidence, not a production deployment.
 
+RC26 adds shared logging settings, SQL INFO/progress capture, runtime estimates, background syslog forwarding and detailed-log retention. History outcomes and duration summaries survive log cleanup. See [logging documentation]({{repo}}/blob/{{branch}}/docs/LOGGING.md).
+
 Core 15 fixes nested SQL resource extraction in graphical installers and adds a
 native extraction regression. Saved local Admin passwords work after joining
 Proxmox, with offline console verification, input-mode repair and an elevated

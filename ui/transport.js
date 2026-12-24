@@ -7,7 +7,7 @@
   class Channel { onmessage = () => {}; }
   const STREAMING = new Set(["run_job", "restore", "restore_sql", "restore_sql_to_file"]);
   const COMMANDS = new Set([
-    "list_jobs", "reset_job_backups", "get_job_history", "get_job_run_log", "save_job", "delete_job", "run_job", "cancel_job", "list_running",
+    "get_logging", "save_logging", "test_syslog", "cleanup_logs", "list_jobs", "reset_job_backups", "get_job_history", "get_job_run_log", "save_job", "delete_job", "run_job", "cancel_job", "list_running",
     "list_snapshots", "list_files", "restore", "discover_sql", "probe_sql", "check_sql", "preview_sql_certificate",
     "list_sql_snapshots", "get_sql_restore_window", "restore_sql", "restore_sql_to_file",
     "list_sql_connections", "save_sql_connection", "delete_sql_connection", "list_relay_agents",
@@ -137,6 +137,7 @@
       case "job_history": return reply.runs;
       case "job_run_log": return reply.view;
       case "job_reset": return reply.view;
+      case "logging": return reply.view;
       case "saved": return reply.id;
       case "deleted": return null;
       case "snapshots": return reply.snapshots;

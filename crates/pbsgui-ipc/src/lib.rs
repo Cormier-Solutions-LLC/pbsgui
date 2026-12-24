@@ -14,7 +14,7 @@ pub use pbsgui_core::{accounts, console, recovery};
 pub use pbsgui_core::accounts::{Role as UserRole, User as LocalUser};
 pub use protocol::{
     CertificatePreview, CheckStatus, DestCredentials, EmailSecurity, EmailSettings,
-    EncryptionKeyInfo, FileInfo, Job, JobDestination, JobRunRecord, JobSource, MetricsMode,
+    EncryptionKeyInfo, FileInfo, Job, JobDestination, JobRunRecord, JobRunTiming, JobSource, MetricsMode,
     MetricsSettings, NotificationSettings, NotifyChannel, PbsServer, PbsSetup, RelayAgentInfo,
     Reply, Request, RunningJob, Schedule, SnapshotInfo, SqlAuth, SqlAuthMode, SqlBackupMethod,
     SqlBackupType, SqlCertificatePreview, SqlCertificateTrust, SqlCheck, SqlConnection,

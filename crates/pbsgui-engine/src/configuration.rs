@@ -31,6 +31,7 @@ pub fn writes_configuration(request: &pbsgui_ipc::Request) -> bool {
             | RepairSqlMetadata { .. }
             | ReconcileSqlPending { .. }
             | ResetJobBackups { .. }
+            | SaveLogging { .. }
             | JoinProxmox { .. }
             | TrustProxmoxCertificate { .. }
             | SetProxmoxRole { .. }
@@ -171,6 +172,9 @@ fn included(name: &str) -> bool {
             | "updates-state.json"
             | "web-host-runtime.json"
             | "job-history"
+            | "job-logs"
+            | "job-resets"
+            | "logging-cleanup.json"
             | "engine-restart-status.json"
             | "changedet"
             | "state"

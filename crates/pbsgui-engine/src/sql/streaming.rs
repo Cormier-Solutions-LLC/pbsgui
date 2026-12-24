@@ -50,7 +50,7 @@ fn statement(
         SqlBackupType::Log => format!("LOG [{db}]"),
         _ => anyhow::bail!("VDI differential backups are not supported"),
     };
-    Ok(format!("BACKUP {action} TO VIRTUAL_DEVICE = 'pbsgui-{operation}' WITH NAME = N'pbsgui-{operation}'{}",if copy&&kind==SqlBackupType::Full{", COPY_ONLY"}else{""}))
+    Ok(format!("BACKUP {action} TO VIRTUAL_DEVICE = 'pbsgui-{operation}' WITH NAME = N'pbsgui-{operation}', STATS = {}{}",crate::logging::capture().sql_stats_percent,if copy&&kind==SqlBackupType::Full{", COPY_ONLY"}else{""}))
 }
 
 async fn finish_streams<A, B, T>(
@@ -265,7 +265,7 @@ pub async fn backup_job(
                 }
             }
             Err(e) => {
-                let message = format!("[{database}]: {e:#}");
+                let message = format!("ERROR [{database}]: {e:#}");
                 let _ = events
                     .send(Reply::Log {
                         line: message.clone(),
@@ -388,9 +388,13 @@ async fn vdi_job(
                 .await;
             let sql = statement(database, &operation, kind, copy)?;
             let timeout = super::settings::timeout(connection.backup_timeout_seconds)?;
+            let monitor=super::progress::Monitor::new(job,database,events);
+            client.set_info_handler(monitor.handler());
             let backup = async {
                 let verdict_tx = verdict_tx;
-                client.simple_query_with_timeout(sql, timeout).await?;
+                let result=monitor.during(async {client.simple_query_with_timeout(sql, timeout).await.map(|_|())}).await;
+                client.clear_info_handler();result?;
+                crate::backup::report_phase(events,job,format!("Verifying VDI completion metadata for [{database}]")).await;
                 let meta = metadata(&mut client, database, &operation, kind).await?;
                 if meta_tx
                     .send((super::backupmeta::META_BLOB_NAME.to_owned(), meta))
@@ -475,7 +479,7 @@ async fn vdi_job(
             }
             Ok(None) => skipped.push(database.clone()),
             Err(e) => {
-                let message = format!("[{database}]: {e:#}");
+                let message = format!("ERROR [{database}]: {e:#}");
                 let _ = events
                     .send(Reply::Log {
                         line: message.clone(),
