@@ -39,6 +39,10 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
         return;
     }
     match request {
+        Request::GetLogging => {let reply=crate::logging::view().map(|view|Reply::Logging{view}).unwrap_or_else(|error|Reply::Error{message:format!("{error:#}")});let _=responder.send(&reply).await;}
+        Request::SaveLogging{settings} => {let reply=crate::logging::configure(settings).map(|view|Reply::Logging{view}).unwrap_or_else(|error|Reply::Error{message:format!("{error:#}")});let _=responder.send(&reply).await;}
+        Request::TestSyslog{settings} => {let reply=crate::logging::test(settings).await.map(|view|Reply::Logging{view}).unwrap_or_else(|error|Reply::Error{message:format!("{error:#}")});let _=responder.send(&reply).await;}
+        Request::CleanupLogs{job_id,purge_all,confirmation} => {let reply=crate::logging::cleanup(store.clone(),job_id,purge_all,confirmation).await.map(|view|Reply::Logging{view}).unwrap_or_else(|error|Reply::Error{message:format!("{error:#}")});let _=responder.send(&reply).await;}
         Request::ResetJobBackups {job_id,preview_token,confirmation} => {
             let result=tokio::time::timeout(std::time::Duration::from_secs(90),crate::jobreset::reset(&store,&job_id,preview_token.as_deref(),confirmation.as_deref())).await
                 .unwrap_or_else(|_|Err(anyhow::anyhow!("Reset inspection timed out. Backup files are preserved; preview again.")));
@@ -337,7 +341,12 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
         }
 
         Request::GetJobRunLog {job_id,run_id,after} => {
-            let reply=store.get(&job_id).ok_or_else(||anyhow::anyhow!("No such job")).and_then(|_|crate::joblog::logs().view(&job_id,run_id.as_deref(),after)).map(|view|Reply::JobRunLog {view}).unwrap_or_else(|error|Reply::Error {message:format!("{error:#}")});
+            let reply=store.get(&job_id).ok_or_else(||anyhow::anyhow!("No such job")).and_then(|_|{
+                let mut view=crate::joblog::logs().view(&job_id,run_id.as_deref(),after)?;
+                let history=store.history(&job_id).unwrap_or_default();
+                anyhow::ensure!(view["purged"]!=true||history.iter().any(|r|r.run_id.as_deref()==view["run_id"].as_str()),"Run output is unavailable and no retained outcome identifies this run");
+                crate::jobruntime::enrich(&mut view,&history,unix_now());Ok(view)
+            }).map(|view|Reply::JobRunLog {view}).unwrap_or_else(|error|Reply::Error {message:format!("{error:#}")});
             let _=responder.send(&reply).await;
         }
         Request::GetJobHistory { job_id } => {

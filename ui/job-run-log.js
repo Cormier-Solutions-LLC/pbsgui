@@ -2,7 +2,7 @@
 (() => {
   "use strict";
   window.JobRunLogs = {create(jobId, runId = null) {
-    let cursor = 0, pending = null, text = "", state = null;
+    let cursor = 0, pending = null, text = "", state = null, displayKey=null;
     return {
       get text() { return text; },
       get state() { return state; },
@@ -13,11 +13,18 @@
             const view = await window.pbsgui.invoke("get_job_run_log", {jobId,runId,after:cursor});
             if (!view || !Array.isArray(view.entries) || view.job_id !== jobId || (runId && view.run_id !== runId)) throw new Error("The engine returned output for a different run. Refresh the job status.");
             runId = view.run_id || runId;
+            const nextDisplay=JSON.stringify(view.display||{});
+            if(displayKey!==null&&displayKey!==nextDisplay){displayKey=nextDisplay;cursor=0;text="";continue;}
+            displayKey=nextDisplay;
+            if(view.purged){text="Detailed logs were purged. Run history and the result were retained.\n";state=view;break;}
+            const display=view.display||{};
             if (view.truncated) text += "[Earlier run output is no longer retained.]\n";
             for (const entry of view.entries) {
               if (entry.sequence <= cursor || typeof entry.line !== "string") continue;
-              text += `[${new Date(entry.time * 1000).toLocaleTimeString()}] ${entry.line}\n`;
               cursor = entry.sequence;
+              const level=/^FAILED:|^error/i.test(entry.line)?"error":/^warning|^cancelled/i.test(entry.line)?"warning":entry.level||"info";
+              const visible=entry.kind==="progress"?display.progress!==false:level==="error"?display.errors!==false:level==="warning"?display.warnings!==false:display.information!==false;
+              if(visible)text += (display.timestamps===false?"":`[${new Date(entry.time * 1000).toLocaleTimeString()}] `)+entry.line+"\n";
             }
             if (text.length > 512 * 1024) {
               const start = text.indexOf("\n",text.length - 512 * 1024);

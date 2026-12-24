@@ -163,7 +163,7 @@ fn run_status() -> &'static std::sync::Mutex<std::collections::HashMap<String, R
 }
 
 /// Update the latest progress for an in-flight run (a no-op once it has ended).
-fn set_run_status(job_id: &str, fraction: f32, message: &str) {
+pub(crate) fn set_run_status(job_id: &str, fraction: f32, message: &str) {
     if let Some(s) = run_status().lock().unwrap().get_mut(job_id) {
         s.fraction = fraction;
         message.clone_into(&mut s.message);
@@ -344,12 +344,12 @@ pub async fn run_job_kind(
         }
     };
     let (run_id,started)={let status=run_status().lock().unwrap();let run=status.get(&job.id).expect("claimed run");(run.run_id.clone(),run.started)};
-    crate::joblog::logs().begin(&job.id,&run_id,started);
+    let sql_run=if crate::jobreset::force_full(&job.id)? {SqlRun::Full}else{sql_run};
+    crate::joblog::logs().begin_for_job(job,sql_run,&run_id,started);
     let _=events.try_send(Reply::Accepted {job_id:job.id.clone(),run_id:Some(run_id.clone()),started:Some(started)});
     let (record_tx,record_rx)=tokio::sync::mpsc::channel(64);
     let stop=CancellationToken::new();let _stop_on_drop=stop.clone().drop_guard();
     let collector=tokio::spawn(crate::joblog::collect(run_id.clone(),job.id.clone(),record_rx,events,stop.clone()));
-    let sql_run=if crate::jobreset::force_full(&job.id)? {SqlRun::Full}else{sql_run};
     let outcome=run_claimed(job,sql_run,record_tx,&cancel).await;
     stop.cancel();let _=collector.await;
     let (status,success)=match &outcome {Ok(report)=>(report.status(),report.success()),Err(error)=>(format!("{error:#}"),false)};
@@ -416,7 +416,7 @@ async fn run_claimed(job:&Job,sql_run:SqlRun,events:Sender<Reply>,cancel:&Cancel
     let _=events.send(Reply::Log {line:"Backup attempt finished; notification delivery continues independently.".into()}).await;
     queue_notification(job,sql_run,&outcome);
 
-    if matches!(&outcome,Ok((_,Some(_),_))) {crate::jobreset::completed(job)?;}
+    if matches!(&outcome,Ok((_,Some(_),_))) {crate::joblog::logs().committed(&job.id);crate::jobreset::completed(job)?;}
 
     // Feed the metrics exporter: a backup with stats is a success, a stats-less Ok
     // is a skip (no change, or not the preferred replica), an Err is a failure.

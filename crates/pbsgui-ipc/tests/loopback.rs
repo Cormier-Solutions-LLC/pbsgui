@@ -59,6 +59,7 @@ async fn demo_handler(request: Request, mut responder: Responder) {
         | Request::RepairSqlMetadata { .. }
         | Request::ReconcileSqlPending { .. }
         | Request::ResetJobBackups { .. }
+        | Request::GetLogging | Request::SaveLogging{..} | Request::TestSyslog{..} | Request::CleanupLogs{..}
         | Request::CheckSqlBackup { .. }
         | Request::ListSqlPending
         | Request::BackupConfiguration { .. }

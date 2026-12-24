@@ -510,3 +510,10 @@ fn interrupted_sql_reconciliation_is_admin_only() {
 
 #[test]
 fn resetting_job_backups_is_admin_only() {let request=Request::ResetJobBackups{job_id:"job".into(),preview_token:None,confirmation:None};assert!(allowed(UserRole::Admin,&request));assert!(!allowed(UserRole::Config,&request));assert!(!allowed(UserRole::ReadOnly,&request));}
+
+#[test]
+fn logging_preferences_forwarding_and_purge_are_admin_only() {
+ for request in [Request::GetLogging,Request::SaveLogging{settings:serde_json::json!({})},Request::TestSyslog{settings:serde_json::json!({})},Request::CleanupLogs{job_id:None,purge_all:true,confirmation:Some("CONFIRM".into())}] {
+  assert!(allowed(UserRole::Admin,&request));assert!(!allowed(UserRole::Config,&request));assert!(!allowed(UserRole::ReadOnly,&request));
+ }
+}
