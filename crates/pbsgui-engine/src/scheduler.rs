@@ -104,6 +104,8 @@ async fn run_due(store: &Arc<JobStore>, job: Job, kind: SqlRun) {
 /// Whether a job is due now and, for a SQL job, whether a full or log is due. A
 /// file job returns `Some(SqlRun::Full)` (the kind is ignored for non-SQL).
 fn due_kind(job: &Job, now: i64) -> Option<SqlRun> {
+    if crate::jobpause::pauses().requested(&job.id).unwrap_or(true){return None;}
+    match crate::jobpause::pauses().resume_kind(&job.id){Ok(Some(kind))=>return Some(kind),Err(_)=>return None,_=>{}}
     match &job.source {
         JobSource::Sql { protection, .. } => sql_due_kind(&job.id, protection, now),
         _ => schedule_due(&job.schedule, job.last_run.or_else(||crate::jobreset::schedule_baseline(&job.id)), now).then_some(SqlRun::Full),

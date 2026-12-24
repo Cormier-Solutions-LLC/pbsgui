@@ -39,6 +39,10 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
         return;
     }
     match request {
+        Request::GetComponentVersions=>{let _=responder.send(&Reply::ComponentVersions{view:serde_json::json!({"engine_version":env!("CARGO_PKG_VERSION"),"engine_build":option_env!("PBSGUI_BUILD").unwrap_or("dev")})}).await;}
+        Request::GetJobPauses=>{let result=crate::jobpause::pauses().view(&store.list()).map(|view|Reply::JobPauses{view}).unwrap_or_else(|e|Reply::Error{message:format!("{e:#}")});let _=responder.send(&result).await;}
+        Request::PauseJob{id}=>{let result=store.get(&id).context("Job not found").and_then(|job|crate::jobpause::pauses().request(&job)).map(|view|Reply::JobPauses{view}).unwrap_or_else(|e|Reply::Error{message:format!("{e:#}")});let _=responder.send(&result).await;}
+        Request::ResumeJob{id}=>{let result=store.get(&id).context("Job not found").and_then(|job|crate::jobpause::pauses().resume(&job)).map(|view|Reply::JobPauses{view}).unwrap_or_else(|e|Reply::Error{message:format!("{e:#}")});let _=responder.send(&result).await;}
         Request::GetLogging => {let reply=crate::logging::view().map(|view|Reply::Logging{view}).unwrap_or_else(|error|Reply::Error{message:format!("{error:#}")});let _=responder.send(&reply).await;}
         Request::SaveLogging{settings} => {let reply=crate::logging::configure(settings).map(|view|Reply::Logging{view}).unwrap_or_else(|error|Reply::Error{message:format!("{error:#}")});let _=responder.send(&reply).await;}
         Request::TestSyslog{settings} => {let reply=crate::logging::test(settings).await.map(|view|Reply::Logging{view}).unwrap_or_else(|error|Reply::Error{message:format!("{error:#}")});let _=responder.send(&reply).await;}
@@ -399,15 +403,17 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
         }
 
         Request::CancelJob { id } => {
+            let pause_cancelled=match crate::jobpause::pauses().cancel(&id){Ok(value)=>value,Err(error)=>{let _=responder.send(&Reply::Error{message:format!("{error:#}")}).await;return;}};
             let running = backup::cancel_job(&id);
+            if !running&&pause_cancelled {if let Err(error)=store.record_run_with_id(&id,unix_now(),"cancelled".into(),None){let _=responder.send(&Reply::Error{message:format!("Continuation cancelled but its outcome could not be saved: {error:#}")}).await;return;}}
             let message = if running {
                 "cancelling the running backup".to_string()
             } else {
-                "no run is in progress for this job".to_string()
+                if pause_cancelled{"Paused continuation cancelled. Backups and recovery records were preserved. The job remains paused until Resume.".into()}else{"no run is in progress for this job".to_string()}
             };
             let _ = responder
                 .send(&Reply::Finished {
-                    success: running,
+                    success: running||pause_cancelled,
                     message,
                 })
                 .await;
@@ -877,6 +883,8 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
 // Keep its destination, encryption key and source profile stable until commit.
 fn protect_pending(store: &JobStore, request: &Request) -> anyhow::Result<()> {
     use crate::sql::native;
+    let paused_job=match request{Request::SaveJob{job}|Request::SaveConfigurationJob{job,..}=>Some(job.id.as_str()),Request::DeleteJob{id}=>Some(id.as_str()),Request::ResetJobBackups{job_id,..}|Request::GenerateEncryptionKey{job_id}|Request::ImportEncryptionKey{job_id,..}|Request::ClearEncryptionKey{job_id}=>Some(job_id.as_str()),_=>None};
+    if let Some(id)=paused_job{anyhow::ensure!(!crate::jobpause::pauses().pending(id)?,"Resume or cancel the paused continuation before changing or resetting this job. Existing backups are preserved.");}
     match request {
         Request::SaveJob{job}|Request::SaveConfigurationJob{job,..} => anyhow::ensure!(!crate::jobreset::in_progress(&job.id)?,"Finish the interrupted day 0 reset before editing this job"),
         Request::DeleteJob{id} => anyhow::ensure!(!crate::jobreset::in_progress(id)?,"Finish the interrupted day 0 reset before deleting this job"),
