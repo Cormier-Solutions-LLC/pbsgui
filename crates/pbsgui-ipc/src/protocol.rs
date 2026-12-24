@@ -835,6 +835,15 @@ pub struct RemoteServiceOptions {
     pub writer_identities: Vec<String>,
 }
 
+/// Each relay keeps its own reviewed machine and installation identity.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RemoteServiceUpgrade {
+    pub target: RemoteServiceTarget,
+    pub options: RemoteServiceOptions,
+    pub preview_token: String,
+}
+
 // These messages are sent once per connection, so the size is not a concern.
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1369,6 +1378,10 @@ pub enum Request {
     },
     GetRemoteServiceInstall {
         id: String,
+    },
+    InstallRemoteServiceUpgrades {
+        upgrades: Vec<RemoteServiceUpgrade>,
+        confirmed: bool,
     },
     EnrollBackupService {
         name: String,

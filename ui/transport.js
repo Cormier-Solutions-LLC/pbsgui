@@ -11,7 +11,7 @@
     "list_snapshots", "list_files", "restore", "discover_sql", "probe_sql", "check_sql", "preview_sql_certificate",
     "list_sql_snapshots", "get_sql_restore_window", "restore_sql", "restore_sql_to_file",
     "list_sql_connections", "save_sql_connection", "delete_sql_connection", "list_relay_agents",
-    "preview_remote_service", "install_remote_service", "get_remote_service_install", "update_relay_agent", "get_backup_service_setup", "enroll_backup_service", "remove_backup_service", "get_backup_service_config", "configure_backup_service",
+    "preview_remote_service", "install_remote_service", "install_remote_service_upgrades", "get_remote_service_install", "update_relay_agent", "get_backup_service_setup", "enroll_backup_service", "remove_backup_service", "get_backup_service_config", "configure_backup_service",
     "list_pbs_servers", "save_pbs_server", "delete_pbs_server", "test_pbs_server", "preview_pbs_certificate", "browse_pbs", "parse_pbs_repository",
     "generate_encryption_key", "import_encryption_key", "get_encryption_key", "clear_encryption_key",
     "get_integrations", "save_integration", "set_integration_enabled", "discover_integration", "test_integration", "set_proxmox_access", "get_notifications", "save_notifications", "get_metrics", "save_metrics", "test_notification",

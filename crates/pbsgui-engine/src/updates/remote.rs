@@ -1,5 +1,6 @@
 //! Reviewed one-time WinRM bootstrap. No Windows password is persisted or logged.
 use super::*;
+pub mod batch;
 use pbsgui_ipc::{RemoteServiceOptions, RemoteServiceTarget};
 use std::{
     collections::BTreeMap,
@@ -352,7 +353,16 @@ fn update(id: &str, phase: &str, message: &str, done: bool, success: bool) {
     }
 }
 pub fn status(id: &str) -> anyhow::Result<Value> {
-    results().lock().unwrap().get(id).cloned().context("Installation status expired. Check the target and Relay agents before retrying; this never retries an installation automatically")
+    let all = results().lock().unwrap();
+    let mut value = all.get(id).cloned().context("Installation status expired. Check the target and Relay agents before retrying; this never retries an installation automatically")?;
+    if let Some(rows) = value["agents"].as_array_mut() {
+        for row in rows {
+            if let Some(child) = row["id"].as_str().and_then(|id| all.get(id)) {
+                *row = child.clone();
+            }
+        }
+    }
+    Ok(value)
 }
 async fn package() -> anyhow::Result<(PathBuf, String, String)> {
     let _operation = OPERATIONS.lock().await;
@@ -422,7 +432,7 @@ pub async fn start(
         let now = crate::config::unix_now();
         all.retain(|_, v| v["done"] != true || v["updated_at"].as_i64().unwrap_or(0) > now - 3600);
         ensure!(
-            all.len() < 64,
+            all.len() < 256,
             "Too many recent installation records; retry later"
         );
         all.insert(id.clone(),json!({"id":id,"server":target.server,"name":options.name,"phase":"preparing","message":"Preparing the matching verified service package","done":false,"success":false,"updated_at":now}));
@@ -485,32 +495,8 @@ pub async fn start(
     let live=upgrade_agent(&target)?.context("Relay upgrade selection missing")?;upgrade_identity(&live,&review.computer)?;
    }
 
-   let (package,sha,version)=package().await?;
-   let latest=load::<UpdateSettings>(SETTINGS)?.repository;ensure!(latest==review.repository,"Repository changed; verify the deployment again");
-   update(&id,"verifying","Rechecking the reviewed machine before reserving enrollment",false,false);
-   let check=invoke(&json!({"action":"preview","target":target,"options":options,"check_controller":crate::relay::server::global().is_some()}),90).await?;
-   ensure!(check["machine_id"]==review.machine&&check["computer_name"]==review.computer,"Remote machine changed after review; no installation started");
-   if upgrade {
-    ensure!(check["existing_sha"].as_str() == review.existing_sha.as_deref(), "Installed relay changed after review; verify it again");
-    let live=upgrade_agent(&target)?.context("Relay disconnected before upgrade")?;upgrade_identity(&live,&review.computer)?;
-    update(&id,"installing","Pushing verified service components; preserving existing enrollment, configuration, keys and staged backups",false,false);
-    invoke(&json!({"action":"install","target":target,"options":options,"confirmed":true,"check_controller":false,"machine_id":review.machine,"computer_name":review.computer,"package":package,"sha256":sha,"version":version,"existing_sha":review.existing_sha}),900).await?;
-   } else {
-    update(&id,"enrolling","Reserving a dedicated enrollment for this SQL host",false,false);
-    let enrolled={let _configuration=crate::configuration::GATE.write().await;crate::relay::management::enroll(options.name.clone(), options.controller.clone(), true).await?};
-    update(&id,"installing","Transferring verified components and installing the backup service",false,false);
-    invoke(&json!({"action":"install","target":target,"options":options,"confirmed":true,"check_controller":true,"machine_id":review.machine,"computer_name":review.computer,"package":package,"sha256":sha,"version":version,"enrollment":enrolled["enrollment"]}),900).await?;
-   }
-   update(&id,"connecting","Service installed. Waiting for its authenticated relay connection",false,false);
-   for _ in 0..30{
-    let connected=crate::relay::setup::agent_infos().into_iter().any(|a|a.name==options.name&&a.connected&&a.managed&&a.host.as_deref().is_some_and(|host|host.eq_ignore_ascii_case(&review.computer))&&(!upgrade||a.version.as_deref().and_then(super::version)==super::version(current())));
-    if connected{
-     if !options.writer_identities.is_empty(){crate::relay::server::global().context("Relay listener is unavailable")?.manage(&options.name,crate::relay::proto::ManagedAction::Configure{writer_identities:options.writer_identities.clone()}).await?;}
-     return Ok::<_,anyhow::Error>(if upgrade {"Relay upgraded and reconnected at the controller version. Existing configuration, keys, enrollment and staged backups were preserved."}else{"Service installed and connected. Configure its SQL connection and backup jobs in PBSGui."});
-    }
-    tokio::time::sleep(Duration::from_secs(1)).await;
-   }
-   Ok("Service installed; its relay connection is not ready yet. Check the controller address, certificate and outbound relay access. Enrollment is retained; do not reinstall automatically.")
+   let bundle=package().await?;
+   deploy(&id, &target, &options, &review, upgrade, &bundle).await
   }.await;
         match work {
             Ok(message) => {
@@ -530,6 +516,110 @@ pub async fn start(
         }
     });
     Ok(result)
+}
+// Both single and batch upgrades use the same identity checks and installer.
+// The caller holds INSTALLS and the appropriate ACTIVITY guard for this entire call.
+async fn deploy(
+    id: &str,
+    target: &RemoteServiceTarget,
+    options: &RemoteServiceOptions,
+    review: &Review,
+    upgrade: bool,
+    bundle: &(PathBuf, String, String),
+) -> anyhow::Result<&'static str> {
+    let (package, sha, version) = bundle;
+    if upgrade {
+        let live = upgrade_agent(target)?.context("Relay disconnected before upgrade")?;
+        upgrade_identity(&live, &review.computer)?;
+    }
+    let latest = load::<UpdateSettings>(SETTINGS)?.repository;
+    ensure!(
+        latest == review.repository,
+        "Repository changed; verify the deployment again"
+    );
+    update(
+        id,
+        "verifying",
+        "Rechecking the reviewed host and installation",
+        false,
+        false,
+    );
+    let check=invoke(&json!({"action":"preview","target":target,"options":options,"check_controller":crate::relay::server::global().is_some()}),90).await?;
+    ensure!(
+        check["machine_id"] == review.machine && check["computer_name"] == review.computer,
+        "Remote machine changed after review; no installation started"
+    );
+    if upgrade {
+        ensure!(
+            check["existing_sha"].as_str() == review.existing_sha.as_deref(),
+            "Installed relay changed after review; verify it again"
+        );
+        let live = upgrade_agent(target)?.context("Relay disconnected before upgrade")?;
+        upgrade_identity(&live, &review.computer)?;
+        update(id,"installing","Pushing verified service components; preserving existing enrollment, configuration, keys and staged backups",false,false);
+        invoke(&json!({"action":"install","target":target,"options":options,"confirmed":true,"check_controller":false,"machine_id":review.machine,"computer_name":review.computer,"package":package,"sha256":sha,"version":version,"existing_sha":review.existing_sha}),900).await?;
+    } else {
+        update(
+            id,
+            "enrolling",
+            "Reserving a dedicated enrollment for this SQL host",
+            false,
+            false,
+        );
+        let enrolled = {
+            let _configuration = crate::configuration::GATE.write().await;
+            crate::relay::management::enroll(options.name.clone(), options.controller.clone(), true)
+                .await?
+        };
+        update(
+            id,
+            "installing",
+            "Transferring verified components and installing the backup service",
+            false,
+            false,
+        );
+        invoke(&json!({"action":"install","target":target,"options":options,"confirmed":true,"check_controller":true,"machine_id":review.machine,"computer_name":review.computer,"package":package,"sha256":sha,"version":version,"enrollment":enrolled["enrollment"]}),900).await?;
+    }
+    update(
+        id,
+        "connecting",
+        "Service installed. Waiting for its authenticated relay connection",
+        false,
+        false,
+    );
+    for _ in 0..30 {
+        let connected = crate::relay::setup::agent_infos().into_iter().any(|a| {
+            a.name == options.name
+                && a.connected
+                && a.managed
+                && a.host
+                    .as_deref()
+                    .is_some_and(|host| host.eq_ignore_ascii_case(&review.computer))
+                && (!upgrade
+                    || a.version.as_deref().and_then(super::version) == super::version(current()))
+        });
+        if connected {
+            if !options.writer_identities.is_empty() {
+                crate::relay::server::global()
+                    .context("Relay listener is unavailable")?
+                    .manage(
+                        &options.name,
+                        crate::relay::proto::ManagedAction::Configure {
+                            writer_identities: options.writer_identities.clone(),
+                        },
+                    )
+                    .await?;
+            }
+            return Ok::<_, anyhow::Error>(if upgrade {
+                "Relay upgraded and reconnected at the controller version. Existing configuration, keys, enrollment and staged backups were preserved."
+            } else {
+                "Service installed and connected. Configure its SQL connection and backup jobs in PBSGui."
+            });
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    ensure!(!upgrade, "Service installation finished, but the upgraded relay did not reconnect at the controller version; inspect it before retrying");
+    Ok("Service installed; its relay connection is not ready yet. Check the controller address, certificate and outbound relay access. Enrollment is retained; do not reinstall automatically.")
 }
 #[cfg(test)]
 mod tests {

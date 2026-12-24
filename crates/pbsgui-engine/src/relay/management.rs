@@ -200,6 +200,10 @@ pub async fn handle(request: Request) -> anyhow::Result<Value> {
             confirmed,
         } => crate::updates::remote::start(target, options, preview_token, confirmed).await,
         Request::GetRemoteServiceInstall { id } => crate::updates::remote::status(&id),
+        Request::InstallRemoteServiceUpgrades {
+            upgrades,
+            confirmed,
+        } => crate::updates::remote::batch::start(upgrades, confirmed).await,
         Request::UpdateRelayAgent { name } => {
             let name = registered_name(&name)?;
             crate::updates::relays::enqueue(&name)?;
