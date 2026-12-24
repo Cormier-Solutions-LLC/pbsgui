@@ -43,7 +43,12 @@
       el("updates-repository-link").href=`${base}/releases`;el("updates-repository-link").textContent=`${value.settings.repository||"sol1/pbsgui"} releases`;
       el("updates-local-time").textContent=`Server clock: ${value.server_time}`;el("updates-support").textContent=value.installation_note||"";el("updates-status").textContent=value.message||"Automatic checks run in the background while the engine service is running.";
       if(fill){const s=value.settings;el("updates-repository").value=s.repository||"sol1/pbsgui";el("updates-enabled").checked=s.enabled;el("updates-interval").value=s.check_interval_minutes;el("updates-channel").value=s.include_prereleases?"all":"stable";el("updates-download").checked=s.auto_download;el("updates-install").checked=s.auto_install;el("updates-when-idle").checked=!!s.auto_install_when_idle;el("updates-window").value=s.install_window_minutes;el("updates-schedule").value=s.schedule.type;el("updates-time").value=`${String(s.schedule.hour).padStart(2,"0")}:${String(s.schedule.minute).padStart(2,"0")}`;for(const [day]of weekdays)el(`updates-day-${day}`).checked=(s.schedule.days||[]).includes(day);el("updates-month-day").value=s.schedule.day||1;el("updates-week").value=s.schedule.week||1;el("updates-weekday").value=s.schedule.weekday??1;scheduleFields();}window.SettingsEditors?.update(value);if(fill)window.SettingsEditors?.loaded("updates-panel");buttons();}
-    async function load(fill=true){panel.classList.toggle("hidden",window.pbsgui.user?.role!=="admin");if(window.pbsgui.user?.role!=="admin")return;try{display(await invoke("get_updates"),fill);}catch(error){el("updates-status").textContent=String(error);}}
+    async function load(fill=true){
+      const user=window.pbsgui.user,admin=user?.role==="admin";panel.classList.toggle("hidden",!admin);
+      if(!user||document.body?.classList.contains("app-locked"))return;
+      try{const value=await invoke("get_updates");if(window.pbsgui.user!==user||document.body?.classList.contains("app-locked"))return;if(admin)display(value,fill);else window.SettingsEditors?.update(value);}
+      catch(error){if(admin)el("updates-status").textContent=String(error);}
+    }
     async function work(command,args){busy=true;buttons();try{display(await invoke(command,args),false);if(command==="save_update_settings")window.SettingsEditors?.saved("updates-panel");}catch(error){el("updates-status").textContent=String(error);}finally{busy=false;buttons();}}
     el("updates-schedule").onchange=scheduleFields;
     el("updates-install").onchange=()=>{if(!el("updates-install").checked)el("updates-when-idle").checked=false;if(el("updates-install").checked){el("updates-enabled").checked=true;el("updates-download").checked=true;}buttons();};

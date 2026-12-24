@@ -2,13 +2,13 @@ const {test}=require("node:test");
 const assert=require("node:assert/strict");
 const fs=require("node:fs"),vm=require("node:vm");
 async function page(role="admin"){
- const elements=new Map(),events={},calls=[];
+ const elements=new Map(),events={},calls=[],notices=[];
  const element=()=>({value:"",checked:false,disabled:false,textContent:"",innerHTML:"",children:[],classList:{toggle(){},contains(){return false;}},replaceChildren(...values){this.children=values;},append(...values){this.children.push(...values);}});
  const el=id=>{if(!elements.has(id))elements.set(id,element());return elements.get(id);};
  const view={repository:"https://github.com/sol1/pbsgui",current_version:"core.19",server_time:"2026-12-17T03:00:00-06:00[America/Chicago]",checked_at:0,can_install:true,downloaded:true,installing:false,available:{tag:"v0.4.0-rc.20"},message:"Ready",settings:{enabled:true,check_interval_minutes:360,include_prereleases:true,auto_download:false,auto_install:false,install_window_minutes:120,schedule:{type:"daily",hour:3,minute:0}}};
- const context=vm.createContext({console,Date,document:{hidden:false,getElementById:el,createElement:element,createTextNode:text=>({textContent:text})},window:{confirm:()=>true,addEventListener:(name,handler)=>events[name]=handler,pbsgui:{user:{role},ready:Promise.resolve(),invoke:async(name,args)=>{calls.push({name,args:structuredClone(args)});return structuredClone(view);}}},setInterval:handler=>events.poll=handler});
+ const context=vm.createContext({console,Date,document:{hidden:false,getElementById:el,createElement:element,createTextNode:text=>({textContent:text})},window:{SettingsEditors:{update:value=>notices.push(value),loaded(){},saved(){}},confirm:()=>true,addEventListener:(name,handler)=>events[name]=handler,pbsgui:{user:{role},ready:Promise.resolve(),invoke:async(name,args)=>{calls.push({name,args:structuredClone(args)});return structuredClone(view);}}},setInterval:handler=>events.poll=handler});
  vm.runInContext(fs.readFileSync(require.resolve("../updates.js"),"utf8"),context);events.DOMContentLoaded();await new Promise(done=>setImmediate(done));
- return {el,calls,events,view,flush:()=>new Promise(done=>setImmediate(done))};
+ return {el,calls,events,view,notices,flush:()=>new Promise(done=>setImmediate(done))};
 }
 test("update settings save selected weekdays and automatically include download prerequisites",async()=>{
  const app=await page();app.el("updates-schedule").value="weekly";app.el("updates-day-1").checked=true;app.el("updates-day-3").checked=true;
@@ -25,8 +25,8 @@ test("manual update controls call typed requests and status polling preserves ed
  await app.el("updates-check").onclick();assert.equal(app.calls.at(-1).name,"check_updates");await app.el("updates-download-now").onclick();assert.equal(app.calls.at(-1).name,"download_update");await app.el("updates-install-now").onclick();assert.equal(app.calls.at(-1).name,"install_update");
  app.view.can_install=false;app.events.poll();await app.flush();assert.equal(app.el("updates-install-now").disabled,true);
 });
-test("update administration is not loaded for non-admin users",async()=>{
- const app=await page("config");assert.equal(app.calls.length,0);
+test("non-admins receive the update notice while administration stays unloaded",async()=>{
+ for(const role of ["config","read_only"]){const app=await page(role);assert.equal(app.calls.length,1);assert.equal(app.calls[0].name,"get_updates");assert.equal(app.notices.length,1);assert.equal(app.notices[0].available.tag,"v0.4.0-rc.20");assert.equal(app.el("updates-repository").value,"");}
 });
 
 test("update repository edits are saved and version numbers link to release notes",async()=>{
