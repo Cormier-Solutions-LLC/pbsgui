@@ -276,6 +276,17 @@ fn session_key(headers: &HeaderMap) -> Option<String> {
 }
 
 fn engine_token(app: &App, headers: &HeaderMap) -> Option<String> {
+    if let Some(token) = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|h| h.to_str().ok())
+        .and_then(|h| h.strip_prefix("Bearer "))
+    {
+        if !token.is_empty() && token.len() <= 4096 && !token.chars().any(char::is_control) {
+            return Some(token.to_owned());
+        }
+        return None;
+    }
+
     let key = session_key(headers)?;
     let mut auth = app.auth.lock().unwrap();
     auth.sessions
@@ -795,6 +806,8 @@ pub(crate) async fn serve_config_with_ready(
     crate::tls::prepare(&mut runtime, &path).await?;
     let mut tls = runtime_tls(&runtime).await?;
     let mut listener = Some(std::net::TcpListener::bind(active.listen)?);
+    let mut active_certificate =
+        crate::settings::Context::new(path.clone(), active.clone()).active_certificate;
     let (sender, mut receiver) = mpsc::channel::<crate::settings::Restart>(1);
     let gate = Arc::new(tokio::sync::Mutex::new(()));
     let status = Arc::new(Mutex::new(crate::settings::RestartStatus::default()));
@@ -811,6 +824,10 @@ pub(crate) async fn serve_config_with_ready(
     tokio::pin!(stop);
     loop {
         let mut context = crate::settings::Context::new(path.clone(), active.clone());
+        context.active_certificate = active_certificate.clone();
+        if let Err(error) = crate::settings::publish_connection(&context) {
+            tracing::warn!("Could not publish desktop web-settings connection metadata: {error:#}");
+        }
         context.gate = gate.clone();
         context.status = status.clone();
         context.restart = Some(sender.clone());
@@ -862,6 +879,8 @@ pub(crate) async fn serve_config_with_ready(
             }
         }
         active = next.saved;
+        active_certificate =
+            crate::settings::Context::new(path.clone(), active.clone()).active_certificate;
         runtime = next.runtime;
         tls = next.tls;
         let mut state = status.lock().unwrap();

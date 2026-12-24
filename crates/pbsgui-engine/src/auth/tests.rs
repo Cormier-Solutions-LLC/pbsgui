@@ -428,3 +428,30 @@ fn runtime_controls_preserve_admin_boundaries() {
         assert!(!super::allowed(pbsgui_ipc::UserRole::ReadOnly, &request));
     }
 }
+
+#[test]
+fn desktop_host_settings_respect_existing_configuration_roles() {
+    use pbsgui_ipc::WebHostAction;
+    for action in [WebHostAction::Get, WebHostAction::Test] {
+        let request = Request::WebHostSettings {
+            action,
+            data: serde_json::Value::Null,
+        };
+        assert!(super::allowed(pbsgui_ipc::UserRole::ReadOnly, &request));
+    }
+    for action in [
+        WebHostAction::Save,
+        WebHostAction::Certificate,
+        WebHostAction::MachineCertificate,
+        WebHostAction::Restart,
+        WebHostAction::Firewall,
+    ] {
+        let request = Request::WebHostSettings {
+            action,
+            data: serde_json::Value::Null,
+        };
+        assert!(super::allowed(pbsgui_ipc::UserRole::Admin, &request));
+        assert!(super::allowed(pbsgui_ipc::UserRole::Config, &request));
+        assert!(!super::allowed(pbsgui_ipc::UserRole::ReadOnly, &request));
+    }
+}

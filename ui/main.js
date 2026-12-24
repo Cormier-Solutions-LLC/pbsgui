@@ -2746,7 +2746,7 @@ function settingsControls() {
   for (const id of ["settings-save", "settings-test", "settings-machine", "settings-restart", "settings-cert-install", "settings-listen", "settings-tls", "settings-session", "settings-url", "settings-restrict", "settings-firewall-enable"]) {
     el(id).disabled = webSettingsBusy || webSettingsRestarting || !webSettingsSnapshot;
   }
-  const upload = webSettingsSnapshot?.active.enforce_tls && location.protocol === "https:";
+  const upload = webSettingsSnapshot?.active.enforce_tls && (window.pbsgui.web === false || location.protocol === "https:");
   for (const id of ["settings-cert-file", "settings-key-file", "settings-cert-install"]) {
     el(id).disabled = webSettingsBusy || webSettingsRestarting || !upload;
   }
@@ -2769,7 +2769,7 @@ function renderWebSettings(view) {
   const mode = view.certificate.mode === "machine" ? "Automatic machine certificate" : "Installed certificate";
   const certificateNote = view.certificate.mode === "machine" ? "The automatic identity is generated when TLS starts." : "Fingerprint unavailable. Install a replacement or check the selected pair locally with pbsgui-config.";
   el("settings-cert-summary").textContent = `${mode}\n${view.certificate.fingerprint_sha256 ? `SHA-256: ${view.certificate.fingerprint_sha256}` : certificateNote}`;
-  el("settings-cert-help").textContent = view.active.enforce_tls && location.protocol === "https:"
+  el("settings-cert-help").textContent = view.active.enforce_tls && (window.pbsgui.web === false || location.protocol === "https:")
     ? "Choose a matching PEM certificate and private key (up to 256 KiB each). Installing them leaves TLS enforcement unchanged."
     : "Enable TLS, save and restart with the automatic machine certificate before uploading a replacement. Alternatively, install the pair locally with pbsgui-config.";
   el("settings-pending").textContent = view.restart_required
@@ -2825,7 +2825,7 @@ async function installWebCertificate(event) {
   if (!webSettingsSnapshot) return;
   await settingsWork(async () => {
     try {
-      if (!webSettingsSnapshot.active.enforce_tls || location.protocol !== "https:") throw new Error("Certificate uploads require the active HTTPS interface.");
+      if (!webSettingsSnapshot.active.enforce_tls || (window.pbsgui.web !== false && location.protocol !== "https:")) throw new Error("Certificate uploads require the active HTTPS interface.");
       const certificate = el("settings-cert-file").files[0];
       const key = el("settings-key-file").files[0];
       if (!certificate || !key) throw new Error("Choose both a certificate and a private-key PEM file.");
@@ -2873,6 +2873,10 @@ async function restartWebSettings() {
   await settingsWork(async () => {
     const next = settingsUrl(webSettingsSnapshot.saved);
     await window.pbsgui.webSettings.restart(webSettingsSnapshot.revision);
+    if(window.pbsgui.web===false){
+      for(let attempt=0;attempt<30;attempt++){await new Promise(done=>setTimeout(done,500));try{const view=await window.pbsgui.webSettings.get();if(!view.restart_in_progress&&!view.restart_required){renderWebSettings(view);settingsStatus("Web GUI service reloaded. Desktop and backup engine connections remain available.","ok");return;}}catch{}}
+      settingsStatus("Restart accepted. Reopen Settings after the web listener finishes restarting.","ok");return;
+    }
     webSettingsRestarting = true;
     el("settings-next-url").href = next;
     el("settings-next-url").textContent = next;
@@ -2974,13 +2978,6 @@ window.addEventListener("DOMContentLoaded", async () => {
     el("settings-test").onclick = testWebSettings;
     el("settings-firewall-copy").onclick = copyWebFirewallCommand;
     el("settings-firewall-enable").onclick = enableWebFirewall;
-  }
-  if(!window.pbsgui.webSettings){
-    const nativeSettings=()=>{el("settings-form").classList.add("hidden");el("settings-firewall-panel").classList.add("hidden");el("settings-certificates-panel").classList.toggle("hidden",window.pbsgui.user?.role!=="admin");};
-    el("settings-cert-summary").textContent="Outbound TLS policy for connections made by the shared engine.";
-    nativeSettings();window.addEventListener("pbsgui-signed-in",nativeSettings);
-    el("settings-restart").classList.add("hidden");
-    el("settings-deployment").textContent="Application settings apply to the shared engine. Web listener, HTTPS-server certificate and firewall controls are managed through the web interface.";
   }
   el("discover-sql").onclick = discoverSql;
   el("add-sql-conn").onclick = () => openSqlConnForm(null, null);

@@ -50,8 +50,14 @@ or remove pending SQL journals. Restart results are available in the engine card
 
 ### Tabbed settings and job history (Core 19.5)
 
-Web and desktop share the application editors. Settings is reachable in both;
-listener/HTTPS-server certificate/firewall management belongs to the web host.
+Web and desktop share all Settings editors, including listener, sessions,
+automatic/replacement certificates and firewall access. Desktop forwards these
+operations through its authenticated engine session to the running web service.
+The service validates the same permissions, revisions and restart guards used by
+browser requests. Start the matching web service before managing these settings
+from desktop. Its active certificate fingerprint pins the local HTTPS connection;
+private keys and credentials are never placed in connection metadata. Applying
+changes reconnects desktop without navigating away from the native application.
 Each editor has tabs and a fixed Save/Cancel footer. Cancel restores unsaved
 fields and clears typed secrets. The account dropdown contains the user, password
 change and sign-out. Local password changes remain local; Proxmox passwords are

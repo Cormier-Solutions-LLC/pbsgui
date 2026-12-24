@@ -20,7 +20,7 @@ pub use protocol::{
     SqlCertificatePreview, SqlCertificateTrust, SqlCheck, SqlConnection, SqlDatabase,
     SqlDiscoverySource, SqlFullPoint, SqlInstance, SqlProbe, SqlProtection, SqlProvisionPlan,
     SqlReplica, SqlRestorePoint, SqlRestoreWindow, SqlStaging, SqlTemporaryCredentials,
-    SqlTopology, UpdateSchedule, UpdateSettings, WebhookSettings,
+    SqlTopology, UpdateSchedule, UpdateSettings, WebHostAction, WebhookSettings,
 };
 pub use transport::{
     send_request, send_request_typed, serve, serve_typed, socket_name, ErrorReply, Responder,

@@ -316,7 +316,7 @@ impl Auth {
         request: Request,
         mut responder: Responder,
     ) {
-        let outcome: anyhow::Result<Option<(Request, LocalUser)>> = match request {
+        let outcome: anyhow::Result<Option<(Request, LocalUser, String)>> = match request {
             Request::Ping => {
                 let _ = responder.send(&Reply::Pong).await;
                 return;
@@ -369,14 +369,14 @@ impl Auth {
                             .await;
                         return;
                     }
-                    Ok(Some((*request, user)))
+                    Ok(Some((*request, user, token)))
                 }
             },
             _ => Err(anyhow::anyhow!(
                 "Sign in with a local username and password before accessing the application"
             )),
         };
-        let (request, user) = match outcome {
+        let (request, user, engine_token) = match outcome {
             Ok(Some(value)) => value,
             Ok(None) => return,
             Err(e) => {
@@ -421,6 +421,7 @@ impl Auth {
             None
         };
         let reply = match request {
+            Request::WebHostSettings {action,data} => crate::web_host::request(action,data,&engine_token).await.map(|view|Reply::WebHostSettings{view}),
             Request::GetCliComponent => crate::updates::components::status().map(|view|Reply::EngineControl{view}),
             Request::PrepareCliComponent => crate::updates::components::prepare().await.map(|view|Reply::EngineControl{view}),
             Request::InstallCliComponent => crate::updates::components::install().await.map(|view|Reply::EngineControl{view}),
@@ -582,6 +583,10 @@ fn allowed(role: UserRole, request: &Request) -> bool {
             | Request::GetSqlBackupSettings
             | Request::GetEngineControl
             | Request::GetUpdates
+            | Request::WebHostSettings {
+                action: pbsgui_ipc::WebHostAction::Get | pbsgui_ipc::WebHostAction::Test,
+                ..
+            }
             | Request::ListSqlPending
     )
 }
