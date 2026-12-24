@@ -166,6 +166,7 @@ fn included(name: &str) -> bool {
         "pending-sql"
             | "updates"
             | "updates-state.json"
+            | "job-history"
             | "engine-restart-status.json"
             | "changedet"
             | "state"

@@ -191,3 +191,33 @@ fn repository_sources_are_normalized_and_changes_discard_cached_install_selectio
     assert_eq!(state.checked_at, 0);
     assert!(state.available.is_none() && state.downloaded_sha256.is_none());
 }
+
+#[test]
+fn first_install_checks_automatically_without_downloading_or_installing() {
+    let settings: UpdateSettings = serde_json::from_str("{}").unwrap();
+    assert!(settings.enabled);
+    assert!(!settings.auto_download && !settings.auto_install && !settings.auto_install_when_idle);
+    assert!(validate(&UpdateSettings {
+        auto_install_when_idle: true,
+        ..settings
+    })
+    .is_err());
+}
+#[tokio::test]
+async fn idle_installation_defers_until_active_work_has_released_the_engine() {
+    let _running_job = ACTIVITY.read().await;
+    let settings = UpdateSettings {
+        auto_install: true,
+        auto_download: true,
+        auto_install_when_idle: true,
+        ..Default::default()
+    };
+    let error = install_inner(&settings, &mut State::default(), None)
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("operations are active"));
+    jobs_completed();
+    tokio::time::timeout(Duration::from_millis(100), JOBS_COMPLETED.notified())
+        .await
+        .unwrap();
+}

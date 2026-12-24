@@ -18,6 +18,11 @@ const STATE: &str = "updates-state.json";
 static OPERATIONS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 pub static ACTIVITY: tokio::sync::RwLock<()> = tokio::sync::RwLock::const_new(());
 static INSTALLING: AtomicBool = AtomicBool::new(false);
+static JOBS_COMPLETED: tokio::sync::Notify = tokio::sync::Notify::const_new();
+pub fn jobs_completed() {
+    JOBS_COMPLETED.notify_one();
+}
+pub mod components;
 
 #[derive(Clone, Serialize, Deserialize)]
 struct Release {
@@ -30,6 +35,8 @@ struct Release {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 struct State {
+    #[serde(skip)]
+    transient: bool,
     repository: String,
     checked_at: i64,
     available: Option<Release>,
@@ -90,6 +97,9 @@ fn load<T: serde::de::DeserializeOwned + Default>(file: &str) -> anyhow::Result<
     }
 }
 fn save_state(state: &State) -> anyhow::Result<()> {
+    if state.transient {
+        return Ok(());
+    }
     crate::signed::write_atomic(
         &crate::config::config_dir().join(STATE),
         &crate::signed::serialize(state)?,
@@ -106,9 +116,14 @@ pub fn is_request(request: &pbsgui_ipc::Request) -> bool {
             | pbsgui_ipc::Request::CheckUpdates
             | pbsgui_ipc::Request::DownloadUpdate
             | pbsgui_ipc::Request::InstallUpdate
+            | pbsgui_ipc::Request::DownloadAndInstallUpdate
     )
 }
 pub fn validate(settings: &UpdateSettings) -> anyhow::Result<()> {
+    ensure!(
+        !settings.auto_install_when_idle || settings.auto_install,
+        "Install when idle requires automatic installation"
+    );
     repository(&settings.repository)?;
     ensure!(
         (15..=10080).contains(&settings.check_interval_minutes),
@@ -619,6 +634,14 @@ pub fn status() -> anyhow::Result<Value> {
     let settings: UpdateSettings = load(SETTINGS)?;
     let mut state: State = load(STATE)?;
     bind_source(&mut state, &settings.repository);
+    if state
+        .available
+        .as_ref()
+        .is_some_and(|r| version(&r.tag) <= version(current()))
+    {
+        state.available = None;
+        state.downloaded_sha256 = None;
+    }
     let support = install_directory();
     Ok(
         json!({"repository":format!("https://github.com/{}",settings.repository),"current_version":current(),"current_changelog":version(current()).map(|v|format!("https://github.com/{}/releases/tag/v{v}",settings.repository)),"settings":settings,
@@ -656,6 +679,13 @@ pub async fn action(action: &str) -> anyhow::Result<Value> {
         "check" => check_inner(&settings, &mut state).await,
         "download" => download_inner(&settings, &mut state).await,
         "install" => install_inner(&settings, &mut state, None).await,
+        "download_install" => {
+            async {
+                download_inner(&settings, &mut state).await?;
+                install_inner(&settings, &mut state, None).await
+            }
+            .await
+        }
         _ => anyhow::bail!("Unknown update action"),
     };
     if let Err(error) = result {
@@ -670,7 +700,7 @@ pub async fn run() {
     let mut tick = tokio::time::interval(Duration::from_secs(60));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
-        tick.tick().await;
+        tokio::select! {_=tick.tick()=>{},_=JOBS_COMPLETED.notified()=>{}};
         let _operation = OPERATIONS.lock().await;
         let result = async {
             let settings: UpdateSettings = load(SETTINGS)?;
@@ -703,7 +733,9 @@ pub async fn run() {
                     && state.downloaded_sha256.is_some()
                     && now - state.last_install_attempt >= 300
                 {
-                    if let Some(slot) =
+                    if settings.auto_install_when_idle {
+                        install_inner(&settings, &mut state, None).await?;
+                    } else if let Some(slot) =
                         install_slot_in(&settings, crate::config::unix_now(), &TimeZone::system())
                     {
                         if state.last_install_slot.as_deref() != Some(&slot) {
