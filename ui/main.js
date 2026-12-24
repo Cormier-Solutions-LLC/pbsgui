@@ -233,7 +233,7 @@ function isBrowsable(job) {
 function showView(which) {
   if(which==="notify")which="settings";
   if(which==="relays")which="services";
-  if (["jobs", "browse", "sql", "services", "pbs", "notify", "settings", "reports"].includes(which) && location.hash !== `#${which}`) {
+  if (["jobs", "browse", "sql", "services", "pbs", "notify", "settings", "reports", "tasks"].includes(which) && location.hash !== `#${which}`) {
     history.pushState(null, "", `#${which}`);
   }
   el("jobs-view").classList.toggle("hidden", which !== "jobs");
@@ -244,6 +244,8 @@ function showView(which) {
   el("pbs-view").classList.toggle("hidden", which !== "pbs");
   el("notify-view").classList.toggle("hidden", which !== "notify");
   el("settings-view").classList.toggle("hidden", which !== "settings");
+  el("tasks-view")?.classList.toggle("hidden",which!=="tasks");
+  el("tab-tasks")?.classList.toggle("active",which==="tasks");
   el("reports-view")?.classList.toggle("hidden",which!=="reports");
   el("tab-reports").classList.toggle("active",which==="reports");
   el("tab-jobs").classList.toggle("active", which === "jobs" || which === "editor");
@@ -999,7 +1001,7 @@ async function deleteJob(job) {
 // time and the tab bar swaps between them. A backup run also flips its job
 // card's button to "Running..." for its lifetime.
 
-function syncRunningDock(){if(!window.RunningDock)return;const list=[...engineRunning.values()].map(r=>({...r,cancelPending:cancellationRequests.has(r.job_id)})),jobs=[...jobsCache];for(const run of runs.values()){if(!run.running||run.monitor||run.jobId&&list.some(r=>r.job_id===run.jobId))continue;const id=run.jobId||run.runId;jobs.push({id,name:runTabLabel(run)});list.push({job_id:id,run_id:run.engineRunId||run.runId,started:run.started,fraction:run.fraction,message:run.label,local:true,logText:run.logText,cancellable:run.cancellable,localRun:run.runId,timing:run.timing,phase:run.phase});}window.RunningDock.update(jobs,list);}
+function syncRunningDock(){if(!window.RunningDock)return;const list=[...engineRunning.values()].map(r=>({...r,cancellable:r.name?false:r.cancellable,cancelPending:cancellationRequests.has(r.job_id)})),jobs=[...jobsCache];for(const active of list){if(active.name)jobs.push({id:active.job_id,name:active.name});}for(const run of runs.values()){if(!run.running||run.monitor||run.jobId&&list.some(r=>r.job_id===run.jobId))continue;const id=run.jobId||run.runId;jobs.push({id,name:runTabLabel(run)});list.push({job_id:id,run_id:run.engineRunId||run.runId,started:run.started,fraction:run.fraction,message:run.label,local:true,logText:run.logText,cancellable:run.cancellable,localRun:run.runId,timing:run.timing,phase:run.phase});}window.RunningDock.update(jobs,list);}
 // Append a line to a run's buffered log, updating the panel if it is showing.
 function appendRunLog(run, line) {
   run.logText += line + "\n";
@@ -1113,9 +1115,9 @@ function monitorJob(jobId, engineRunId = null) {
   const runId = "run-" + ++runSeq;
   const run = {
     runId,
-    title: "Running: " + (job ? job.name : jobId),
+    title: "Running: " + (job ? job.name : info?.name || window.Tasks?.name(jobId) || jobId),
     jobId,
-    cancellable: !!info && (!engineRunId || info.run_id === engineRunId),
+    cancellable: !!info && !info.name && (!engineRunId || info.run_id === engineRunId),
     monitor: true,
     engineRunId: engineRunId || info?.run_id || null,
     started: info?.started || 0,
@@ -1372,7 +1374,7 @@ function streamRun(title, command, args) {
   channel.onmessage = (reply) => {
     switch (reply.reply) {
       case "accepted":
-        if(reply.run_id){run.engineRunId=reply.run_id;run.started=reply.started;if(cancellable&&window.JobRunLogs){run.output=window.JobRunLogs.create(run.jobId,reply.run_id);run.monitor=true;refreshMonitorOutput(run);}else appendRunLog(run,"Run ID: "+reply.run_id);}
+        if(reply.run_id){if(reply.job_id?.startsWith("task:"))run.jobId=reply.job_id;run.engineRunId=reply.run_id;run.started=reply.started;if((cancellable||reply.job_id?.startsWith("task:"))&&window.JobRunLogs){run.output=window.JobRunLogs.create(run.jobId,reply.run_id);run.monitor=true;refreshMonitorOutput(run);}else appendRunLog(run,"Run ID: "+reply.run_id);}
         else appendRunLog(run, "accepted: " + reply.job_id);
         break;
       case "log":
@@ -1656,6 +1658,7 @@ async function promptRestoreTarget(database, defaultName) {
 
 // Restore a specific full backup via VDI, prompting for the target name/server.
 async function restoreSqlFull(jobId, database, backupTime) {
+  if(window.SqlRestoreWizard){const reviewed=await window.SqlRestoreWizard.open(jobId,database,{kind:"full",backup_time:backupTime});if(reviewed)streamRun(`Restoring ${database}`,"run_sql_restore_wizard",reviewed);return;}
   const t = await promptRestoreTarget(database, database);
   if (!t) return;
   const where = t.targetConnectionId ? " to another server" : "";
@@ -1747,6 +1750,7 @@ async function restoreSqlPitToFile(jobId, database, unixTime) {
 
 // Restore to a point in time (full + log chain, trimmed with STOPAT).
 async function restoreSqlPit(jobId, database, unixTime) {
+  if(window.SqlRestoreWizard){const reviewed=await window.SqlRestoreWizard.open(jobId,database,{kind:"point_in_time",unix_time:unixTime});if(reviewed)streamRun(`Restoring ${database} to a point in time`,"run_sql_restore_wizard",reviewed);return;}
   const when = new Date(unixTime * 1000).toLocaleString();
   const t = await promptRestoreTarget(database, `${database}_pit`);
   if (!t) return;

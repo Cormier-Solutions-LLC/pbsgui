@@ -416,7 +416,7 @@ impl Auth {
         let _update_activity = if !crate::updates::is_request(&request)
             && !matches!(
                 &request,
-                Request::RunJob { .. } | Request::RestartEngine { .. }
+                Request::RunJob { .. } | Request::RestartEngine { .. } | Request::ListTasks{..} | Request::ListRunning | Request::GetJobRunLog{..} | Request::GetRemoteServiceInstall{..}
             ) {
             let guard = crate::updates::ACTIVITY.read().await;
             if crate::updates::installing() || crate::engine_control::restarting() {
@@ -577,6 +577,7 @@ fn allowed(role: UserRole, request: &Request) -> bool {
             | Request::CancelJobWithOptions { .. }
             | Request::PauseJob { .. } | Request::ResumeJob { .. }
             | Request::Restore { .. }
+            | Request::SqlRestoreWizard { .. } | Request::RunSqlRestoreWizard { .. }
             | Request::RestoreSql { .. }
             | Request::RestoreSqlToFile { .. }
             | Request::RepairSqlMetadata { .. }
@@ -601,7 +602,7 @@ fn allowed(role: UserRole, request: &Request) -> bool {
             | Request::GetReports {..} | Request::GetStorageReport
             | Request::GetComponentVersions
             | Request::GetJobPauses
-            | Request::ListRunning
+            | Request::ListRunning | Request::ListTasks{..}
             | Request::ListSnapshots { .. }
             | Request::ListFiles { .. }
             | Request::ListSqlSnapshots { .. }

@@ -7,6 +7,8 @@
 //! dependencies.
 
 pub mod protocol;
+pub mod restore_wizard;
+pub use restore_wizard::*;
 pub mod provision_helper;
 pub mod transport;
 pub use pbsgui_core::{accounts, console, recovery};

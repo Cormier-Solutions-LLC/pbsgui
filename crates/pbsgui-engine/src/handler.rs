@@ -17,6 +17,7 @@ use tokio::sync::mpsc;
 use crate::config::unix_now;
 use crate::jobstore::JobStore;
 use crate::{backup, connstore, enckey, metrics, netdest, notify, restore, secrets};
+pub(crate) mod restore_wizard;
 
 /// Archive name for a job's filesystem backup.
 const ARCHIVE_NAME: &str = "files.didx";
@@ -347,14 +348,18 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
         }
 
         Request::GetJobRunLog {job_id,run_id,after} => {
-            let reply=(store.get(&job_id).is_some()||crate::jobmaintenance::archived().is_ok_and(|jobs|jobs.iter().any(|j|j.id==job_id))).then_some(()).ok_or_else(||anyhow::anyhow!("No such job")).and_then(|_|{
+            let task=crate::tasks::contains(&job_id);
+            let reply=(task||store.get(&job_id).is_some()||crate::jobmaintenance::archived().is_ok_and(|jobs|jobs.iter().any(|j|j.id==job_id))).then_some(()).ok_or_else(||anyhow::anyhow!("No such job or task")).and_then(|_|{
                 let mut view=crate::joblog::logs().view(&job_id,run_id.as_deref(),after)?;
-                let history=if store.get(&job_id).is_some(){store.history(&job_id)}else{store.archived_history(&job_id)}.unwrap_or_default();
+                let history=if task{crate::tasks::history(&job_id)}else if store.get(&job_id).is_some(){store.history(&job_id)}else{store.archived_history(&job_id)}.unwrap_or_default();
                 anyhow::ensure!(view["purged"]!=true||history.iter().any(|r|r.run_id.as_deref()==view["run_id"].as_str()),"Run output is unavailable and no retained outcome identifies this run");
                 crate::jobruntime::enrich(&mut view,&history,unix_now());Ok(view)
             }).map(|view|Reply::JobRunLog {view}).unwrap_or_else(|error|Reply::Error {message:format!("{error:#}")});
             let _=responder.send(&reply).await;
         }
+        Request::ListTasks{query}=>{let reply=crate::tasks::page(&store,&query).map(|view|Reply::TaskView{view}).unwrap_or_else(|e|Reply::Error{message:format!("{e:#}")});let _=responder.send(&reply).await;}
+        Request::SqlRestoreWizard{context,action}=>{let result=tokio::time::timeout(Duration::from_secs(90),restore_wizard::query(&store,context,action)).await.unwrap_or_else(|_|Err(anyhow::anyhow!("Restore inspection timed out; no restore was started")));let reply=result.map(|view|Reply::SqlRestoreWizardView{view}).unwrap_or_else(|e|Reply::Error{message:format!("{e:#}")});let _=responder.send(&reply).await;}
+        Request::RunSqlRestoreWizard{context,preview_token}=>{restore_wizard::execute(store,context,preview_token,responder).await;}
         Request::GetJobHistory { job_id } => {
             let reply = store
                 .history(&job_id)
@@ -431,7 +436,8 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
 
         Request::ListRunning => {
             let mut jobs=backup::running_snapshot();
-            for run in &mut jobs {if let Ok(mut view)=crate::joblog::logs().view(&run.job_id,Some(&run.run_id),u64::MAX){crate::jobruntime::enrich(&mut view,&store.history(&run.job_id).unwrap_or_default(),unix_now());run.timing=Some(view["timing"].clone());run.phase=Some(view["phase"].clone());}}
+            jobs.extend(crate::tasks::running());
+            for run in &mut jobs {if let Ok(mut view)=crate::joblog::logs().view(&run.job_id,Some(&run.run_id),u64::MAX){let history=if run.name.is_some(){crate::tasks::history(&run.job_id)}else{store.history(&run.job_id)}.unwrap_or_default();crate::jobruntime::enrich(&mut view,&history,unix_now());run.timing=Some(view["timing"].clone());run.phase=Some(view["phase"].clone());}}
             let _ = responder
                 .send(&Reply::Running {
                     jobs,
@@ -469,16 +475,8 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
             destination,
             dest_credentials,
         } => {
-            restore_job(
-                store,
-                job_id,
-                backup_time,
-                files,
-                destination,
-                dest_credentials,
-                responder,
-            )
-            .await;
+            let title=format!("Restore files: {}",store.get(&job_id).map(|j|j.name).unwrap_or(job_id.clone()));
+            crate::tasks::track("file_restore",title,Some(job_id.clone()),responder,move|output|async move{restore_job(store,job_id,backup_time,files,destination,dest_credentials,output).await;}).await;
         }
 
         Request::DiscoverSql {
@@ -583,17 +581,10 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
             point,
             target_connection_id,
         } => {
-            restore_sql(
-                store,
-                job_id,
-                database,
-                target_database,
-                point,
-                target_connection_id,
-                restore_credentials,
-                responder,
-            )
-            .await;
+            let title=format!("Restore SQL database: {database}");
+            crate::tasks::track("sql_restore",title,Some(job_id.clone()),responder,move|output|async move{
+                restore_sql(store,job_id,database,target_database,point,target_connection_id,restore_credentials,output).await;
+            }).await;
         }
         Request::RestoreSqlToFile {
             job_id,
@@ -602,16 +593,8 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
             destination,
             dest_credentials,
         } => {
-            restore_sql_to_file(
-                store,
-                job_id,
-                database,
-                point,
-                destination,
-                dest_credentials,
-                responder,
-            )
-            .await;
+            let title=format!("Export SQL backup: {database}");
+            crate::tasks::track("sql_export",title,Some(job_id.clone()),responder,move|output|async move{restore_sql_to_file(store,job_id,database,point,destination,dest_credentials,output).await;}).await;
         }
 
         Request::ListSqlConnections => {

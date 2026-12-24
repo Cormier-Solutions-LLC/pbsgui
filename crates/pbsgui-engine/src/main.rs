@@ -37,6 +37,7 @@ mod pbs_setup;
 mod port_access;
 mod relay;
 mod restore;
+mod tasks;
 mod scheduler;
 #[cfg(windows)]
 mod service;

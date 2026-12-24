@@ -70,7 +70,7 @@
   window.FormDialogs = {open, close, register, closeAll};
   window.addEventListener("DOMContentLoaded", () => {
     register($("run"),{title:"Job run log"});
-    const restoreRecord=register($("rtarget-modal"),{title:"Restore target",onClose:()=>{if(typeof cancelRestoreTarget==='function')cancelRestoreTarget();}});
+    const restoreRecord=register($("rtarget-modal"),{title:"Restore SQL database",onClose:()=>{if(typeof cancelRestoreTarget==='function')cancelRestoreTarget();window.SqlRestoreWizard?.cancel();}});
     if(restoreRecord){restoreRecord.dialog.classList.add("settings-editor","restore-target-dialog");$("rtarget-actions").classList.remove("hidden");restoreRecord.dialog.append($("rtarget-actions"));}
     const editorRecord=register($("editor"), {autoOpen:true,onClose:()=>{if(typeof editing!=="undefined")editing=null;}});
     if(editorRecord){editorRecord.dialog.classList.add("settings-editor");editorRecord.dialog.append($("job-editor-actions"));}

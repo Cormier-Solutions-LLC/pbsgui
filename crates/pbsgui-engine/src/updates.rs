@@ -486,12 +486,12 @@ fn install_directory() -> anyhow::Result<PathBuf> {
     Ok(directory)
 }
 fn describe_blockers(active:&[pbsgui_ipc::RunningJob],restore:bool)->Vec<String> {
-    let mut reasons:Vec<String>=active.iter().map(|run|format!("backup job {} is running: {}",run.job_id,run.message)).collect();
+    let mut reasons:Vec<String>=active.iter().map(|run|format!("{} is running: {}",run.name.as_deref().unwrap_or(&run.job_id),run.message)).collect();
     if restore {reasons.push("an application configuration restore is staged; restart the engine to apply it".into());}
     reasons
 }
 fn installation_blockers()->Vec<String> {
-    describe_blockers(&crate::backup::running_snapshot(),crate::configuration::restore_pending())
+    {let mut active=crate::backup::running_snapshot();active.extend(crate::tasks::running());describe_blockers(&active,crate::configuration::restore_pending())}
 }
 fn describe_pending_recovery(pending:&[Value])->Vec<String> {
     pending.iter().map(|operation|format!("SQL backup {} (job {}, operation {}) awaits {}. Staged files and recovery records are preserved across updates; resume the job afterward.",operation["database"].as_str().unwrap_or("unknown"),operation["job_id"].as_str().unwrap_or("unknown"),operation["operation"].as_str().unwrap_or("unknown"),if operation["completed"]==true {"upload/confirmation"}else{"SQL completion verification"})).collect()

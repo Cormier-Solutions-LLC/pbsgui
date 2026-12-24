@@ -1338,6 +1338,32 @@ button.running {
 .restore-credentials-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
 .restore-warning { padding:12px; border:1px solid var(--warn); border-radius:6px; color:var(--warn); overflow-wrap:anywhere; }
 @media (max-width:640px) { .restore-credentials-grid { grid-template-columns:minmax(0,1fr); } }
+.restore-wizard-steps { display:flex; flex-wrap:wrap; gap:8px; }
+.restore-wizard-steps button { font-size:12px; }
+.restore-wizard-steps [aria-current="step"] { color:var(--accent); border-color:var(--accent); }
+.restore-target-form section { min-width:0; }
+.restore-target-form section > label,.restore-target-form section > div > label { margin-block:14px; }
+.restore-file-paths { padding:12px; border:1px solid var(--border); border-radius:6px; overflow-wrap:anywhere; }
+.restore-file-paths p,.restore-review p { margin-block:8px; }
+.restore-folder-browser { border:1px solid var(--border); padding:14px; margin-top:16px; border-radius:6px; }
+.restore-folder-browser .actions { flex-wrap:wrap; }
+#rw-directory-list { display:flex; flex-direction:column; align-items:flex-start; gap:6px; max-height:220px; overflow:auto; margin-top:12px; }
+.restore-parameter { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr); gap:12px; margin-block:12px; }
+.restore-review { padding:14px; margin-top:16px; border:1px solid var(--warn); border-radius:6px; overflow-wrap:anywhere; }
+.tasks-filters { display:grid; grid-template-columns:minmax(160px,2fr) repeat(4,minmax(120px,1fr)); gap:12px; margin-block:16px; }
+.tasks-filters label { margin:0; min-width:0; }
+.tasks-grid { overflow:auto; max-height:65dvh; border:1px solid var(--border); border-radius:8px; }
+.tasks-grid table { table-layout:fixed; width:100%; min-width:900px; border-collapse:collapse; }
+.tasks-grid th,.tasks-grid td { padding:10px; text-align:left; border-bottom:1px solid var(--border); }
+.tasks-grid th { position:sticky; top:0; z-index:1; background:var(--panel); white-space:nowrap; }
+.tasks-grid th:first-child { width:180px; }.tasks-grid th:nth-child(2) { width:125px; }.tasks-grid th:nth-child(3) { width:120px; }.tasks-grid th:nth-child(4) { width:190px; }.tasks-grid th:nth-child(5) { width:100px; }.tasks-grid th:last-child { width:100px; }
+.task-date { white-space:nowrap; }.task-name,.task-result { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.task-row-actions { position:sticky; right:0; white-space:nowrap; background:var(--panel); }
+.task-icon { display:inline-flex; align-items:center; justify-content:center; padding:6px; margin-inline:2px; }
+.tasks-pager { display:flex; align-items:center; justify-content:flex-end; gap:12px; padding-top:12px; }
+#task-details-content { overflow-wrap:anywhere; }#task-details-content pre { white-space:pre-wrap; }
+@media(max-width:860px){.tasks-filters{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:640px){.restore-parameter{grid-template-columns:minmax(0,1fr);}.tasks-filters{grid-template-columns:minmax(0,1fr);}}
 .settings-original-save { display:none !important; }
 .settings-tab-pane > h3:first-child { margin-top:0; }
 .settings-status:empty { display:none; }
@@ -1524,3 +1550,18 @@ main.content {min-height:0;margin-bottom:var(--running-dock-height,0px);padding-
 #sql-discovery .settings-editor-footer { position:sticky; bottom:0; margin-top:20px; }
 
 #remote-service-form .cui-wizard-progress { grid-template-columns:repeat(3,minmax(0,1fr)); }
+
+.task-name .task-value,.task-result .task-value { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+@media(max-width:640px){
+ .tasks-grid table,.tasks-grid tbody,.tasks-grid tr,.tasks-grid td{display:block;min-width:0;width:100%}
+ .tasks-grid thead{display:none}.tasks-grid tr{border-bottom:2px solid var(--border);padding:10px 0}
+ .tasks-grid td{display:grid;grid-template-columns:76px minmax(0,1fr);gap:8px;border:0;box-sizing:border-box;padding:5px 10px}
+ .tasks-grid td::before{content:attr(data-label);color:var(--muted);font-size:.85rem}
+ .tasks-grid .task-row-actions{display:flex;justify-content:flex-end;position:static}.task-row-actions::before{display:none}
+ .task-value{min-width:0;overflow:hidden;text-overflow:ellipsis}.tasks-pager{flex-wrap:wrap;justify-content:center}
+}
+
+.restore-target-form [hidden] { display:none !important; }
+
+.tasks-grid th:last-child { position:sticky; right:0; z-index:2; }
+#tasks-view .view-header { display:flex; align-items:center; justify-content:space-between; gap:12px; }

@@ -5,9 +5,9 @@
   const native = window.__TAURI__?.core;
 
   class Channel { onmessage = () => {}; }
-  const STREAMING = new Set(["run_job", "restore", "restore_sql", "restore_sql_to_file"]);
+  const STREAMING = new Set(["run_job", "run_sql_restore_wizard", "restore", "restore_sql", "restore_sql_to_file"]);
   const COMMANDS = new Set([
-    "get_reports", "get_storage_report", "get_component_versions", "get_job_pauses", "pause_job", "resume_job", "get_logging", "save_logging", "test_syslog", "cleanup_logs", "list_jobs", "reset_job_backups", "get_job_history", "get_job_run_log", "save_job", "delete_job", "run_job", "cancel_job", "cancel_job_with_options", "list_running",
+    "list_tasks", "sql_restore_wizard", "run_sql_restore_wizard", "get_reports", "get_storage_report", "get_component_versions", "get_job_pauses", "pause_job", "resume_job", "get_logging", "save_logging", "test_syslog", "cleanup_logs", "list_jobs", "reset_job_backups", "get_job_history", "get_job_run_log", "save_job", "delete_job", "run_job", "cancel_job", "cancel_job_with_options", "list_running",
     "list_snapshots", "list_files", "restore", "discover_sql", "probe_sql", "check_sql", "preview_sql_certificate",
     "list_sql_snapshots", "get_sql_restore_window", "restore_sql", "restore_sql_to_file",
     "list_sql_connections", "save_sql_connection", "delete_sql_connection", "list_relay_agents",
@@ -158,6 +158,7 @@
       case "configuration_backup": return reply.view;
       case "tls_settings": case "sql_backup_settings": return reply;
       case "integrations": case "engine_control": case "web_host_settings": return reply.view;
+      case "task_view": case "sql_restore_wizard_view": return reply.view;
       case "updates": return reply.view;
       case "sql_provision_preview": return reply.view;
       case "sql_provisioned": return reply;
