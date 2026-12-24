@@ -6,7 +6,7 @@ async function page(role="admin"){
  const element=()=>({value:"",checked:false,disabled:false,textContent:"",innerHTML:"",children:[],classList:{toggle(){},remove(){},contains(){return false;}},replaceChildren(...values){this.children=values;},append(...values){this.children.push(...values);}});
  const el=id=>{if(!elements.has(id))elements.set(id,element());return elements.get(id);};
  const view={repository:"https://github.com/sol1/pbsgui",current_version:"core.19",server_time:"2026-12-17T03:00:00-06:00[America/Chicago]",checked_at:0,can_install:true,downloaded:true,installing:false,available:{tag:"v0.0.1"},message:"Ready",settings:{enabled:true,check_interval_minutes:360,include_prereleases:true,auto_download:false,auto_install:false,install_window_minutes:120,schedule:{type:"daily",hour:3,minute:0}}};
- const context=vm.createContext({console,Date,document:{hidden:false,getElementById:el,createElement:element,createTextNode:text=>({textContent:text})},window:{SettingsEditors:{update:value=>notices.push(value),loaded(){},saved(){}},confirm:()=>true,addEventListener:(name,handler)=>events[name]=handler,pbsgui:{user:{role},ready:Promise.resolve(),invoke:async(name,args)=>{calls.push({name,args:structuredClone(args)});return name==="list_sql_pending"?[{database:"ARGOSY_SITE",completed:false,bytes:0,operation:"fixture-operation"}]:structuredClone(view);}}},setInterval:handler=>events.poll=handler});
+ const context=vm.createContext({console,Date,URL,document:{hidden:false,getElementById:el,createElement:element,createTextNode:text=>({textContent:text})},window:{SettingsEditors:{update:value=>notices.push(value),loaded(){},saved(){}},confirm:()=>true,addEventListener:(name,handler)=>events[name]=handler,pbsgui:{user:{role},ready:Promise.resolve(),invoke:async(name,args)=>{calls.push({name,args:structuredClone(args)});return name==="list_sql_pending"?[{database:"ARGOSY_SITE",completed:false,bytes:0,operation:"fixture-operation"}]:structuredClone(view);}}},setInterval:handler=>events.poll=handler});
  vm.runInContext(fs.readFileSync(require.resolve("../updates.js"),"utf8"),context);events.DOMContentLoaded();await new Promise(done=>setImmediate(done));
  return {el,calls,events,view,notices,flush:()=>new Promise(done=>setImmediate(done))};
 }
@@ -33,7 +33,7 @@ test("update repository edits are saved and version numbers link to release note
  const app=await page();app.el("updates-repository").value="another-owner/pbsgui";
  app.el("updates-form").onsubmit({preventDefault(){}});await app.flush();assert.equal(app.calls.at(-1).args.settings.repository,"another-owner/pbsgui");
  const versions=app.el("updates-version").children.filter(x=>x.children?.length);
- assert.equal(versions.length,2);assert.match(versions[0].children[0].href,/github.com.*releases/);assert.match(versions[1].children[0].href,/releases\/tag\/v0.0.1/);
+ assert.equal(versions.length,2);assert.equal(versions[0].children[0].href,"https://github.com/sol1/pbsgui/releases");assert.equal(versions[1].children[0].href,"https://github.com/sol1/pbsgui/releases/tag/v0.0.1");
 });
 
 test("idle installation is an explicit option and one-click update uses a single ordered engine request",async()=>{
@@ -60,4 +60,18 @@ test("relay auto-updates default on and can be saved off independently",async()=
  app.el("updates-relays-asap").checked=false;
  app.el("updates-form").onsubmit({preventDefault(){}});await app.flush();
  assert.equal(app.calls.at(-1).args.settings.update_relay_agents_asap,false);
+});
+
+
+test("update links reject executable schemes, spoofed hosts and cross-repository release paths",async()=>{
+ for(const source of ["javascript:alert(1)","https://github.com.attacker.invalid/owner/repo","https://user:pass@github.com/owner/repo","http://github.com/owner/repo","https://github.com/owner/repo/extra"]){
+  const app=await page();app.view.repository=source;app.view.current_changelog="javascript:alert(1)";app.events.poll();await app.flush();
+  assert.equal(app.el("updates-repository-link").href,"https://github.com/sol1/pbsgui/releases");
+  assert.equal(app.el("updates-version").children[0].children[0].href,"https://github.com/sol1/pbsgui/releases");
+ }
+ for(const url of ["data:text/html,unsafe","https://github.com.attacker.invalid/owner/repo/releases","https://github.com/elsewhere/repo/releases","https://github.com/owner/repo/releases-malicious","https://user:pass@github.com/owner/repo/releases"]){
+  const app=await page();app.view.repository="https://github.com/owner/repo";app.view.current_changelog=url;app.events.poll();await app.flush();
+  assert.equal(app.el("updates-version").children[0].children[0].href,"https://github.com/owner/repo/releases");
+ }
+ const app=await page();app.view.repository="https://github.com/owner/repo";app.view.current_changelog="https://github.com/owner/repo/releases/tag/v1.2.3";app.events.poll();await app.flush();assert.equal(app.el("updates-version").children[0].children[0].href,app.view.current_changelog);
 });
