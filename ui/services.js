@@ -19,6 +19,10 @@
     const hostname=String(location.hostname||"").replace(/^\[|\]$/g,"");
     if(!$("services-address").value&&window.pbsgui.web&&hostname&&!['localhost','127.0.0.1','::1'].includes(hostname))$("services-address").value=`${hostname.includes(":")?`[${hostname}]`:hostname}:${view.port}`;
     const version=String(view.build||"").split(" ")[0];
+    const pushAll=$("services-push-all");
+    pushAll.classList.toggle("hidden",role()!=="admin");
+    pushAll.disabled=!view.agents.some(a=>a.connected&&a.managed&&String(a.version||"").split(" ")[0]!==version);
+    pushAll.onclick=()=>window.RelayUpgradeBatch?.open(view.agents,version);
     const link=$("services-installer");
     if(/^\d+\.\d+\.\d+-cs\.rc\.\d+$/.test(version)){
       link.href=`https://github.com/Cormier-Solutions-LLC/pbsgui/releases/download/v${version}/pbsgui-service_${version}_x64-setup.exe`;

@@ -53,3 +53,28 @@ the target before retrying; an installation is never automatically replayed.
 The initial push path requires an existing managed relay in the protected
 `Program Files\PBSGui` service location, an elevated remote administrator token,
 and working WinRM. It does not enable remoting or relax UAC/security policies.
+
+### Push upgrade all
+
+Use **Relay agents > Push upgrade all** to review up to 64 relays with one set of
+one-time Windows administrator credentials. Older connected managed relays are
+selected by default. Offline, unmanaged, current, newer and unknown versions are
+listed with a skip reason. Edit each server's DNS name if needed; domain Kerberos
+requires its full DNS name. Use separate batches for servers needing different
+credentials.
+
+**Verify access** inspects each selected server without installing anything.
+Failed access checks are excluded; review the per-server results, then confirm
+**Push upgrades** for the ready relays. The controller prepares one verified
+package and upgrades relays sequentially in a single idle maintenance window.
+One failed relay does not prevent the remaining reviewed relays from being
+attempted. A relay is successful only after it reconnects at the controller
+version. Host, enrollment and executable identities are checked again before
+each installation.
+
+The queue continues when the dialog or browser closes. Individual results and
+the batch summary are retained in **Tasks**. Windows credentials are held only
+in the engine's current attempt and are never persisted. Restarting the controller
+interrupts the queue; inspect Tasks and the relays before submitting another
+batch. Failed installations are never replayed automatically. Existing
+configuration, protection keys, enrollment and staged backups are preserved.

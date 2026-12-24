@@ -152,6 +152,13 @@ fn service_enrollment_requires_admin_while_config_can_manage_setup_and_readonly_
     assert!(allowed(UserRole::Admin, &update));
     assert!(!allowed(UserRole::Config, &update));
     assert!(!allowed(UserRole::ReadOnly, &update));
+    let batch = Request::InstallRemoteServiceUpgrades {
+        upgrades: vec![],
+        confirmed: true,
+    };
+    assert!(allowed(UserRole::Admin, &batch));
+    assert!(!allowed(UserRole::Config, &batch));
+    assert!(!allowed(UserRole::ReadOnly, &batch));
     let status = Request::GetRemoteServiceInstall {
         id: "fixture".into(),
     };
