@@ -529,7 +529,6 @@ fn apply_pending_at(root: &Path) -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const PASS: &str = "fixture recovery password";
     #[test]
     #[cfg_attr(
         windows,
@@ -569,6 +568,7 @@ mod tests {
     }
     #[test]
     fn encrypted_backup_roundtrip_keeps_credentials_private_and_rejects_damage() {
+        let password = pbsgui_core::accounts::random_secret();
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(
             dir.path().join("settings.json"),
@@ -576,9 +576,9 @@ mod tests {
         )
         .unwrap();
         crate::secrets::set("configuration-test:secret", "private-token").unwrap();
-        let data = export_at(dir.path(), PASS).unwrap();
+        let data = export_at(dir.path(), &password).unwrap();
         assert!(!data.contains("private-config") && !data.contains("private-token"));
-        let snapshot = open(&data, PASS).unwrap();
+        let snapshot = open(&data, &password).unwrap();
         assert_eq!(
             snapshot.credentials["configuration-test:secret"],
             "private-token"
@@ -589,11 +589,12 @@ mod tests {
         let last = bytes.len() - 1;
         bytes[last] ^= 1;
         envelope.data = STANDARD.encode(bytes);
-        assert!(open(&serde_json::to_string(&envelope).unwrap(), PASS).is_err());
+        assert!(open(&serde_json::to_string(&envelope).unwrap(), &password).is_err());
         crate::secrets::delete("configuration-test:secret").unwrap();
     }
     #[test]
     fn restored_configuration_rebases_tls_and_imports_credentials_into_a_different_directory() {
+        let password = pbsgui_core::accounts::random_secret();
         let destination = tempfile::tempdir().unwrap();
         let key = "configuration-test:restored-secret";
         let mut snapshot = Snapshot {
@@ -632,7 +633,7 @@ mod tests {
             ),
         );
         let record = Pending {
-            data: seal(&snapshot, PASS).unwrap(),
+            data: seal(&snapshot, &password).unwrap(),
             resume_schedules: false,
         };
         std::fs::write(destination.path().join("obsolete.json"), "{}").unwrap();
@@ -647,7 +648,7 @@ mod tests {
             serde_json::to_vec(&record).unwrap(),
         )
         .unwrap();
-        crate::secrets::set(PASSWORD, PASS).unwrap();
+        crate::secrets::set(PASSWORD, &password).unwrap();
         apply_pending_at(destination.path()).unwrap();
         assert!(!destination.path().join(PENDING).exists());
         assert!(!destination.path().join("obsolete.json").exists());
@@ -687,6 +688,7 @@ mod tests {
     }
     #[test]
     fn archives_reject_traversal_runtime_state_and_symbolic_links() {
+        let password = pbsgui_core::accounts::random_secret();
         for name in [
             "../outside",
             "/absolute",
@@ -707,16 +709,17 @@ mod tests {
             files: BTreeMap::from([("admin-recovery.json".into(), STANDARD.encode("{}"))]),
             credentials: BTreeMap::new(),
         };
-        assert!(open(&seal(&snapshot, PASS).unwrap(), PASS).is_err());
+        assert!(open(&seal(&snapshot, &password).unwrap(), &password).is_err());
         #[cfg(unix)]
         {
             let dir = tempfile::tempdir().unwrap();
             std::os::unix::fs::symlink("/etc/passwd", dir.path().join("credentials")).unwrap();
-            assert!(export_at(dir.path(), PASS).is_err());
+            assert!(export_at(dir.path(), &password).is_err());
         }
     }
     #[test]
     fn imported_store_signatures_use_the_archived_key_and_reject_mismatched_credentials() {
+        let password = pbsgui_core::accounts::random_secret();
         let credentials = BTreeMap::from([("store-hmac".into(), STANDARD.encode([7u8; 32]))]);
         let bytes = sign_value(&serde_json::json!([]), &credentials).unwrap();
         let mut snapshot = Snapshot {
@@ -727,10 +730,10 @@ mod tests {
             files: BTreeMap::from([("jobs.json".into(), STANDARD.encode(bytes))]),
             credentials,
         };
-        assert!(open(&seal(&snapshot, PASS).unwrap(), PASS).is_ok());
+        assert!(open(&seal(&snapshot, &password).unwrap(), &password).is_ok());
         snapshot
             .credentials
             .insert("store-hmac".into(), STANDARD.encode([9u8; 32]));
-        assert!(open(&seal(&snapshot, PASS).unwrap(), PASS).is_err());
+        assert!(open(&seal(&snapshot, &password).unwrap(), &password).is_err());
     }
 }

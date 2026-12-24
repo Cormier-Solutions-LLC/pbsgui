@@ -66,10 +66,10 @@ jobs:
           RUSTFLAGS: '-C target-feature=+crt-static'
         run: cargo build --locked --release -p pbsgui-engine -p pbsgui-web -p pbsgui-cli
       - name: Package Server Core
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && github.repository != 'Cormier-Solutions-LLC/pbsgui'
         shell: pwsh
         run: ./scripts/build-server-core.ps1 -SkipBuild -Version $env:GITHUB_SHA
-      - name: Build selectable Windows installer and unified ZIP
+      - name: Build selectable Windows installer
         if: runner.os == 'Windows'
         shell: pwsh
         env:
@@ -86,16 +86,25 @@ jobs:
           $short=$env:GITHUB_SHA.Substring(0,7)
           $base=(Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
           ./scripts/Export-WindowsInstaller.ps1 -Version "$base-headless.$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT-g$short" -Variant Online
-          ./scripts/build-server-core.ps1 -SkipBuild -IncludeDesktop -Version $env:GITHUB_SHA
-          ./scripts/build-service.ps1 -SkipBuild -Version "$base-headless.$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT-g$short"
+          if ($env:GITHUB_REPOSITORY -ne 'Cormier-Solutions-LLC/pbsgui') {
+            ./scripts/build-server-core.ps1 -SkipBuild -IncludeDesktop -Version $env:GITHUB_SHA
+          }
+          ./scripts/build-service.ps1 -SkipBuild -SkipArchive:($env:GITHUB_REPOSITORY -eq 'Cormier-Solutions-LLC/pbsgui') -Version "$base-headless.$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT-g$short"
       - name: Test native Windows package lifecycle and HTTPS
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && github.repository != 'Cormier-Solutions-LLC/pbsgui'
         shell: pwsh
         run: |
           foreach ($package in Get-ChildItem dist/*.zip) {
             pwsh -NoProfile -File ./scripts/Test-Operational.ps1 -Profile Package -PackagePath $package.FullName -OutputDirectory "artifacts/operational/$($package.BaseName)"
             if ($LASTEXITCODE -ne 0) { throw 'Package verification failed.' }
           }
+      - name: Test fork installer payloads and native lifecycle
+        if: runner.os == 'Windows' && github.repository == 'Cormier-Solutions-LLC/pbsgui'
+        shell: pwsh
+        run: |
+          $short=$env:GITHUB_SHA.Substring(0,7)
+          $base=(Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          ./scripts/Test-CsRelease.ps1 -Version "$base-headless.$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT-g$short"
       - name: Upload operational reports
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
