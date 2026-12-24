@@ -1,0 +1,759 @@
+{
+  "12b27743f1d2ad114e95596f67f7bc0758e7978e": {
+    "layers": [
+      2
+    ],
+    "subject": "Add a configurable web interface for Windows Server Core",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "9f82f06e5b2f39d7d45eaf0de6d1251eb8c59a02": {
+    "layers": [
+      2
+    ],
+    "subject": "Validate HTTP/2 authority for HTTPS browser access",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "b6be05398ffde4128d623ee06f7890ac0be1d5d1": {
+    "layers": [
+      3
+    ],
+    "subject": "Add a complete interactive and scriptable backup CLI",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "33349e422c45c1bcba4b4217c0b8dfa3f97588c7": {
+    "layers": [
+      4
+    ],
+    "subject": "Add operational recovery checks and fix precise change detection",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "56e7823ee041d7b3bb1e37cbe831b77e320f76b5": {
+    "layers": [
+      4
+    ],
+    "subject": "Document Server Core setup, configuration, CLI and operational validation",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "1980a2233feb6066295171f51692ce74bfc526c3": {
+    "layers": [
+      5
+    ],
+    "subject": "Add selectable desktop, web and CLI installation with optional PATH and firewall setup",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "47174bd6211aa84d129ab5fe178f68843be3f0d7": {
+    "layers": [
+      6
+    ],
+    "subject": "Remediate dependency advisories and add repeatable security scans",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "1026905ccbc050f788fcbd7923d1d28cf2b2e910": {
+    "layers": [
+      6
+    ],
+    "subject": "Preserve full source scan evidence while enforcing security thresholds",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "f65934451caa6c80998a2545042ef538af6607d5": {
+    "layers": [
+      6
+    ],
+    "subject": "Document the final dependency warnings and successful security gates [skip ci]",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "aeb8b316f8cc3904568b4f78351e98d6f9a1cbf7": {
+    "layers": [
+      6
+    ],
+    "subject": "Isolate Windows PowerShell module loading in privileged installer processes",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "a8e14beb5c17e44180dddc55b38bc16780909e14": {
+    "layers": [
+      6
+    ],
+    "subject": "Resolve all ten dependency advisories and repair package CI status",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "fef1a51aa56baf29e8550268b5c56a32d7f7c88e": {
+    "layers": [
+      6
+    ],
+    "subject": "Run authentication regressions with an independent locked manifest",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "1c8bee83e60c324f664a506b3ae848ba7e8e8ab7": {
+    "layers": [
+      7
+    ],
+    "subject": "Make web TLS optional and add machine certificates and port diagnostics",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "2063e5fb848df3226b20b2dfbc0017abe204f7c8": {
+    "layers": [
+      8,
+      10
+    ],
+    "subject": "Add engine port access choices and guarded Windows Firewall setup",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "d9ccd5d2d3287f40771d77ce86a64ddfcc208c6d": {
+    "layers": [
+      9
+    ],
+    "subject": "Add local uninstall, full wipe and optional WinRM maintenance",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "5286555d0ae2ea56f34ca86dc934f27d00049141": {
+    "layers": [
+      9
+    ],
+    "subject": "Remove PBSGui-created WinRM firewall access during uninstall",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "0fde03a216c219e4e2497e031bc8bebeb590f7eb": {
+    "layers": [
+      10
+    ],
+    "subject": "Prepare Cormier Core 3 release documentation",
+    "classification": "fork release metadata or alert disposition excluded; generic hunks retained only where applicable"
+  },
+  "1f71f9d142faab976d85bc21200e96dfdde46b70": {
+    "layers": [
+      10
+    ],
+    "subject": "Add web host settings and fix HTTP form identifiers",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "dd43eaf0eee90cebfc5e9db9670317320274ce27": {
+    "layers": [
+      10
+    ],
+    "subject": "Verify web settings in packaged HTTP and HTTPS hosts",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "33df7e67b5e905bc60dcfb9e5586682228513373": {
+    "layers": [
+      10
+    ],
+    "subject": "Exercise managed web restart in interoperability tests",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "adace43ea9eeaed6d85d650614ec36ea3663e984": {
+    "layers": [
+      11
+    ],
+    "subject": "Preserve full versions in Windows installer filenames",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "aae13cf79873219c74df62a32da0ec656e72140a": {
+    "layers": [
+      12
+    ],
+    "subject": "Add explicit SQL certificate acceptance for expedited Core 5",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "7cdb7aaca2b51cd9c4d7c03e75bdd259b469f048": {
+    "layers": [
+      13
+    ],
+    "subject": "Add guided PBS setup and Core 6 configuration tools",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "93ac1a800364c55465d076268e6ebc484686e3a2": {
+    "layers": [
+      14
+    ],
+    "subject": "Identify the Cargo directory-list secret scan false positive",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "c19bf59c5b44024c02cf99c082573a8f75a97988": {
+    "layers": [
+      14
+    ],
+    "subject": "Enforce local accounts across application interfaces",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "4adc304721559d8e0f322bef18dd04dfa80373d2": {
+    "layers": [
+      15
+    ],
+    "subject": "Add native SQL staging and scoped backup credential setup",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "45a6e609f0bc3fb945011811208d6f0a85e78290": {
+    "layers": [
+      15
+    ],
+    "subject": "Verify account and native SQL workflows for Core 10",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "f31fba5bf20718179f84660450c6ff05a69df754": {
+    "layers": [
+      15
+    ],
+    "subject": "Fix platform qualification and confine foreground test instances",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "7c8777518596d463132a441ae3c68be87f8fc0d0": {
+    "layers": [
+      15
+    ],
+    "subject": "Allow safe connection recovery for pending SQL backups",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "4c77c9389ef2ffdcb738785a7acd3617616f721f": {
+    "layers": [
+      15
+    ],
+    "subject": "Display native desktop sign-in errors clearly",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "feb4de7f8fb6f166e5b95570816272e9fe109673": {
+    "layers": [
+      16
+    ],
+    "subject": "Restrict firewall cleanup to verified PBSGui rules",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "68a409eac3649a496a91d1e706f509050223a6d5": {
+    "layers": [
+      17
+    ],
+    "subject": "Split SQL-host backup services from PBSGui management",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "a17ad64e030519fd786e66078aba75beb62bea97": {
+    "layers": [
+      17
+    ],
+    "subject": "Isolate installer test configuration on every platform",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "470966cc2836fd45b3589df093f4f58085544c83": {
+    "layers": [
+      17
+    ],
+    "subject": "Use native PowerShell modules for the staging ACL fixture",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "e7160abc2df691bce14dc298786bc3d433d5b9f9": {
+    "layers": [
+      17
+    ],
+    "subject": "Preserve literal paths in the native ACL test script",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "9f2cfa3156126010ae6ee270b0d51e20d59775a1": {
+    "layers": [
+      18
+    ],
+    "subject": "Authenticate PBSGui users through Proxmox VE realms",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "1e300e5a92c6560381fbd674e5a19903e43bbd7f": {
+    "layers": [
+      18
+    ],
+    "subject": "Display Proxmox members with their assigned application roles",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "eab4e820b6c889e931ccb14f4ff27466cf3888e4": {
+    "layers": [
+      18
+    ],
+    "subject": "Block Proxmox credentials before browser transmission over HTTP",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "2f331d99d02126458daa313d78b8f1cd3db3f7b6": {
+    "layers": [
+      18
+    ],
+    "subject": "Require HTTPS for explicit realm identities before provider setup",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "8fd7c6592e72ddac356b578eff66fcd6eb0d9c40": {
+    "layers": [
+      18
+    ],
+    "subject": "Use canonical identities returned by Proxmox realms",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "fae514b849f4e1ebe84167567dff05ccef0e16bd": {
+    "layers": [
+      19
+    ],
+    "subject": "Fix SQL provisioning checks and prompt for discovered replicas",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "1215c74f9b3dcf6be73bf294bc7511ec6bf4b931": {
+    "layers": [
+      20
+    ],
+    "subject": "Prepare Core 14 release notes",
+    "classification": "fork release metadata or alert disposition excluded; generic hunks retained only where applicable"
+  },
+  "e6785e2a132998bd47674e118eefb582ee9fbecd": {
+    "layers": [
+      20
+    ],
+    "subject": "Restore local administration and add encrypted configuration recovery",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "7efc093ec38192f642793c251dc6d9584299b870": {
+    "layers": [
+      20
+    ],
+    "subject": "Update IPC transport fixture for configuration recovery",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "b44171f18b7aa2f1bbc028dc7bc0a03b01c98aa8": {
+    "layers": [
+      21
+    ],
+    "subject": "Require database grants only on writable SQL primaries",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "3d8cc1c00e89cc354ce1a4a657914bff3ec99d72": {
+    "layers": [
+      21
+    ],
+    "subject": "Generate complex passwords for SQL metadata certificates",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "c972b283556bad04f5fc28cbb28a896a0043ce54": {
+    "layers": [
+      21
+    ],
+    "subject": "Repair Always On metadata access and add global TLS certificate policy",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "86ccaf1c6a033583ae5dea1466e7ec7beec791ad": {
+    "layers": [
+      22
+    ],
+    "subject": "Add scheduled GitHub application updates",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "6fb3770c48be1d09fbe1c8cd0a7d282346dd4fe6": {
+    "layers": [
+      22
+    ],
+    "subject": "Fix updater test exit status and allow tagged release recovery",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "b30c3b6cbbcc0dae3c64cce819b188beb61895d8": {
+    "layers": [
+      22
+    ],
+    "subject": "Publish release assets in drafts before immutable publication",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "8371d42d2b293cc6e6b025361b09f7eeb8edde40": {
+    "layers": [
+      22
+    ],
+    "subject": "Discard cached installer outputs before packaging a new version",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "d91234b72a0b9163e78595a2e31c0e87048c6f86": {
+    "layers": [
+      23
+    ],
+    "subject": "Create SECURITY.md for security policy and reporting",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "81a33a41943cf5faeb0e03643e29cab4a1edb284": {
+    "layers": [
+      24
+    ],
+    "subject": "Fix nested installer extraction and show guided SQL setup by default",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "3858bb4cec0d3c126f4ccf897523dc95192f98ba": {
+    "layers": [
+      25
+    ],
+    "subject": "Allow native SQL backups to outlast the normal command timeout",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "ed8a5fe0f5199980c0a81f617c68ea35a739af26": {
+    "layers": [
+      26
+    ],
+    "subject": "Move setup forms into modal wizards and correct job cancellation state",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "d66b742020bdcfb1de910c752fdf616d3aeb60a6": {
+    "layers": [
+      26
+    ],
+    "subject": "Correct SQL authentication guidance for restricted backup accounts",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "25fe7be539c099a47b54e9924b0fb11a1cdecd72": {
+    "layers": [
+      27
+    ],
+    "subject": "Add scheduled recovery backups and runtime settings",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "0c63c1bc148098d2d037495c9a923d866c4f05d7": {
+    "layers": [
+      27
+    ],
+    "subject": "Preserve recovery credentials when schedule persistence fails",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "edbf662870d710e7e6fe6c493b0a1e46fba0e47d": {
+    "layers": [
+      28
+    ],
+    "subject": "Unify settings editors and add job history",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "f284d11287ab2fda1f1293830b9cca5207937d01": {
+    "layers": [
+      29
+    ],
+    "subject": "Preserve backup schedules when work is deferred",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "4673a16cd3973dd70d1c3273765db78d95af0fc3": {
+    "layers": [
+      30
+    ],
+    "subject": "Restore listener firewall and certificate settings in desktop",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "5a66827afdf4bc1ba8a85820ff798c7669c6448c": {
+    "layers": [
+      31
+    ],
+    "subject": "Move notifications into Settings and add guided integrations and user management",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "f4e578b1fdac5d4bbd987a4dfef7d3a48764edc3": {
+    "layers": [
+      32
+    ],
+    "subject": "Unify release versioning and default SQL setup to VDI with staging fallback",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "760d73ec4698ab4a013ae05e19dc71dc57818987": {
+    "layers": [
+      32
+    ],
+    "subject": "Abort failed VDI streams before starting staging fallback",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "7ab9a3ef3b81aa1b9e53f5f11940fb978af6cb46": {
+    "layers": [
+      32
+    ],
+    "subject": "Separate SQL backup options from conditional staging",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "efd635016409b1665e05dbf31b07a75ec2189e63": {
+    "layers": [
+      33
+    ],
+    "subject": "Add email sign-in recovery and admin token help",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "651ea46e7fdd79ea5f871b49debde964f26cdad1": {
+    "layers": [
+      33
+    ],
+    "subject": "Clarify where emailed sign-in links open",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "20be6d95dfc3c21215086bba3ea9b1829677cb27": {
+    "layers": [
+      34
+    ],
+    "subject": "Keep settings and update notices visible across tabs",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "b81f67ea68a8b5b04ac4efb954342fff3349356a": {
+    "layers": [
+      35
+    ],
+    "subject": "Retain engine job logs and expose scoped SQL metadata repair",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "5b87ce5a495ce734e57723a1911cf3abd9dd6a4f": {
+    "layers": [
+      35
+    ],
+    "subject": "Refresh retained SQL completion metadata with one-time credentials",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "1ebdcd9a2f4db8e12878b579c8ccf40ec2380782": {
+    "layers": [
+      36
+    ],
+    "subject": "Allow idle updates while preserving pending SQL recovery",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "2fe64a2a0d469af7015be18c82f7ce929440f059": {
+    "layers": [
+      36
+    ],
+    "subject": "Retain interrupted SQL backups and require a fresh full",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "ad430da39f7a203b7f95ea4bc16f08fc9965c779": {
+    "layers": [
+      36
+    ],
+    "subject": "Recheck SQL completion after observing inactivity",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "6181a7d553c3c0f76e3e069121dbf27e681a41b1": {
+    "layers": [
+      37
+    ],
+    "subject": "Add reviewed job reset and startup readiness to shared interfaces",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "dbcaf2b19964c3ce4ccc7e329a801945b6b6bd27": {
+    "layers": [
+      38
+    ],
+    "subject": "Add configurable job logging and runtime feedback",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "f8eb764e078c414403106cc07bbd11736f0c9b0b": {
+    "layers": [
+      39
+    ],
+    "subject": "Add durable job pause and component version diagnostics",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "b37e25feb6e39a5ba9c89f0449adac45d7039214": {
+    "layers": [
+      40
+    ],
+    "subject": "Add reports, compact live job logs and reviewed staging cleanup",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "8a0d1b6d1f877e35f09c5b312c57a4d3d5ebc46d": {
+    "layers": [
+      41
+    ],
+    "subject": "Add compatible installation and relay update management",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "2ea10c6551810e88a8d58110fefbec965f5c6717": {
+    "layers": [
+      41
+    ],
+    "subject": "Ensure update sign-in clears the previous session during readiness",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "05124b2199b196f75b1d774826fa89ffa40d8423": {
+    "layers": [
+      42
+    ],
+    "subject": "Add reviewed remote service installation and live phase estimates",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "6f81d8f56f1dbdc4ba04a8c2c932549a034c566b": {
+    "layers": [
+      43
+    ],
+    "subject": "Validate update links and resolve reviewed security findings",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "4549572b202eb92f053afd573bff79ab61788bba": {
+    "layers": [
+      43
+    ],
+    "subject": "Record verified GitHub security dispositions",
+    "classification": "fork release metadata or alert disposition excluded; generic hunks retained only where applicable"
+  },
+  "b5e2b36aa8a9e03fdb629023e410816cee728151": {
+    "layers": [
+      44
+    ],
+    "subject": "Repair service certificate enrollment and restore dialog layout",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "46646acb9d0aba5183ff5b7b49a0a99fe5131254": {
+    "layers": [
+      45
+    ],
+    "subject": "Add reviewed SQL restores and durable task history",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "b28123c911f6e0dee1eb103fa39f806686fb0e7b": {
+    "layers": [
+      46
+    ],
+    "subject": "Install only available components with Install all",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "e45d456034777d501f5b332b47e28f8c050a0b98": {
+    "layers": [
+      46
+    ],
+    "subject": "Clear release validation blockers for RC30",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "c681f58c05f20e87159b5f79e2c1674fa29c4102": {
+    "layers": [
+      46
+    ],
+    "subject": "Fix cross-platform recovery validation and CLI regression",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "183cb115ab9b0454b0a371e6d12951a8e8291f84": {
+    "layers": [
+      46
+    ],
+    "subject": "Generate unique recovery-test passwords",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "cb1aa12930be259aeca3b23257868fdcef77ebee": {
+    "layers": [
+      47
+    ],
+    "subject": "Encrypt configuration with a recoverable machine key",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "0ab5ee7769c9cb71174972ae2f0f91580e3429cc": {
+    "layers": [
+      47
+    ],
+    "subject": "Verify machine-key recovery from application backups",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "30458de9d0372ad2e3ee55529f2a14e6b4c20029": {
+    "layers": [
+      47
+    ],
+    "subject": "Fail key recovery validation on either test-suite error",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "e472dd8d72d2bba0207518658389a3c6221bc3f5": {
+    "layers": [
+      47
+    ],
+    "subject": "Verify encrypted account setup and HTTPS listener lifecycle",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "f51b8a08aad41a9034a7e9329e8ef3594e720c2a": {
+    "layers": [
+      47
+    ],
+    "subject": "Tighten native key recovery boundaries",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "927e37bd051c19d266b6dcb913f4158d0d8c7f30": {
+    "layers": [
+      47
+    ],
+    "subject": "Prepare RC31 and clear encryption release validation blockers",
+    "classification": "fork release metadata or alert disposition excluded; generic hunks retained only where applicable"
+  },
+  "98b52f3c58b15c77f23c9f20fafe1a9bd8a97f24": {
+    "layers": [
+      48
+    ],
+    "subject": "Add a show and hide button to password fields",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "bf1f9fe5713ed38b7349e200ca8a5b582944f5ef": {
+    "layers": [
+      48
+    ],
+    "subject": "Use the product prefix for the app icon and brand mark",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "00e192cbafecd472770ffe6fafeabd17e04df08f": {
+    "layers": [
+      49
+    ],
+    "subject": "Clear remaining credential handling alerts",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "a7407493bacca6e318aa224437beeeb2ae001445": {
+    "layers": [
+      49
+    ],
+    "subject": "Restrict fork RC32 releases to online and service installers",
+    "classification": "fork release metadata or alert disposition excluded; generic hunks retained only where applicable"
+  },
+  "b26f66376a46b6f151aaa7c1a32d88caf53511fa": {
+    "layers": [
+      49
+    ],
+    "subject": "Preserve archive update compatibility for other repositories",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "88dcb7940b4384a3656de9537ff2e90def160f47": {
+    "layers": [
+      48
+    ],
+    "subject": "Version password control assets with the release",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "bb3fe502eae8bd03f6daf728dd03b26d992243f3": {
+    "layers": [
+      49
+    ],
+    "subject": "Publish fork drafts using the returned release ID",
+    "classification": "fork release metadata or alert disposition excluded; generic hunks retained only where applicable"
+  },
+  "d170775cd09fb4ef2330adb76765b7250b410f4a": {
+    "layers": [
+      50
+    ],
+    "subject": "Add controller push upgrades for existing relay agents",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "4321004adaccc8e5577092e17e2430cee09cc5db": {
+    "layers": [
+      50
+    ],
+    "subject": "Prepare fork RC33 with relay push upgrades",
+    "classification": "fork release metadata or alert disposition excluded; generic hunks retained only where applicable"
+  },
+  "04a1556e11764abf9146ef1f9869ee4cd8161bf1": {
+    "layers": [
+      51
+    ],
+    "subject": "Add Push upgrade all for relay agents",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "f0273de8a7f8898a33dca3bb682b92eef5c6d5fb": {
+    "layers": [
+      51
+    ],
+    "subject": "Cover relay upgrade batches in the IPC test dispatcher",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "4af9a35ce445b46ccb70517c899b40ea219d8a4b": {
+    "layers": [
+      51
+    ],
+    "subject": "Prepare fork RC34 with bulk relay push upgrades",
+    "classification": "fork release metadata or alert disposition excluded; generic hunks retained only where applicable"
+  },
+  "42d23b9af66abb90e0072ceff6ba693f6861a9b0": {
+    "layers": [
+      52
+    ],
+    "subject": "Prefer online setup installers for automatic updates",
+    "classification": "included; superseded fixes consolidated through the indicated feature snapshot"
+  },
+  "0ca129bd9df95a16a79ee328f4ed820dbfe9d251": {
+    "layers": [
+      52
+    ],
+    "subject": "Prepare fork RC35 with upstream sync and online updates",
+    "classification": "fork release metadata or alert disposition excluded; generic hunks retained only where applicable"
+  }
+}

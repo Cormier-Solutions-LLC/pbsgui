@@ -1,0 +1,64 @@
+{
+  "contribution_tip": "b3b4c9faa8205d9619d3c1b7741bd8362405c20d",
+  "source_reference": "b970e416b328195b82b2e62cc0346fcb691e6ee0",
+  "workspace_typecheck": {
+    "command": "cargo check --workspace --all-targets --locked",
+    "result": "passed"
+  },
+  "workspace_format": {
+    "command": "cargo fmt --all -- --check",
+    "result": "passed"
+  },
+  "ui_tests": {
+    "command": "node --test ui/tests/*.test.cjs",
+    "passed": 198,
+    "failed": 0,
+    "ui_tree": "6b40c66c8169ea688fbbffddc5c872b1b8a76f65"
+  },
+  "powershell_syntax": {
+    "scripts": 29,
+    "result": "passed"
+  },
+  "installer_names": {
+    "command": "scripts/Test-InstallerNames.ps1",
+    "result": "passed"
+  },
+  "release_version_stamping": {
+    "command": "scripts/Test-ReleaseVersion.ps1",
+    "result": "passed",
+    "workspace_packages": 9,
+    "script_tree": "fc0a41f358095d4c700a6d942efcfec785cbcfc4"
+  },
+  "windows_sspi": {
+    "tests": 1,
+    "result": "passed",
+    "head": "6fbb6c4b2da1e1e7bc4916ea19c473b0addc448c"
+  },
+  "upstream_first_pr": {
+    "url": "https://github.com/sol1/pbsgui/pull/8",
+    "head": "6fbb6c4b2da1e1e7bc4916ea19c473b0addc448c",
+    "hosted_checks": {
+      "Linux workspace CI": "passed",
+      "Windows installer build": "passed",
+      "Linux standalone authentication tests": "passed",
+      "Windows SSPI handshake": "passed"
+    }
+  },
+  "lineage": {
+    "direct_parent_layers": 52,
+    "nonempty_layers": 52,
+    "result": "passed"
+  },
+  "merge_controls": {
+    "fork_rule_id": 30455730,
+    "first_layer": "eligible for order check; remains draft",
+    "remaining_layers": 51,
+    "remaining_order_checks": "pending until predecessor merged upstream",
+    "admin_bypass": "explicitly retained for branch maintenance; unused for merging"
+  },
+  "pending": [
+    "Full per-layer hosted CI and security qualification",
+    "Live SQL/PBS backup and restore, Always On failover, VSS and remote service lifecycle checks"
+  ],
+  "deployment": "No releases or deployments performed; no PRs merged."
+}

@@ -1,0 +1,101 @@
+{
+  "id": 30455730,
+  "name": "PBSGui upstream feature stack order",
+  "target": "branch",
+  "source_type": "Repository",
+  "source": "Cormier-Solutions-LLC/pbsgui",
+  "enforcement": "active",
+  "conditions": {
+    "ref_name": {
+      "exclude": [],
+      "include": [
+        "refs/heads/codex/upstream-base",
+        "refs/heads/codex/upstream-01-winauth-rng",
+        "refs/heads/codex/upstream-02-web-host",
+        "refs/heads/codex/upstream-03-cli",
+        "refs/heads/codex/upstream-04-operational-tests",
+        "refs/heads/codex/upstream-05-selectable-installer",
+        "refs/heads/codex/upstream-06-security-maintenance",
+        "refs/heads/codex/upstream-07-listener-tls",
+        "refs/heads/codex/upstream-08-firewall-access",
+        "refs/heads/codex/upstream-09-local-maintenance",
+        "refs/heads/codex/upstream-10-host-settings",
+        "refs/heads/codex/upstream-11-installer-identity",
+        "refs/heads/codex/upstream-12-sql-certificate-review",
+        "refs/heads/codex/upstream-13-pbs-setup",
+        "refs/heads/codex/upstream-14-local-accounts",
+        "refs/heads/codex/upstream-15-native-sql",
+        "refs/heads/codex/upstream-16-firewall-ownership",
+        "refs/heads/codex/upstream-17-sql-host-services",
+        "refs/heads/codex/upstream-18-proxmox-auth",
+        "refs/heads/codex/upstream-19-sql-provisioning",
+        "refs/heads/codex/upstream-20-configuration-recovery",
+        "refs/heads/codex/upstream-21-always-on-metadata",
+        "refs/heads/codex/upstream-22-application-updates",
+        "refs/heads/codex/upstream-23-security-policy",
+        "refs/heads/codex/upstream-24-installer-extraction",
+        "refs/heads/codex/upstream-25-sql-command-timeout",
+        "refs/heads/codex/upstream-26-modal-setup",
+        "refs/heads/codex/upstream-27-scheduled-recovery",
+        "refs/heads/codex/upstream-28-tabbed-settings",
+        "refs/heads/codex/upstream-29-deferred-schedules",
+        "refs/heads/codex/upstream-30-desktop-host-settings",
+        "refs/heads/codex/upstream-31-notifications",
+        "refs/heads/codex/upstream-32-sql-backup-methods",
+        "refs/heads/codex/upstream-33-signin-recovery",
+        "refs/heads/codex/upstream-34-global-notices",
+        "refs/heads/codex/upstream-35-retained-job-logs",
+        "refs/heads/codex/upstream-36-interrupted-sql",
+        "refs/heads/codex/upstream-37-job-reset",
+        "refs/heads/codex/upstream-38-runtime-logging",
+        "refs/heads/codex/upstream-39-durable-job-pause",
+        "refs/heads/codex/upstream-40-reports-storage",
+        "refs/heads/codex/upstream-41-compatible-installation",
+        "refs/heads/codex/upstream-42-remote-service-install",
+        "refs/heads/codex/upstream-43-update-link-security",
+        "refs/heads/codex/upstream-44-service-enrollment",
+        "refs/heads/codex/upstream-45-restore-tasks",
+        "refs/heads/codex/upstream-46-available-components",
+        "refs/heads/codex/upstream-47-configuration-encryption",
+        "refs/heads/codex/upstream-48-password-controls",
+        "refs/heads/codex/upstream-49-credential-boundaries",
+        "refs/heads/codex/upstream-50-relay-push-upgrades",
+        "refs/heads/codex/upstream-51-relay-bulk-upgrades",
+        "refs/heads/codex/upstream-52-online-update-selection"
+      ]
+    }
+  },
+  "rules": [
+    {
+      "type": "required_status_checks",
+      "parameters": {
+        "strict_required_status_checks_policy": false,
+        "do_not_enforce_on_create": false,
+        "required_status_checks": [
+          {
+            "context": "PBSGui upstream merge order"
+          }
+        ]
+      }
+    }
+  ],
+  "node_id": "RRS_lACqUmVwb3NpdG9yec5ZPfABzgHQt7I",
+  "created_at": "2026-12-24T16:00:32.402-06:00",
+  "updated_at": "2026-12-24T16:00:32.429-06:00",
+  "bypass_actors": [
+    {
+      "actor_id": 5,
+      "actor_type": "RepositoryRole",
+      "bypass_mode": "always"
+    }
+  ],
+  "current_user_can_bypass": "always",
+  "_links": {
+    "self": {
+      "href": "https://api.github.com/repos/Cormier-Solutions-LLC/pbsgui/rulesets/30455730"
+    },
+    "html": {
+      "href": "https://github.com/Cormier-Solutions-LLC/pbsgui/rules/30455730"
+    }
+  }
+}
