@@ -4,8 +4,10 @@ PBSGui backs up Windows files and SQL Server databases to Proxmox Backup Server.
 PBSGui includes a standalone web interface, a complete terminal interface and
 repeatable operational validation for headless Windows Server Core use.
 
-adds browser Settings for the listener, TLS, sessions and certificates, and fixes
-SQL/PBS/job creation over HTTP. Core 3's firewall helper, uninstall/full wipe and
+adds guided PBS setup, configured-port firewall commands and deployment identity
+in console/web Settings. It includes Core 5's SQL certificate preview/acceptance
+and uniquely versioned installers, and Core 4's browser Settings and HTTP form fixes.
+Core 3's firewall helper, uninstall/full wipe and
 optional WinRM setup remain available. Use a release package or workflow artifact that
 matches the source revision you intend to test.
 
