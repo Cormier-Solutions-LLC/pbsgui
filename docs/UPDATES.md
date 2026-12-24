@@ -6,6 +6,14 @@ updaters require ZIP assets. RC32 supports verified installer-only releases for
 subsequent updates, remote installation and CLI downloads. See the
 [fork release policy](../.github/FORK-RELEASE.md) for the compatibility transition.
 
+RC35 prefers `pbsgui_<release-version>_x64-setup-online.exe` for automatic app
+updates, relay updates and controller push installation, even when a legacy ZIP
+also exists. For example, RC34 uses `pbsgui_0.0.1_x64-setup-online.exe`;
+RC35 uses its corresponding RC35 asset. This does not pin future updates to RC34.
+The service-only EXE remains available for manual SQL-host installation. Legacy
+ZIP-only repositories remain compatible. A changed selected asset or digest
+invalidates the cached download status before installation.
+
 Open **Settings > Application updates** as a PBSGui administrator. The engine
 checks the published releases in `sol1/pbsgui`; it does not require
 the desktop or web browser to stay open. Checks are enabled every six hours by
