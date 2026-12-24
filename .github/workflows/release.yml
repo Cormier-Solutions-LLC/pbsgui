@@ -227,11 +227,15 @@ jobs:
           tauri build @configs
           if ($LASTEXITCODE -ne 0) { throw 'Offline installer build failed.' }
           ./scripts/Export-WindowsInstaller.ps1 -Version $env:PBSGUI_INSTALLER_VERSION -Variant Offline
+          pwsh -NoProfile -File ./scripts/Test-NsisPayload.ps1 -InstallerPath "dist/pbsgui_$($env:PBSGUI_INSTALLER_VERSION)_x64-setup.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'The built offline installer failed extraction-only verification.' }
           # 2) Small online installer (downloads WebView2 at install); same name in
           #    the bundle dir, so copy it out with an -online suffix.
           tauri build @configs --config src-tauri/webview-online.conf.json
           if ($LASTEXITCODE -ne 0) { throw 'Online installer build failed.' }
           ./scripts/Export-WindowsInstaller.ps1 -Version $env:PBSGUI_INSTALLER_VERSION -Variant Online
+          pwsh -NoProfile -File ./scripts/Test-NsisPayload.ps1 -InstallerPath "dist/pbsgui_$($env:PBSGUI_INSTALLER_VERSION)_x64-setup-online.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'The built online installer failed extraction-only verification.' }
           if ($true) {
             pwsh -NoProfile -File ./scripts/Test-NsisPayload.ps1
             if ($LASTEXITCODE -ne 0) { throw 'NSIS payload validation failed.' }

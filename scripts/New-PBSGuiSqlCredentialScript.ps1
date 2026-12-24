@@ -29,7 +29,7 @@ $sql.Add("IF SUSER_ID($literal) IS NOT NULL THROW 51020,'Login already exists; n
 if (-not $WindowsAccount) {
     $sql.Add("IF SERVERPROPERTY('IsIntegratedSecurityOnly')<>0 THROW 51021,'Mixed mode required. Map an existing dedicated Windows account instead; do not automatically enable mixed mode',1;")
 }
-$sql.Add("DECLARE @certificatePassword nvarchar(128)=CONVERT(nvarchar(128),CRYPT_GEN_RANDOM(32),2);")
+$sql.Add("DECLARE @certificatePassword nvarchar(128)=N'Pbs9!'+CONVERT(nvarchar(128),CRYPT_GEN_RANDOM(32),2);")
 $sql.Add("IF CERT_ID(N'PBSGui_Backup_Metadata_v12') IS NULL EXEC(N'CREATE CERTIFICATE [PBSGui_Backup_Metadata_v12] ENCRYPTION BY PASSWORD='''+@certificatePassword+N''' WITH SUBJECT=N''PBSGui bounded backup metadata''');")
 $sql.Add("IF SUSER_ID(N'PBSGui_Backup_Metadata_v12_Login') IS NULL CREATE LOGIN [PBSGui_Backup_Metadata_v12_Login] FROM CERTIFICATE [PBSGui_Backup_Metadata_v12];")
 $sql.Add("IF NOT EXISTS(SELECT 1 FROM sys.server_principals WHERE name=N'PBSGui_Backup_Metadata_v12_Login' AND type='C') THROW 51022,'Metadata principal conflict',1;")
