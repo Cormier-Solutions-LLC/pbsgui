@@ -1,0 +1,140 @@
+{
+  "schema_version": 1,
+  "upstream": "sol1/pbsgui",
+  "fork": "Cormier-Solutions-LLC/pbsgui",
+  "base": "main",
+  "policy": {
+    "max_open_upstream_prs": 1,
+    "draft": true,
+    "never_merge": true,
+    "advance_only_after": "confirmed upstream merge and successful focused revalidation",
+    "stop_on": "closed without merge or explicit maintainer rejection; report reason and wait for user",
+    "hold_on": "changes requested, failing CI, ambiguous feedback or rebase conflicts"
+  },
+  "control_branch": "codex/upstream-series",
+  "status": "waiting_for_upstream_8",
+  "entries": [
+    {
+      "order": 1,
+      "title": "Update Windows authentication RNG dependency",
+      "branch": "codex/upstream-01-winauth-rng",
+      "head_sha": "6fbb6c4b2da1e1e7bc4916ea19c473b0addc448c",
+      "old_parent_sha": "4f53e24d7425a3bd55f02ab66fe3ee9a49d2838e",
+      "status": "submitted",
+      "pr_number": 8,
+      "pr_url": "https://github.com/sol1/pbsgui/pull/8"
+    },
+    {
+      "order": 2,
+      "title": "Detect rapid same-size changes before skipping backups",
+      "branch": "codex/upstream-fix-02-file-changes",
+      "head_sha": "96a68f8ee21fb3226e6cd77e8c06ec937d577359",
+      "old_parent_sha": "6fbb6c4b2da1e1e7bc4916ea19c473b0addc448c",
+      "status": "prepared",
+      "body_path": "contributions/prs/02-file-changes.md",
+      "validation": [
+        "cargo test --locked -p pbsgui-engine changedet::tests -- --test-threads=1"
+      ]
+    },
+    {
+      "order": 3,
+      "title": "Secure configuration before starting the engine",
+      "branch": "codex/upstream-fix-03-config-permissions",
+      "head_sha": "ee3eb242272885d9d4768234bf0f365340a54a17",
+      "old_parent_sha": "96a68f8ee21fb3226e6cd77e8c06ec937d577359",
+      "status": "prepared",
+      "body_path": "contributions/prs/03-config-permissions.md",
+      "validation": [
+        "cargo test --locked -p pbsgui-core config:: -- --test-threads=1",
+        "cargo test --locked -p pbsgui-engine --test config_security -- --test-threads=1",
+        "cargo clippy --locked -p pbsgui-engine -p pbsgui-core --all-targets -- -D warnings"
+      ]
+    },
+    {
+      "order": 4,
+      "title": "Resolve scheduled backups across non-hour DST gaps",
+      "branch": "codex/upstream-fix-04-scheduling",
+      "head_sha": "2147739b3a5244c6c37225b9373eeb2ad4b9c14e",
+      "old_parent_sha": "ee3eb242272885d9d4768234bf0f365340a54a17",
+      "status": "prepared",
+      "body_path": "contributions/prs/04-scheduling.md",
+      "validation": [
+        "cargo test --locked -p pbsgui-engine scheduler::tests -- --test-threads=1",
+        "cargo clippy --locked -p pbsgui-engine -p pbsgui-core --all-targets -- -D warnings"
+      ]
+    },
+    {
+      "order": 5,
+      "title": "Select Original or CS releases without version collisions",
+      "branch": "codex/release-channels-original-installers",
+      "head_sha": "8bd4813ead3433f868401923ad2ca0d20b814c6a",
+      "old_parent_sha": "b970e416b328195b82b2e62cc0346fcb691e6ee0",
+      "status": "blocked_upstream_prerequisites",
+      "reason": "Prepared on the fork. Upstream has no application updater or web settings foundation. Extract those as separately agreed feature contributions before proposing this channel patch; never submit the full fork diff.",
+      "upstream_exclusions": [
+        ".github/workflows/release-cs.yml",
+        ".github/FORK-RELEASE.md",
+        "scripts/Test-CsRelease.ps1",
+        "scripts/Test-ReleaseChannels.ps1"
+      ]
+    }
+  ],
+  "retired_fork_prs": [
+    57,
+    58,
+    59,
+    60,
+    61,
+    62,
+    63,
+    64,
+    65,
+    66,
+    67,
+    68,
+    69,
+    70,
+    71,
+    72,
+    73,
+    74,
+    75,
+    76,
+    77,
+    78,
+    79,
+    80,
+    81,
+    82,
+    83,
+    84,
+    85,
+    86,
+    87,
+    88,
+    89,
+    90,
+    91,
+    92,
+    93,
+    94,
+    95,
+    96,
+    97,
+    98,
+    99,
+    100,
+    101,
+    102,
+    103,
+    104,
+    105,
+    106,
+    107,
+    108
+  ],
+  "retired_ruleset_id": 30455730,
+  "notification_state": {
+    "last_reported_event": null
+  }
+}
