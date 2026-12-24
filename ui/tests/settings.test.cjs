@@ -166,3 +166,30 @@ test("listener diagnostics render the existing success/failure styles and escape
   assert.match(app.el("settings-checks").innerHTML, /check-fail/);
   assert.match(app.el("settings-checks").innerHTML, /&lt;untrusted&gt;/);
 });
+
+
+test("saved Apply Changes notice loads without opening Settings or overwriting form input", async()=>{
+  const notices=[];const app=page({get:async()=>({...view(),restart_required:true})});
+  app.context.window.pbsgui.user={username:"fixture",role:"admin"};
+  app.context.window.SettingsEditors={pending:value=>notices.push(value)};
+  app.el("settings-listen").value="unsaved.example:9000";
+  await app.context.refreshSettingsNotice();
+  assert.deepEqual(notices,[true]);assert.equal(app.el("settings-listen").value,"unsaved.example:9000");
+});
+
+test("an old background notice cannot clear a newer saved restart requirement",async()=>{
+  const notices=[];let finish;const app=page({get:()=>new Promise(resolve=>finish=resolve)});
+  app.context.window.pbsgui.user={username:"fixture",role:"admin"};
+  app.context.window.SettingsEditors={pending:value=>notices.push(value),loaded(){}};
+  const pending=app.context.refreshSettingsNotice();
+  app.context.renderWebSettings({...view(),restart_required:true});
+  finish({...view(),restart_required:false});await pending;
+  assert.deepEqual(notices,[true]);
+});
+
+test("background Apply Changes notices ignore a changed sign-in and retain state after failures",async()=>{
+  const notices=[];let finish;const app=page({get:()=>new Promise(resolve=>finish=resolve)});
+  app.context.window.pbsgui.user={username:"first",role:"admin"};app.context.window.SettingsEditors={pending:value=>notices.push(value)};
+  const pending=app.context.refreshSettingsNotice();app.context.window.pbsgui.user={username:"second",role:"read_only"};finish({...view(),restart_required:true});await pending;assert.equal(notices.length,0);
+  app.context.window.pbsgui.webSettings.get=async()=>{throw new Error("unavailable")};await app.context.refreshSettingsNotice();assert.equal(notices.length,0);
+});
