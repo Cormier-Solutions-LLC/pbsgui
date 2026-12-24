@@ -563,6 +563,7 @@ fn allowed(role: UserRole, request: &Request) -> bool {
             | Request::UpdateRelayAgent { .. }
             | Request::PreviewRemoteService { .. }
             | Request::InstallRemoteService { .. }
+            | Request::InstallRemoteServiceUpgrades { .. }
             | Request::GetRemoteServiceInstall { .. }
             | Request::SaveUpdateSettings { .. }
             | Request::CheckUpdates

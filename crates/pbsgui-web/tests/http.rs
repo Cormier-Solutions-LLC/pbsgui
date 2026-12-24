@@ -686,8 +686,13 @@ async fn remote_administrator_credentials_are_rejected_before_forwarding_over_ht
     let (config, key, _engine) = configuration();
     let app = router(config);
     let cookie = login(&app, &key).await;
-    for action in ["preview_remote_service", "install_remote_service"] {
-        let value = json!({"request":action,"target":{"server":"db.example.test","port":5986,"kerberos":false,"credentials":{"username":"DOMAIN\\admin","password":"fixture-only"}},"options":{"name":"DB01","controller":"manager:8317","install_directory":"C:\\Apps\\PBSGui","staging_directory":"D:\\PBSGuiSqlStaging","writer_identities":[],"add_to_path":false},"preview_token":"fixture","previous_preview":null,"confirmed":true});
+    for action in [
+        "preview_remote_service",
+        "install_remote_service",
+        "install_remote_service_upgrades",
+    ] {
+        let mut value = json!({"request":action,"target":{"server":"db.example.test","port":5986,"kerberos":false,"credentials":{"username":"DOMAIN\\admin","password":"fixture-only"}},"options":{"name":"DB01","controller":"manager:8317","install_directory":"C:\\Apps\\PBSGui","staging_directory":"D:\\PBSGuiSqlStaging","writer_identities":[],"add_to_path":false},"preview_token":"fixture","previous_preview":null,"confirmed":true});
+        value["upgrades"] = json!([{"target":value["target"],"options":value["options"],"preview_token":"fixture"}]);
         let response = app
             .clone()
             .oneshot(request("POST", "/api/request", Some(&cookie), value))

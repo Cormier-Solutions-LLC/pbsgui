@@ -66,3 +66,10 @@ test("legacy enrolled relays offer controller push upgrade without agent updater
  await f.context.window.BackupServices.load();const push=f.el("services-list").children[0].children.find(b=>b.textContent==="Push upgrade");assert.equal(push.disabled,false);push.onclick();assert.equal(selected.name,"db01");
  for(const role of ["config","read_only"]){const limited=fixture(role);await limited.context.window.BackupServices.load();assert.equal(limited.el("services-list").children[0].children.some(b=>b.textContent==="Push upgrade"),false);}
 });
+
+test("push upgrade all passes the relay inventory to one administrator-only batch wizard",async()=>{
+ const f=fixture();let selected;f.context.window.RelayUpgradeBatch={open:(agents,current)=>selected={agents,current}};
+ await f.context.window.BackupServices.load();assert.equal(f.el('services-push-all').disabled,false);f.el('services-push-all').onclick();assert.equal(selected.agents,f.setup.agents);assert.equal(selected.current,'0.4.0-cs.rc.12');
+ for(const role of ['config','read_only']){const limited=fixture(role);await limited.context.window.BackupServices.load();assert.equal(limited.el('services-push-all').hidden.has('hidden'),true);}
+ f.setup.agents[0].version='0.4.0-cs.rc.12';await f.context.window.BackupServices.load();assert.equal(f.el('services-push-all').disabled,true);
+});

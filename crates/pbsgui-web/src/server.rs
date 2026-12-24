@@ -338,6 +338,15 @@ fn configured_router(config: Config, settings: Option<crate::settings::Context>)
                 )
             }),
         )
+        .route(
+            "/relay-upgrades.js",
+            get(|| async {
+                asset(
+                    "text/javascript; charset=utf-8",
+                    include_str!("../../../ui/relay-upgrades.js"),
+                )
+            }),
+        )
         .route("/api/info", get(info))
         .route(
             "/job-run-log.js",
@@ -967,6 +976,7 @@ async fn engine_request(
                 | EngineRequest::EnrollBackupService { .. }
                 | EngineRequest::PreviewRemoteService { .. }
                 | EngineRequest::InstallRemoteService { .. }
+                | EngineRequest::InstallRemoteServiceUpgrades { .. }
                 | EngineRequest::JoinProxmox { .. }
                 | EngineRequest::SqlProvisionApply { .. }
                 | EngineRequest::RepairSqlMetadata { .. }
