@@ -81,6 +81,8 @@ pub struct State {
 }
 
 mod reconciliation;
+mod reset;
+pub(crate) use reset::reset_files;
 pub use reconciliation::reconcile;
 
 fn root() -> PathBuf {
@@ -97,7 +99,7 @@ fn checkpoint_path(connection: &str, database: &str) -> PathBuf {
 }
 /// A retained interrupted operation requires a new full even if its job switches
 /// from SQL staging to VDI. Missing legacy checkpoints do not force VDI fulls.
-pub(super) fn recovery_requires_full(connection: &str, database: &str) -> anyhow::Result<bool> {
+pub(crate) fn recovery_requires_full(connection: &str, database: &str) -> anyhow::Result<bool> {
     Ok(load::<Checkpoint>(&checkpoint_path(connection, database))?
         .is_some_and(|checkpoint| checkpoint.recovery_full_required))
 }
@@ -1211,7 +1213,9 @@ async fn create_and_upload(
     let command_timeout = super::settings::timeout(connection.backup_timeout_seconds)?;
     store(&journal)?;
     let _=events.send(Reply::Log{line:format!("SQL staging {:?} backup of [{database}] on {} (operation {}); completed files remain staged until destination commit",kind,journal.source.server,journal.operation)}).await;
+    crate::backup::report_phase(events,job,format!("SQL staging {:?} backup of [{database}] on {}",kind,journal.source.server)).await;
     tokio::select! {r=issue(connection,password,&mut journal,&mut client,command_timeout)=>r?,_=cancel.cancelled()=>anyhow::bail!("SQL operation cancelled; its journal was preserved for reconciliation before any further backup")};
+    crate::backup::report_phase(events,job,format!("Verifying and uploading [{database}] to its backup destination")).await;
     let stats = upload(&mut journal, crypt, compress, events, cancel).await?;
     finish(&journal).await?;
     Ok(stats)

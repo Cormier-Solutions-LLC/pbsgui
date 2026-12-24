@@ -77,7 +77,7 @@
       if(busy||!connection)return;invalidate();const current=generation;busy=true;buttons();$("sqlmr-status").textContent="Reading exact SQL completion history…";
       const saved=$("sqlmr-mode").value==="saved";
       try{const result=await window.pbsgui.invoke("repair_sql_metadata",{connectionId:connection.id,provision:credentials(),refreshPending:true,confirmed:false});if(current===generation)$("sqlmr-status").textContent=typeof result==="string"?result:result.message;}
-      catch(error){if(current===generation){$("sqlmr-status").textContent=String(error)+" You can retry with one-time credentials.";if(saved)temporary();}}
+      catch(error){if(current===generation){const missing=/no exact completed history metadata/i.test(String(error));$("sqlmr-status").textContent=missing?"SQL has no completed history for this operation. Expand Recover an interrupted backup, load the pending operations and inspect it before choosing Retain operation.":String(error)+" You can retry with one-time credentials if SQL access was denied.";if(missing){$("sqlmr-recovery").open=true;}else if(saved&&/permission|denied|login failed|CONTROL SERVER/i.test(String(error)))temporary();}}
       finally{$("sqlmr-password").value="";busy=false;buttons();}
     };
     $("sqlmr-form").onsubmit=async event=>{

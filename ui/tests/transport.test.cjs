@@ -146,3 +146,9 @@ test("Self Hosted header shows only the release package version",async()=>{
  const api=await browser([new Response(JSON.stringify({version:"0.0.1",build:"0.0.1 (abc1234)"}))]);
  assert.equal(await api.invoke("build_info"),"Self Hosted / 0.0.1");
 });
+
+test("desktop local administrator readiness survives unavailable Proxmox metadata",async()=>{
+ const handlers={},elements=new Map();const el=id=>{if(!elements.has(id))elements.set(id,{classList:{remove(){},add(){},toggle(){}},focus(){},value:""});return elements.get(id);};
+ const context={Response,TextDecoder,window:{addEventListener:(event,handler)=>handlers[event]=handler,__TAURI__:{core:{invoke:async(name,args)=>{if(args?.request?.request==="auth_provider")throw Error("provider unavailable");return {authenticated:true,user:{username:"admin",role:"admin"}};},Channel:class{}}}},document:{getElementById:el,body:{classList:{remove(){}}}}};
+ vm.runInNewContext(fs.readFileSync(require.resolve("../transport.js"),"utf8"),context);await handlers.DOMContentLoaded();await context.window.pbsgui.ready;assert.equal(context.window.pbsgui.user.username,"admin");assert.equal(context.window.pbsgui.provider,null);
+});

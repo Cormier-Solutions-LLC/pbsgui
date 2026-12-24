@@ -7,7 +7,7 @@
   class Channel { onmessage = () => {}; }
   const STREAMING = new Set(["run_job", "restore", "restore_sql", "restore_sql_to_file"]);
   const COMMANDS = new Set([
-    "list_jobs", "get_job_history", "get_job_run_log", "save_job", "delete_job", "run_job", "cancel_job", "list_running",
+    "list_jobs", "reset_job_backups", "get_job_history", "get_job_run_log", "save_job", "delete_job", "run_job", "cancel_job", "list_running",
     "list_snapshots", "list_files", "restore", "discover_sql", "probe_sql", "check_sql", "preview_sql_certificate",
     "list_sql_snapshots", "get_sql_restore_window", "restore_sql", "restore_sql_to_file",
     "list_sql_connections", "save_sql_connection", "delete_sql_connection", "list_relay_agents",
@@ -40,7 +40,7 @@
         const request=action==="email_start"?{request:"auth_email_start",username:value.username,reset_password:value.reset_password}:action==="email_finish"?{request:"auth_email_finish",token:value.token,password:value.reset_password?value.password:null}:action==="provider"?{request:"auth_provider"}:action==="proxmox"?{request:"auth_proxmox",username:value.username,password:value.password,challenge:value.challenge||null}:action==="unlock"?{request:"auth_unlock",key:value.key}:action==="bootstrap"?{request:"auth_bootstrap",key:value.key,username:value.username,password:value.password}:{request:"auth_login",username:value.username,password:value.password};
         result=await native.invoke("app_auth",{request});
       } else {
-        try {result=await native.invoke("app_auth",{request:{request:"auth_whoami"}});} catch {result=await native.invoke("app_auth",{request:{request:"auth_status"}});}const p=await native.invoke("app_auth",{request:{request:"auth_provider"}});result.provider=p.provider;
+        try {result=await native.invoke("app_auth",{request:{request:"auth_whoami"}});} catch {result=await native.invoke("app_auth",{request:{request:"auth_status"}});}try{const p=await native.invoke("app_auth",{request:{request:"auth_provider"}});result.provider=p.provider;}catch{result.provider=null;}
       }
       return new Response(JSON.stringify(result));
     }
@@ -136,6 +136,7 @@
       case "jobs": case "running": return reply.jobs;
       case "job_history": return reply.runs;
       case "job_run_log": return reply.view;
+      case "job_reset": return reply.view;
       case "saved": return reply.id;
       case "deleted": return null;
       case "snapshots": return reply.snapshots;
@@ -307,8 +308,18 @@
       catch (error) { document.getElementById("web-login-error").textContent = error.message; showLogin(); }
     };
     try {
-      if(!native){const params=new URLSearchParams(location.search);if(params.has("code")||params.has("state")){const stored=sessionStorage.getItem("pbsgui-oidc");sessionStorage.removeItem("pbsgui-oidc");history.replaceState(null,"",location.pathname);const flow=stored?JSON.parse(stored):null;if(!flow || flow.state!==params.get("state") || flow.redirect_url!==location.origin || !Number.isFinite(flow.created) || Date.now()<flow.created || Date.now()-flow.created>600000)throw new Error("OpenID sign-in state is missing or expired. Start sign-in again.");await api("/api/session",{method:"POST",body:JSON.stringify({action:"openid_finish",state:flow.state,code:params.get("code"),redirect_url:flow.redirect_url})});}}
-      const state=await (await api("/api/session")).json();provider=state.provider||null;window.pbsgui.provider=provider;
+      let initialState;
+      if(window.StartupHealth) initialState=await window.StartupHealth.wait(async report=>{
+        report("engine","Checking backup engine…");
+        if(native){await native.invoke("engine_ping");}else{await api("/health/ready",{signal:AbortSignal.timeout(10000)});}
+        report("authentication","Checking local sign-in services…");
+        const value=await (await api("/api/session",native?{}:{signal:AbortSignal.timeout(30000)})).json();
+        if(typeof value.initialized!=="boolean"&&!value.authenticated)throw new Error("Sign-in services are still starting");
+        return value;
+      });
+      let oidc=false;
+      if(!native){const params=new URLSearchParams(location.search);if(params.has("code")||params.has("state")){oidc=true;const stored=sessionStorage.getItem("pbsgui-oidc");sessionStorage.removeItem("pbsgui-oidc");history.replaceState(null,"",location.pathname);const flow=stored?JSON.parse(stored):null;if(!flow || flow.state!==params.get("state") || flow.redirect_url!==location.origin || !Number.isFinite(flow.created) || Date.now()<flow.created || Date.now()-flow.created>600000)throw new Error("OpenID sign-in state is missing or expired. Start sign-in again.");await api("/api/session",{method:"POST",body:JSON.stringify({action:"openid_finish",state:flow.state,code:params.get("code"),redirect_url:flow.redirect_url})});}}
+      const state=initialState&&!oidc?initialState:await (await api("/api/session")).json();provider=state.provider||null;window.pbsgui.provider=provider;
       window.LoginRecovery?.availability(!!provider?.email_recovery && state.initialized!==false);
       if(provider?.enabled){const select=document.getElementById("app-realm");select.replaceChildren();for(const realm of provider.realms||[]){const option=document.createElement("option");option.value=realm.realm;option.textContent=`${realm.realm} (${realm.type})`;select.append(option);}const local=document.createElement("option");local.value="";local.textContent="Local administrator (password or recovery token)";select.append(local);select.onchange=()=>{mfaChallenge=null;document.getElementById("app-login-password").value="";showLogin();};}
       if (state.authenticated && state.user) {window.pbsgui.user=state.user;document.body.classList.remove("app-locked");firstLogin();}else{initialized=state.initialized!==false;showLogin();}

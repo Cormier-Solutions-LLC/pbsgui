@@ -493,8 +493,11 @@ async fn reports_unavailable_engine_and_serves_bundled_ui_without_desktop_depend
     for path in [
         "/",
         "/transport.js",
+        "/transport.js?v=release-cache-key",
         "/main.js",
         "/sql-metadata-repair.js",
+        "/startup-health.js",
+        "/job-reset.js",
         "/styles.css",
         "/health/live",
     ] {

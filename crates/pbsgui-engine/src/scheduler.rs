@@ -106,7 +106,7 @@ async fn run_due(store: &Arc<JobStore>, job: Job, kind: SqlRun) {
 fn due_kind(job: &Job, now: i64) -> Option<SqlRun> {
     match &job.source {
         JobSource::Sql { protection, .. } => sql_due_kind(&job.id, protection, now),
-        _ => schedule_due(&job.schedule, job.last_run, now).then_some(SqlRun::Full),
+        _ => schedule_due(&job.schedule, job.last_run.or_else(||crate::jobreset::schedule_baseline(&job.id)), now).then_some(SqlRun::Full),
     }
 }
 
@@ -120,7 +120,7 @@ fn sql_due_kind(job_id: &str, protection: &SqlProtection, now: i64) -> Option<Sq
         } => {
             // Full cadence is gated on the last full ATTEMPT (so a failed full is
             // not instantly due again).
-            if schedule_due(full, sqlsched::last_full_attempt(job_id), now) {
+            if schedule_due(full, sqlsched::last_full_attempt(job_id).or_else(||crate::jobreset::schedule_baseline(job_id)), now) {
                 return Some(SqlRun::Full);
             }
             // Logs do not wait for a full on this machine: each log run checks
@@ -128,12 +128,12 @@ fn sql_due_kind(job_id: &str, protection: &SqlProtection, now: i64) -> Option<Sq
             // sql::plan). Waiting would leave a new install, or an Always On
             // replica whose fulls run elsewhere, without log backups until its
             // first scheduled full, while the log grows.
-            let baseline = sqlsched::last_log_attempt(job_id).or(sqlsched::last_full(job_id));
+            let baseline = sqlsched::last_log_attempt(job_id).or(sqlsched::last_full(job_id)).or_else(||crate::jobreset::schedule_baseline(job_id));
             log_due(baseline, *log_interval_minutes, now).then_some(SqlRun::Log)
         }
         SqlProtection::DailyRestorePoints { schedule }
         | SqlProtection::SecondaryCopy { schedule } => {
-            schedule_due(schedule, sqlsched::last_full_attempt(job_id), now).then_some(SqlRun::Full)
+            schedule_due(schedule, sqlsched::last_full_attempt(job_id).or_else(||crate::jobreset::schedule_baseline(job_id)), now).then_some(SqlRun::Full)
         }
     }
 }
