@@ -200,7 +200,6 @@ async fn connect(ctx: &SqlJobPbs) -> anyhow::Result<SqlClient> {
         ctx.conn.trust_server_certificate.as_ref(),
     )
     .await
-    .map_err(Into::into)
 }
 async fn inspect(client: &mut SqlClient) -> anyhow::Result<(Vec<Database>, Value)> {
     let results=client.simple_query("SELECT TOP (1000) database_id,name,CONVERT(varchar(33),create_date,126) AS created,state_desc,recovery_model_desc,user_access_desc,CONVERT(bit,CASE WHEN group_database_id IS NULL THEN 0 ELSE 1 END) AS ag FROM sys.databases ORDER BY name; SELECT TOP (16000) database_id,file_id,name,physical_name,type FROM sys.master_files ORDER BY database_id,file_id; SELECT CONVERT(nvarchar(4000),SERVERPROPERTY('InstanceDefaultDataPath')) AS data_dir,CONVERT(nvarchar(4000),SERVERPROPERTY('InstanceDefaultLogPath')) AS log_dir,CONVERT(nvarchar(4000),SERVERPROPERTY('InstanceDefaultBackupPath')) AS backup_dir,SUSER_SNAME() AS identity").await?.into_results().await?;
@@ -1300,7 +1299,13 @@ mod tests {
             physical: "C:\\x.mdf".into(),
             is_log: false,
         };
-        assert!(placement(&plan, &[file.clone()], Some(&target), &json!({})).is_err());
+        assert!(placement(
+            &plan,
+            std::slice::from_ref(&file),
+            Some(&target),
+            &json!({})
+        )
+        .is_err());
         assert!(placement(&plan, &[file.clone(), file], Some(&target), &json!({})).is_err());
         assert!(placement(&plan, &[], None, &json!({})).is_err());
     }

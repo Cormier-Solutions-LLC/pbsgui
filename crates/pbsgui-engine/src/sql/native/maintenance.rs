@@ -500,7 +500,9 @@ pub(crate) fn start(store: Arc<crate::jobstore::JobStore>) {
                 if task.complete || crate::config::unix_now() - task.last_attempt < 60 {
                     continue;
                 }
-                if crate::updates::installing(){continue;}
+                if crate::updates::installing() {
+                    continue;
+                }
                 let Ok(_activity) = crate::updates::ACTIVITY.try_read() else {
                     continue;
                 };

@@ -61,7 +61,10 @@ impl JobStore {
 
     /// Insert or replace a job (matched by id), then persist.
     pub fn save_job(&self, job: Job) -> anyhow::Result<()> {
-        anyhow::ensure!(!crate::jobmaintenance::deleted(&job.id),"This job ID was deleted; create a new job instead");
+        anyhow::ensure!(
+            !crate::jobmaintenance::deleted(&job.id),
+            "This job ID was deleted; create a new job instead"
+        );
         self.ensure_writable()?;
         {
             let mut jobs = self.jobs.lock().unwrap();
@@ -83,11 +86,19 @@ impl JobStore {
     /// Record the outcome of a run, then persist.
     #[cfg(test)]
     pub fn record_run(&self, id: &str, time: i64, status: String) -> anyhow::Result<()> {
-        self.record_run_with_id(id,time,status,None)
+        self.record_run_with_id(id, time, status, None)
     }
-    pub fn record_run_with_id(&self,id:&str,time:i64,status:String,run_id:Option<String>)->anyhow::Result<()> {
-        let _state=crate::jobreset::STATE_WRITE.lock().unwrap();
-        if crate::jobreset::stale_run(id,run_id.as_deref())? {return Ok(())}
+    pub fn record_run_with_id(
+        &self,
+        id: &str,
+        time: i64,
+        status: String,
+        run_id: Option<String>,
+    ) -> anyhow::Result<()> {
+        let _state = crate::jobreset::STATE_WRITE.lock().unwrap();
+        if crate::jobreset::stale_run(id, run_id.as_deref())? {
+            return Ok(());
+        }
         let history_status = status.clone();
         self.ensure_writable()?;
         {
@@ -99,10 +110,21 @@ impl JobStore {
         }
         self.persist()?;
         if self.get(id).is_some() {
-            let timing=run_id.as_deref().and_then(|run|crate::joblog::logs().timing(id,run).ok().flatten());
-            if let Err(error) = crate::jobhistory::record_with_timing(&self.path, id, time, &history_status,run_id.clone(),timing) {
+            let timing = run_id
+                .as_deref()
+                .and_then(|run| crate::joblog::logs().timing(id, run).ok().flatten());
+            if let Err(error) = crate::jobhistory::record_with_timing(
+                &self.path,
+                id,
+                time,
+                &history_status,
+                run_id.clone(),
+                timing,
+            ) {
                 tracing::warn!(job = id, "Could not record job history: {error:#}");
-            }else if let Some(run)=run_id {crate::joblog::logs().summary_recorded(&run);}
+            } else if let Some(run) = run_id {
+                crate::joblog::logs().summary_recorded(&run);
+            }
         }
         Ok(())
     }
@@ -111,20 +133,32 @@ impl JobStore {
         let mut runs = crate::jobhistory::list(&self.path, id)?;
         if runs.is_empty() {
             if let (Some(finished), Some(status)) = (job.last_run, job.last_status) {
-                runs.push(pbsgui_ipc::JobRunRecord { finished, status,run_id:None,timing:None });
+                runs.push(pbsgui_ipc::JobRunRecord {
+                    finished,
+                    status,
+                    run_id: None,
+                    timing: None,
+                });
             }
         }
         Ok(runs)
     }
-    pub(crate) fn archived_history(&self,id:&str)->anyhow::Result<Vec<pbsgui_ipc::JobRunRecord>>{crate::jobhistory::list(&self.path,id)}
-    pub fn preserve_log_timings(&self,id:&str)->anyhow::Result<()> {
-        crate::jobhistory::preserve_timings(&self.path,id)
+    pub(crate) fn archived_history(
+        &self,
+        id: &str,
+    ) -> anyhow::Result<Vec<pbsgui_ipc::JobRunRecord>> {
+        crate::jobhistory::list(&self.path, id)
+    }
+    pub fn preserve_log_timings(&self, id: &str) -> anyhow::Result<()> {
+        crate::jobhistory::preserve_timings(&self.path, id)
     }
 
-    pub(crate) fn preserve_legacy_history(&self,id:&str)->anyhow::Result<()> {
-        if crate::jobhistory::list(&self.path,id)?.is_empty() {
-            let job=self.get(id).ok_or_else(||anyhow::anyhow!("No such job"))?;
-            if let (Some(time),Some(status))=(job.last_run,job.last_status) {crate::jobhistory::record(&self.path,id,time,&status,None)?;}
+    pub(crate) fn preserve_legacy_history(&self, id: &str) -> anyhow::Result<()> {
+        if crate::jobhistory::list(&self.path, id)?.is_empty() {
+            let job = self.get(id).ok_or_else(|| anyhow::anyhow!("No such job"))?;
+            if let (Some(time), Some(status)) = (job.last_run, job.last_status) {
+                crate::jobhistory::record(&self.path, id, time, &status, None)?;
+            }
         }
         Ok(())
     }

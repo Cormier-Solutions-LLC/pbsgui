@@ -24,25 +24,25 @@ mod integrations;
 mod jobhistory;
 mod joblog;
 mod jobmaintenance;
-mod logging;
-mod jobruntime;
 mod jobpause;
-mod reports;
-mod jobstore;
 mod jobreset;
+mod jobruntime;
+mod jobstore;
+mod logging;
 mod metrics;
 mod netdest;
 mod notify;
 mod pbs_setup;
 mod port_access;
 mod relay;
+mod reports;
 mod restore;
-mod tasks;
 mod scheduler;
 #[cfg(windows)]
 mod service;
 mod sql;
 mod sqlsched;
+mod tasks;
 #[cfg(test)]
 mod test_tls;
 mod updates;
@@ -390,7 +390,9 @@ mod instance_tests {
 
 /// Run the scheduler and the IPC server until the process stops.
 pub(crate) async fn run_engine(store: Arc<JobStore>, socket: &str) -> anyhow::Result<()> {
-    if let Err(error)=jobmaintenance::recover(&store){tracing::warn!("Job deletion recovery needs attention: {error:#}");}
+    if let Err(error) = jobmaintenance::recover(&store) {
+        tracing::warn!("Job deletion recovery needs attention: {error:#}");
+    }
     logging::start(store.clone());
     sql::native::maintenance::start(store.clone());
     updates::initialize();

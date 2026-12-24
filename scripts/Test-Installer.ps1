@@ -96,7 +96,18 @@ foreach ($name in @('pbsgui-web.exe','pbsgui-config.exe','pbsgui-cli.exe')) { Co
 $plan=Get-PBSGuiInstallPlan $headless (Join-Path $fixture 'headless-all') All
 Assert (($plan.Components -join ',') -eq 'Web,Cli') 'Headless All must select Web and CLI.'
 Remove-Item -LiteralPath (Join-Path $headless 'pbsgui-cli.exe')
-Expect-Failure { Get-PBSGuiInstallPlan $headless (Join-Path $fixture 'missing') All } 'missing pbsgui-cli.exe'
+$plan=Get-PBSGuiInstallPlan $headless (Join-Path $fixture 'web-only-all') All
+Assert (($plan.Components -join ',') -eq 'Web') 'All should select the available Web interface without requiring CLI.'
+Expect-Failure { Get-PBSGuiInstallPlan $headless (Join-Path $fixture 'missing') Cli } 'missing pbsgui-cli.exe'
+$passed++
+Copy-Item -LiteralPath (Join-Path $payload 'pbsgui-cli.exe') -Destination $headless
+Remove-Item -LiteralPath (Join-Path $headless 'pbsgui-config.exe')
+$plan=Get-PBSGuiInstallPlan $headless (Join-Path $fixture 'cli-only-all') All
+Assert (($plan.Components -join ',') -eq 'Cli') 'All should omit an unavailable Web interface and install CLI.'
+Expect-Failure { Get-PBSGuiInstallPlan $headless (Join-Path $fixture 'missing-config') Web } 'missing pbsgui-config.exe'
+$passed++
+Remove-Item -LiteralPath (Join-Path $headless 'pbsgui-cli.exe')
+Expect-Failure { Get-PBSGuiInstallPlan $headless (Join-Path $fixture 'no-interfaces') All } 'no compatible management interfaces'
 $passed++
 # Upgrade failures must occur before any service stops or files are replaced.
 foreach ($scenario in @('core','no-webview','foreign-service','dependent-web','desktop-running')) {

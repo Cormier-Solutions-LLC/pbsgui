@@ -40,20 +40,125 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
         return;
     }
     match request {
-        Request::GetReports{days,job_id}=>{let reply=crate::reports::view(store.clone(),days,job_id).await.map(|view|Reply::Reports{view}).unwrap_or_else(|e|Reply::Error{message:format!("{e:#}")});let _=responder.send(&reply).await;}
-        Request::GetStorageReport=>{let reply=crate::reports::storage::view(store.clone()).await.map(|view|Reply::Reports{view}).unwrap_or_else(|e|Reply::Error{message:format!("{e:#}")});let _=responder.send(&reply).await;}
-        Request::GetComponentVersions=>{let _=responder.send(&Reply::ComponentVersions{view:serde_json::json!({"engine_version":env!("CARGO_PKG_VERSION"),"engine_build":option_env!("PBSGUI_BUILD").unwrap_or("dev")})}).await;}
-        Request::GetJobPauses=>{let result=crate::jobpause::pauses().view(&store.list()).map(|view|Reply::JobPauses{view}).unwrap_or_else(|e|Reply::Error{message:format!("{e:#}")});let _=responder.send(&result).await;}
-        Request::PauseJob{id}=>{let result=store.get(&id).context("Job not found").and_then(|job|crate::jobpause::pauses().request(&job)).map(|view|Reply::JobPauses{view}).unwrap_or_else(|e|Reply::Error{message:format!("{e:#}")});let _=responder.send(&result).await;}
-        Request::ResumeJob{id}=>{let result=store.get(&id).context("Job not found").and_then(|job|crate::jobpause::pauses().resume(&job)).map(|view|Reply::JobPauses{view}).unwrap_or_else(|e|Reply::Error{message:format!("{e:#}")});let _=responder.send(&result).await;}
-        Request::GetLogging => {let reply=crate::logging::view().map(|view|Reply::Logging{view}).unwrap_or_else(|error|Reply::Error{message:format!("{error:#}")});let _=responder.send(&reply).await;}
-        Request::SaveLogging{settings} => {let reply=crate::logging::configure(settings).map(|view|Reply::Logging{view}).unwrap_or_else(|error|Reply::Error{message:format!("{error:#}")});let _=responder.send(&reply).await;}
-        Request::TestSyslog{settings} => {let reply=crate::logging::test(settings).await.map(|view|Reply::Logging{view}).unwrap_or_else(|error|Reply::Error{message:format!("{error:#}")});let _=responder.send(&reply).await;}
-        Request::CleanupLogs{job_id,purge_all,confirmation} => {let reply=crate::logging::cleanup(store.clone(),job_id,purge_all,confirmation).await.map(|view|Reply::Logging{view}).unwrap_or_else(|error|Reply::Error{message:format!("{error:#}")});let _=responder.send(&reply).await;}
-        Request::ResetJobBackups {job_id,preview_token,confirmation} => {
-            let result=tokio::time::timeout(std::time::Duration::from_secs(90),crate::jobreset::reset(&store,&job_id,preview_token.as_deref(),confirmation.as_deref())).await
-                .unwrap_or_else(|_|Err(anyhow::anyhow!("Reset inspection timed out. Backup files are preserved; preview again.")));
-            let _=responder.send(&result.map(|view|Reply::JobReset{view}).unwrap_or_else(|error|Reply::Error{message:format!("{error:#}")})).await;
+        Request::GetReports { days, job_id } => {
+            let reply = crate::reports::view(store.clone(), days, job_id)
+                .await
+                .map(|view| Reply::Reports { view })
+                .unwrap_or_else(|e| Reply::Error {
+                    message: format!("{e:#}"),
+                });
+            let _ = responder.send(&reply).await;
+        }
+        Request::GetStorageReport => {
+            let reply = crate::reports::storage::view(store.clone())
+                .await
+                .map(|view| Reply::Reports { view })
+                .unwrap_or_else(|e| Reply::Error {
+                    message: format!("{e:#}"),
+                });
+            let _ = responder.send(&reply).await;
+        }
+        Request::GetComponentVersions => {
+            let _=responder.send(&Reply::ComponentVersions{view:serde_json::json!({"engine_version":env!("CARGO_PKG_VERSION"),"engine_build":option_env!("PBSGUI_BUILD").unwrap_or("dev")})}).await;
+        }
+        Request::GetJobPauses => {
+            let result = crate::jobpause::pauses()
+                .view(&store.list())
+                .map(|view| Reply::JobPauses { view })
+                .unwrap_or_else(|e| Reply::Error {
+                    message: format!("{e:#}"),
+                });
+            let _ = responder.send(&result).await;
+        }
+        Request::PauseJob { id } => {
+            let result = store
+                .get(&id)
+                .context("Job not found")
+                .and_then(|job| crate::jobpause::pauses().request(&job))
+                .map(|view| Reply::JobPauses { view })
+                .unwrap_or_else(|e| Reply::Error {
+                    message: format!("{e:#}"),
+                });
+            let _ = responder.send(&result).await;
+        }
+        Request::ResumeJob { id } => {
+            let result = store
+                .get(&id)
+                .context("Job not found")
+                .and_then(|job| crate::jobpause::pauses().resume(&job))
+                .map(|view| Reply::JobPauses { view })
+                .unwrap_or_else(|e| Reply::Error {
+                    message: format!("{e:#}"),
+                });
+            let _ = responder.send(&result).await;
+        }
+        Request::GetLogging => {
+            let reply = crate::logging::view()
+                .map(|view| Reply::Logging { view })
+                .unwrap_or_else(|error| Reply::Error {
+                    message: format!("{error:#}"),
+                });
+            let _ = responder.send(&reply).await;
+        }
+        Request::SaveLogging { settings } => {
+            let reply = crate::logging::configure(settings)
+                .map(|view| Reply::Logging { view })
+                .unwrap_or_else(|error| Reply::Error {
+                    message: format!("{error:#}"),
+                });
+            let _ = responder.send(&reply).await;
+        }
+        Request::TestSyslog { settings } => {
+            let reply = crate::logging::test(settings)
+                .await
+                .map(|view| Reply::Logging { view })
+                .unwrap_or_else(|error| Reply::Error {
+                    message: format!("{error:#}"),
+                });
+            let _ = responder.send(&reply).await;
+        }
+        Request::CleanupLogs {
+            job_id,
+            purge_all,
+            confirmation,
+        } => {
+            let reply = crate::logging::cleanup(store.clone(), job_id, purge_all, confirmation)
+                .await
+                .map(|view| Reply::Logging { view })
+                .unwrap_or_else(|error| Reply::Error {
+                    message: format!("{error:#}"),
+                });
+            let _ = responder.send(&reply).await;
+        }
+        Request::ResetJobBackups {
+            job_id,
+            preview_token,
+            confirmation,
+        } => {
+            let result = tokio::time::timeout(
+                std::time::Duration::from_secs(90),
+                crate::jobreset::reset(
+                    &store,
+                    &job_id,
+                    preview_token.as_deref(),
+                    confirmation.as_deref(),
+                ),
+            )
+            .await
+            .unwrap_or_else(|_| {
+                Err(anyhow::anyhow!(
+                    "Reset inspection timed out. Backup files are preserved; preview again."
+                ))
+            });
+            let _ = responder
+                .send(
+                    &result
+                        .map(|view| Reply::JobReset { view })
+                        .unwrap_or_else(|error| Reply::Error {
+                            message: format!("{error:#}"),
+                        }),
+                )
+                .await;
         }
         Request::GetConfigurationSchedule => {
             let result = crate::configuration_schedule::view(&store)
@@ -193,7 +298,11 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
             })();
             let _ = responder.send(&saved_reply(id, result)).await;
         }
-        request @ (Request::PreviewRemoteService { .. } | Request::InstallRemoteService { .. } | Request::GetRemoteServiceInstall { .. } | Request::UpdateRelayAgent { .. } | Request::GetBackupServiceSetup
+        request @ (Request::PreviewRemoteService { .. }
+        | Request::InstallRemoteService { .. }
+        | Request::GetRemoteServiceInstall { .. }
+        | Request::UpdateRelayAgent { .. }
+        | Request::GetBackupServiceSetup
         | Request::EnrollBackupService { .. }
         | Request::RemoveBackupService { .. }
         | Request::GetBackupServiceConfig { .. }
@@ -209,15 +318,35 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
                 )
                 .await;
         }
-        Request::ReconcileSqlPending {connection_id,operation,provision,preview_token,confirmed} => {
+        Request::ReconcileSqlPending {
+            connection_id,
+            operation,
+            provision,
+            preview_token,
+            confirmed,
+        } => {
             let result=tokio::time::timeout(Duration::from_secs(90),crate::sql::native::reconcile(&connection_id,&operation,provision,preview_token.as_deref(),confirmed)).await
                 .unwrap_or_else(|_|Err(anyhow::anyhow!("SQL reconciliation timed out. Recovery records and staged files are preserved; inspect again before retrying.")));
-            let _=responder.send(&result.unwrap_or_else(|error|Reply::Error {message:format!("{error:#}")})).await;
+            let _ = responder
+                .send(&result.unwrap_or_else(|error| Reply::Error {
+                    message: format!("{error:#}"),
+                }))
+                .await;
         }
-        Request::RepairSqlMetadata { connection_id, provision, preview_token, confirmed, refresh_pending } => {
+        Request::RepairSqlMetadata {
+            connection_id,
+            provision,
+            preview_token,
+            confirmed,
+            refresh_pending,
+        } => {
             let result=tokio::time::timeout(Duration::from_secs(90),async {if refresh_pending {crate::sql::provision::refresh_saved_pending(&connection_id,provision).await} else {crate::sql::provision::repair_saved(&connection_id,provision,preview_token.as_deref(),confirmed).await}}).await
                 .unwrap_or_else(|_|Err(anyhow::anyhow!("Metadata repair timed out. Inspect readiness before retrying; completed helper installation is retained.")));
-            let _=responder.send(&result.unwrap_or_else(|error|Reply::Error {message:format!("{error:#}")})).await;
+            let _ = responder
+                .send(&result.unwrap_or_else(|error| Reply::Error {
+                    message: format!("{error:#}"),
+                }))
+                .await;
         }
         Request::SqlProvisionPreview { plan, provision } => {
             let result = crate::sql::provision::preview(&plan, &provision, false)
@@ -347,19 +476,76 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
             let _ = responder.send(&Reply::Pong).await;
         }
 
-        Request::GetJobRunLog {job_id,run_id,after} => {
-            let task=crate::tasks::contains(&job_id);
-            let reply=(task||store.get(&job_id).is_some()||crate::jobmaintenance::archived().is_ok_and(|jobs|jobs.iter().any(|j|j.id==job_id))).then_some(()).ok_or_else(||anyhow::anyhow!("No such job or task")).and_then(|_|{
-                let mut view=crate::joblog::logs().view(&job_id,run_id.as_deref(),after)?;
-                let history=if task{crate::tasks::history(&job_id)}else if store.get(&job_id).is_some(){store.history(&job_id)}else{store.archived_history(&job_id)}.unwrap_or_default();
-                anyhow::ensure!(view["purged"]!=true||history.iter().any(|r|r.run_id.as_deref()==view["run_id"].as_str()),"Run output is unavailable and no retained outcome identifies this run");
-                crate::jobruntime::enrich(&mut view,&history,unix_now());Ok(view)
-            }).map(|view|Reply::JobRunLog {view}).unwrap_or_else(|error|Reply::Error {message:format!("{error:#}")});
-            let _=responder.send(&reply).await;
+        Request::GetJobRunLog {
+            job_id,
+            run_id,
+            after,
+        } => {
+            let task = crate::tasks::contains(&job_id);
+            let reply = (task
+                || store.get(&job_id).is_some()
+                || crate::jobmaintenance::archived()
+                    .is_ok_and(|jobs| jobs.iter().any(|j| j.id == job_id)))
+            .then_some(())
+            .ok_or_else(|| anyhow::anyhow!("No such job or task"))
+            .and_then(|_| {
+                let mut view = crate::joblog::logs().view(&job_id, run_id.as_deref(), after)?;
+                let history = if task {
+                    crate::tasks::history(&job_id)
+                } else if store.get(&job_id).is_some() {
+                    store.history(&job_id)
+                } else {
+                    store.archived_history(&job_id)
+                }
+                .unwrap_or_default();
+                anyhow::ensure!(
+                    view["purged"] != true
+                        || history
+                            .iter()
+                            .any(|r| r.run_id.as_deref() == view["run_id"].as_str()),
+                    "Run output is unavailable and no retained outcome identifies this run"
+                );
+                crate::jobruntime::enrich(&mut view, &history, unix_now());
+                Ok(view)
+            })
+            .map(|view| Reply::JobRunLog { view })
+            .unwrap_or_else(|error| Reply::Error {
+                message: format!("{error:#}"),
+            });
+            let _ = responder.send(&reply).await;
         }
-        Request::ListTasks{query}=>{let reply=crate::tasks::page(&store,&query).map(|view|Reply::TaskView{view}).unwrap_or_else(|e|Reply::Error{message:format!("{e:#}")});let _=responder.send(&reply).await;}
-        Request::SqlRestoreWizard{context,action}=>{let result=tokio::time::timeout(Duration::from_secs(90),restore_wizard::query(&store,context,action)).await.unwrap_or_else(|_|Err(anyhow::anyhow!("Restore inspection timed out; no restore was started")));let reply=result.map(|view|Reply::SqlRestoreWizardView{view}).unwrap_or_else(|e|Reply::Error{message:format!("{e:#}")});let _=responder.send(&reply).await;}
-        Request::RunSqlRestoreWizard{context,preview_token}=>{restore_wizard::execute(store,context,preview_token,responder).await;}
+        Request::ListTasks { query } => {
+            let reply = crate::tasks::page(&store, &query)
+                .map(|view| Reply::TaskView { view })
+                .unwrap_or_else(|e| Reply::Error {
+                    message: format!("{e:#}"),
+                });
+            let _ = responder.send(&reply).await;
+        }
+        Request::SqlRestoreWizard { context, action } => {
+            let result = tokio::time::timeout(
+                Duration::from_secs(90),
+                restore_wizard::query(&store, context, action),
+            )
+            .await
+            .unwrap_or_else(|_| {
+                Err(anyhow::anyhow!(
+                    "Restore inspection timed out; no restore was started"
+                ))
+            });
+            let reply = result
+                .map(|view| Reply::SqlRestoreWizardView { view })
+                .unwrap_or_else(|e| Reply::Error {
+                    message: format!("{e:#}"),
+                });
+            let _ = responder.send(&reply).await;
+        }
+        Request::RunSqlRestoreWizard {
+            context,
+            preview_token,
+        } => {
+            restore_wizard::execute(store, context, preview_token, responder).await;
+        }
         Request::GetJobHistory { job_id } => {
             let reply = store
                 .history(&job_id)
@@ -380,7 +566,14 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
         }
 
         Request::SaveJob { job } => {
-            if crate::jobmaintenance::deleted(&job.id){let _=responder.send(&Reply::Error{message:"This job ID was deleted; create a new job instead".into()}).await;return;}
+            if crate::jobmaintenance::deleted(&job.id) {
+                let _ = responder
+                    .send(&Reply::Error {
+                        message: "This job ID was deleted; create a new job instead".into(),
+                    })
+                    .await;
+                return;
+            }
             let id = job.id.clone();
             // Refuse a job whose PBS snapshot groups would collide with its own
             // or another job's (interleaved chains corrupt restore windows).
@@ -399,15 +592,30 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
             let _ = responder.send(&saved_reply(id, result)).await;
         }
 
-        Request::DeleteJob { id,confirmation,remove_staged_data } => {
-            let reply=crate::jobmaintenance::delete(&store,&id,&confirmation,remove_staged_data).await.map(|view|Reply::JobReset{view}).unwrap_or_else(|e|Reply::Error{message:format!("{e:#}")});let _=responder.send(&reply).await;
+        Request::DeleteJob {
+            id,
+            confirmation,
+            remove_staged_data,
+        } => {
+            let reply =
+                crate::jobmaintenance::delete(&store, &id, &confirmation, remove_staged_data)
+                    .await
+                    .map(|view| Reply::JobReset { view })
+                    .unwrap_or_else(|e| Reply::Error {
+                        message: format!("{e:#}"),
+                    });
+            let _ = responder.send(&reply).await;
         }
 
         Request::RunJob { id } => {
             run_job(store, id, responder).await;
         }
 
-        Request::CancelJobWithOptions {id,retain_incomplete,keep_finished_staged} => {
+        Request::CancelJobWithOptions {
+            id,
+            retain_incomplete,
+            keep_finished_staged,
+        } => {
             let result=async {
                 anyhow::ensure!(store.get(&id).is_some(),"Job not found");
                 let run=backup::running_snapshot().into_iter().find(|r|r.job_id==id).map(|r|r.run_id).or_else(||store.history(&id).ok().and_then(|h|h.into_iter().next().and_then(|r|r.run_id)));
@@ -415,34 +623,70 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
                 let paused=crate::jobpause::pauses().cancel(&id)?;let running=backup::cancel_job(&id);
                 if paused&&!running{store.record_run_with_id(&id,unix_now(),"cancelled".into(),None)?;}
                 Ok::<_,anyhow::Error>(Reply::Finished{success:running||paused,message:if running{"Cancellation requested. Staging cleanup, if selected, waits for confirmed inactivity; history and destination backups are preserved.".into()}else if paused{"Paused continuation cancelled; selected staging cleanup is queued.".into()}else{"No run is in progress".into()}})
-            }.await;let _=responder.send(&result.unwrap_or_else(|e|Reply::Error{message:format!("{e:#}")})).await;
+            }.await;
+            let _ = responder
+                .send(&result.unwrap_or_else(|e| Reply::Error {
+                    message: format!("{e:#}"),
+                }))
+                .await;
         }
         Request::CancelJob { id } => {
-            let pause_cancelled=match crate::jobpause::pauses().cancel(&id){Ok(value)=>value,Err(error)=>{let _=responder.send(&Reply::Error{message:format!("{error:#}")}).await;return;}};
+            let pause_cancelled = match crate::jobpause::pauses().cancel(&id) {
+                Ok(value) => value,
+                Err(error) => {
+                    let _ = responder
+                        .send(&Reply::Error {
+                            message: format!("{error:#}"),
+                        })
+                        .await;
+                    return;
+                }
+            };
             let running = backup::cancel_job(&id);
-            if !running&&pause_cancelled {if let Err(error)=store.record_run_with_id(&id,unix_now(),"cancelled".into(),None){let _=responder.send(&Reply::Error{message:format!("Continuation cancelled but its outcome could not be saved: {error:#}")}).await;return;}}
+            if !running && pause_cancelled {
+                if let Err(error) =
+                    store.record_run_with_id(&id, unix_now(), "cancelled".into(), None)
+                {
+                    let _=responder.send(&Reply::Error{message:format!("Continuation cancelled but its outcome could not be saved: {error:#}")}).await;
+                    return;
+                }
+            }
             let message = if running {
                 "cancelling the running backup".to_string()
             } else {
-                if pause_cancelled{"Paused continuation cancelled. Backups and recovery records were preserved. The job remains paused until Resume.".into()}else{"no run is in progress for this job".to_string()}
+                if pause_cancelled {
+                    "Paused continuation cancelled. Backups and recovery records were preserved. The job remains paused until Resume.".into()
+                } else {
+                    "no run is in progress for this job".to_string()
+                }
             };
             let _ = responder
                 .send(&Reply::Finished {
-                    success: running||pause_cancelled,
+                    success: running || pause_cancelled,
                     message,
                 })
                 .await;
         }
 
         Request::ListRunning => {
-            let mut jobs=backup::running_snapshot();
+            let mut jobs = backup::running_snapshot();
             jobs.extend(crate::tasks::running());
-            for run in &mut jobs {if let Ok(mut view)=crate::joblog::logs().view(&run.job_id,Some(&run.run_id),u64::MAX){let history=if run.name.is_some(){crate::tasks::history(&run.job_id)}else{store.history(&run.job_id)}.unwrap_or_default();crate::jobruntime::enrich(&mut view,&history,unix_now());run.timing=Some(view["timing"].clone());run.phase=Some(view["phase"].clone());}}
-            let _ = responder
-                .send(&Reply::Running {
-                    jobs,
-                })
-                .await;
+            for run in &mut jobs {
+                if let Ok(mut view) =
+                    crate::joblog::logs().view(&run.job_id, Some(&run.run_id), u64::MAX)
+                {
+                    let history = if run.name.is_some() {
+                        crate::tasks::history(&run.job_id)
+                    } else {
+                        store.history(&run.job_id)
+                    }
+                    .unwrap_or_default();
+                    crate::jobruntime::enrich(&mut view, &history, unix_now());
+                    run.timing = Some(view["timing"].clone());
+                    run.phase = Some(view["phase"].clone());
+                }
+            }
+            let _ = responder.send(&Reply::Running { jobs }).await;
         }
 
         Request::ListSnapshots { job_id } => {
@@ -475,8 +719,29 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
             destination,
             dest_credentials,
         } => {
-            let title=format!("Restore files: {}",store.get(&job_id).map(|j|j.name).unwrap_or(job_id.clone()));
-            crate::tasks::track("file_restore",title,Some(job_id.clone()),responder,move|output|async move{restore_job(store,job_id,backup_time,files,destination,dest_credentials,output).await;}).await;
+            let title = format!(
+                "Restore files: {}",
+                store.get(&job_id).map(|j| j.name).unwrap_or(job_id.clone())
+            );
+            crate::tasks::track(
+                "file_restore",
+                title,
+                Some(job_id.clone()),
+                responder,
+                move |output| async move {
+                    restore_job(
+                        store,
+                        job_id,
+                        backup_time,
+                        files,
+                        destination,
+                        dest_credentials,
+                        output,
+                    )
+                    .await;
+                },
+            )
+            .await;
         }
 
         Request::DiscoverSql {
@@ -581,10 +846,27 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
             point,
             target_connection_id,
         } => {
-            let title=format!("Restore SQL database: {database}");
-            crate::tasks::track("sql_restore",title,Some(job_id.clone()),responder,move|output|async move{
-                restore_sql(store,job_id,database,target_database,point,target_connection_id,restore_credentials,output).await;
-            }).await;
+            let title = format!("Restore SQL database: {database}");
+            crate::tasks::track(
+                "sql_restore",
+                title,
+                Some(job_id.clone()),
+                responder,
+                move |output| async move {
+                    restore_sql(
+                        store,
+                        job_id,
+                        database,
+                        target_database,
+                        point,
+                        target_connection_id,
+                        restore_credentials,
+                        output,
+                    )
+                    .await;
+                },
+            )
+            .await;
         }
         Request::RestoreSqlToFile {
             job_id,
@@ -593,8 +875,26 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
             destination,
             dest_credentials,
         } => {
-            let title=format!("Export SQL backup: {database}");
-            crate::tasks::track("sql_export",title,Some(job_id.clone()),responder,move|output|async move{restore_sql_to_file(store,job_id,database,point,destination,dest_credentials,output).await;}).await;
+            let title = format!("Export SQL backup: {database}");
+            crate::tasks::track(
+                "sql_export",
+                title,
+                Some(job_id.clone()),
+                responder,
+                move |output| async move {
+                    restore_sql_to_file(
+                        store,
+                        job_id,
+                        database,
+                        point,
+                        destination,
+                        dest_credentials,
+                        output,
+                    )
+                    .await;
+                },
+            )
+            .await;
         }
 
         Request::ListSqlConnections => {
@@ -878,12 +1178,29 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
 // Keep its destination, encryption key and source profile stable until commit.
 fn protect_pending(store: &JobStore, request: &Request) -> anyhow::Result<()> {
     use crate::sql::native;
-    let paused_job=match request{Request::SaveJob{job}|Request::SaveConfigurationJob{job,..}=>Some(job.id.as_str()),Request::ResetJobBackups{job_id,..}|Request::GenerateEncryptionKey{job_id}|Request::ImportEncryptionKey{job_id,..}|Request::ClearEncryptionKey{job_id}=>Some(job_id.as_str()),_=>None};
-    if let Some(id)=paused_job{anyhow::ensure!(!crate::jobpause::pauses().pending(id)?,"Resume or cancel the paused continuation before changing or resetting this job. Existing backups are preserved.");}
+    let paused_job = match request {
+        Request::SaveJob { job } | Request::SaveConfigurationJob { job, .. } => {
+            Some(job.id.as_str())
+        }
+        Request::ResetJobBackups { job_id, .. }
+        | Request::GenerateEncryptionKey { job_id }
+        | Request::ImportEncryptionKey { job_id, .. }
+        | Request::ClearEncryptionKey { job_id } => Some(job_id.as_str()),
+        _ => None,
+    };
+    if let Some(id) = paused_job {
+        anyhow::ensure!(!crate::jobpause::pauses().pending(id)?,"Resume or cancel the paused continuation before changing or resetting this job. Existing backups are preserved.");
+    }
     match request {
-        Request::SaveJob{job}|Request::SaveConfigurationJob{job,..} => anyhow::ensure!(!crate::jobreset::in_progress(&job.id)?,"Finish the interrupted day 0 reset before editing this job"),
-        Request::DeleteJob{id,..} => anyhow::ensure!(!crate::jobreset::in_progress(id)?,"Finish the interrupted day 0 reset before deleting this job"),
-        _=>{}
+        Request::SaveJob { job } | Request::SaveConfigurationJob { job, .. } => anyhow::ensure!(
+            !crate::jobreset::in_progress(&job.id)?,
+            "Finish the interrupted day 0 reset before editing this job"
+        ),
+        Request::DeleteJob { id, .. } => anyhow::ensure!(
+            !crate::jobreset::in_progress(id)?,
+            "Finish the interrupted day 0 reset before deleting this job"
+        ),
+        _ => {}
     }
     let blocked = match request {
         Request::SaveJob { job } | Request::SaveConfigurationJob { job, .. }
@@ -1270,7 +1587,11 @@ async fn restore_sql(
     mut responder: Responder,
 ) {
     let _ = responder
-        .send(&Reply::Accepted { job_id: database.clone(), run_id: None, started: None })
+        .send(&Reply::Accepted {
+            job_id: database.clone(),
+            run_id: None,
+            started: None,
+        })
         .await;
     let result = run_restore_sql(
         &store,
@@ -1809,7 +2130,11 @@ async fn restore_sql_to_file(
     mut responder: Responder,
 ) {
     let _ = responder
-        .send(&Reply::Accepted { job_id: database.clone(), run_id: None, started: None })
+        .send(&Reply::Accepted {
+            job_id: database.clone(),
+            run_id: None,
+            started: None,
+        })
         .await;
     let result = run_restore_sql_to_file(
         &store,
@@ -2216,7 +2541,11 @@ async fn restore_job(
     };
 
     let _ = responder
-        .send(&Reply::Accepted { job_id: job_id.clone(), run_id: None, started: None })
+        .send(&Reply::Accepted {
+            job_id: job_id.clone(),
+            run_id: None,
+            started: None,
+        })
         .await;
 
     let result = run_restore(
@@ -2318,7 +2647,11 @@ async fn run_job(store: Arc<JobStore>, id: String, mut responder: Responder) {
     };
 
     let _ = responder
-        .send(&Reply::Accepted { job_id: id.clone(), run_id: None, started: None })
+        .send(&Reply::Accepted {
+            job_id: id.clone(),
+            run_id: None,
+            started: None,
+        })
         .await;
 
     let (tx, mut rx) = mpsc::channel::<Reply>(64);
@@ -2331,10 +2664,10 @@ async fn run_job(store: Arc<JobStore>, id: String, mut responder: Responder) {
     // run.await. Draining to completion lets the run finish and be recorded, the
     // same as a scheduled run with no GUI attached.
     let mut forward = true;
-    let mut run_id=None;
-    let mut run=run;
+    let mut run_id = None;
+    let mut run = run;
     // The task's result ends observation even if an old progress sender survives.
-    let result=loop {
+    let result = loop {
         tokio::select! {
             biased;
             result=&mut run=>break result,
@@ -2347,9 +2680,20 @@ async fn run_job(store: Arc<JobStore>, id: String, mut responder: Responder) {
             }
         }
     };
-    while let Ok(reply)=rx.try_recv() {
-        if let Reply::Accepted {run_id:Some(id),..}=&reply {run_id=Some(id.clone());}
-        if forward && tokio::time::timeout(Duration::from_secs(2),responder.send(&reply)).await.map_or(true,|r|r.is_err()) {forward=false;}
+    while let Ok(reply) = rx.try_recv() {
+        if let Reply::Accepted {
+            run_id: Some(id), ..
+        } = &reply
+        {
+            run_id = Some(id.clone());
+        }
+        if forward
+            && tokio::time::timeout(Duration::from_secs(2), responder.send(&reply))
+                .await
+                .map_or(true, |r| r.is_err())
+        {
+            forward = false;
+        }
     }
     let (success, message, status, attempted) = match result {
         Ok(Ok(report)) => (
@@ -2369,7 +2713,7 @@ async fn run_job(store: Arc<JobStore>, id: String, mut responder: Responder) {
         }
     };
     if attempted {
-        let _ = store.record_run_with_id(&id, unix_now(), status,run_id);
+        let _ = store.record_run_with_id(&id, unix_now(), status, run_id);
         crate::updates::jobs_completed();
     }
     // Refresh the metrics textfile (no-op unless textfile mode is on).

@@ -148,19 +148,123 @@ fn configured_router(config: Config, settings: Option<crate::settings::Context>)
                 )
             }),
         )
-        .route("/logging.js",get(||async{asset("text/javascript; charset=utf-8",include_str!("../../../ui/logging.js"))}))
-        .route("/component-versions.js",get(||async{asset("text/javascript; charset=utf-8",include_str!("../../../ui/component-versions.js"))}))
-        .route("/job-pause.js",get(||async{asset("text/javascript; charset=utf-8",include_str!("../../../ui/job-pause.js"))}))
-        .route("/run-history.js",get(||async{asset("text/javascript; charset=utf-8",include_str!("../../../ui/run-history.js"))}))
-        .route("/reports.js",get(||async{asset("text/javascript; charset=utf-8",include_str!("../../../ui/reports.js"))}))
-        .route("/job-actions.js",get(||async{asset("text/javascript; charset=utf-8",include_str!("../../../ui/job-actions.js"))}))
-        .route("/running-dock.js",get(||async{asset("text/javascript; charset=utf-8",include_str!("../../../ui/running-dock.js"))}))
-        .route("/upgrade-status.js",get(||async{asset("text/javascript; charset=utf-8",include_str!("../../../ui/upgrade-status.js"))}))
-        .route("/job-timing.js",get(||async{asset("text/javascript; charset=utf-8",include_str!("../../../ui/job-timing.js"))}))
-        .route("/startup-health.js",get(||async{asset("text/javascript; charset=utf-8",include_str!("../../../ui/startup-health.js"))}))
-        .route("/job-reset.js",get(||async{asset("text/javascript; charset=utf-8",include_str!("../../../ui/job-reset.js"))}))
-        .route("/sql-metadata-repair.js", get(|| async { asset("text/javascript; charset=utf-8", include_str!("../../../ui/sql-metadata-repair.js")) }))
-        .route("/login-recovery.js", get(|| async { asset("text/javascript; charset=utf-8", include_str!("../../../ui/login-recovery.js")) }))
+        .route(
+            "/logging.js",
+            get(|| async {
+                asset(
+                    "text/javascript; charset=utf-8",
+                    include_str!("../../../ui/logging.js"),
+                )
+            }),
+        )
+        .route(
+            "/component-versions.js",
+            get(|| async {
+                asset(
+                    "text/javascript; charset=utf-8",
+                    include_str!("../../../ui/component-versions.js"),
+                )
+            }),
+        )
+        .route(
+            "/job-pause.js",
+            get(|| async {
+                asset(
+                    "text/javascript; charset=utf-8",
+                    include_str!("../../../ui/job-pause.js"),
+                )
+            }),
+        )
+        .route(
+            "/run-history.js",
+            get(|| async {
+                asset(
+                    "text/javascript; charset=utf-8",
+                    include_str!("../../../ui/run-history.js"),
+                )
+            }),
+        )
+        .route(
+            "/reports.js",
+            get(|| async {
+                asset(
+                    "text/javascript; charset=utf-8",
+                    include_str!("../../../ui/reports.js"),
+                )
+            }),
+        )
+        .route(
+            "/job-actions.js",
+            get(|| async {
+                asset(
+                    "text/javascript; charset=utf-8",
+                    include_str!("../../../ui/job-actions.js"),
+                )
+            }),
+        )
+        .route(
+            "/running-dock.js",
+            get(|| async {
+                asset(
+                    "text/javascript; charset=utf-8",
+                    include_str!("../../../ui/running-dock.js"),
+                )
+            }),
+        )
+        .route(
+            "/upgrade-status.js",
+            get(|| async {
+                asset(
+                    "text/javascript; charset=utf-8",
+                    include_str!("../../../ui/upgrade-status.js"),
+                )
+            }),
+        )
+        .route(
+            "/job-timing.js",
+            get(|| async {
+                asset(
+                    "text/javascript; charset=utf-8",
+                    include_str!("../../../ui/job-timing.js"),
+                )
+            }),
+        )
+        .route(
+            "/startup-health.js",
+            get(|| async {
+                asset(
+                    "text/javascript; charset=utf-8",
+                    include_str!("../../../ui/startup-health.js"),
+                )
+            }),
+        )
+        .route(
+            "/job-reset.js",
+            get(|| async {
+                asset(
+                    "text/javascript; charset=utf-8",
+                    include_str!("../../../ui/job-reset.js"),
+                )
+            }),
+        )
+        .route(
+            "/sql-metadata-repair.js",
+            get(|| async {
+                asset(
+                    "text/javascript; charset=utf-8",
+                    include_str!("../../../ui/sql-metadata-repair.js"),
+                )
+            }),
+        )
+        .route(
+            "/login-recovery.js",
+            get(|| async {
+                asset(
+                    "text/javascript; charset=utf-8",
+                    include_str!("../../../ui/login-recovery.js"),
+                )
+            }),
+        )
         .route(
             "/accounts.js",
             get(|| async {
@@ -180,11 +284,43 @@ fn configured_router(config: Config, settings: Option<crate::settings::Context>)
                 )
             }),
         )
-        .route("/restore-wizard.js",get(||async{asset("text/javascript; charset=utf-8",include_str!("../../../ui/restore-wizard.js"))}))
-        .route("/tasks.js",get(||async{asset("text/javascript; charset=utf-8",include_str!("../../../ui/tasks.js"))}))
-        .route("/remote-service.js",get(||async{asset("text/javascript; charset=utf-8",include_str!("../../../ui/remote-service.js"))}))
+        .route(
+            "/restore-wizard.js",
+            get(|| async {
+                asset(
+                    "text/javascript; charset=utf-8",
+                    include_str!("../../../ui/restore-wizard.js"),
+                )
+            }),
+        )
+        .route(
+            "/tasks.js",
+            get(|| async {
+                asset(
+                    "text/javascript; charset=utf-8",
+                    include_str!("../../../ui/tasks.js"),
+                )
+            }),
+        )
+        .route(
+            "/remote-service.js",
+            get(|| async {
+                asset(
+                    "text/javascript; charset=utf-8",
+                    include_str!("../../../ui/remote-service.js"),
+                )
+            }),
+        )
         .route("/api/info", get(info))
-        .route("/job-run-log.js", get(||async {asset("text/javascript; charset=utf-8",include_str!("../../../ui/job-run-log.js"))}))
+        .route(
+            "/job-run-log.js",
+            get(|| async {
+                asset(
+                    "text/javascript; charset=utf-8",
+                    include_str!("../../../ui/job-run-log.js"),
+                )
+            }),
+        )
         .route(
             "/job-details.js",
             get(|| async {
@@ -476,10 +612,19 @@ async fn login(State(app): State<App>, Json(login): Json<Login>) -> Response {
     }
     let request = match login.action.as_str() {
         "email_start" | "email_finish" if !app.config.enforce_tls => {
-            return error(StatusCode::FORBIDDEN, "Email sign-in and password reset require HTTPS");
+            return error(
+                StatusCode::FORBIDDEN,
+                "Email sign-in and password reset require HTTPS",
+            );
         }
-        "email_start" => EngineRequest::AuthEmailStart { username: login.username, reset_password: login.reset_password },
-        "email_finish" => EngineRequest::AuthEmailFinish { token: login.token, password: login.reset_password.then_some(login.password) },
+        "email_start" => EngineRequest::AuthEmailStart {
+            username: login.username,
+            reset_password: login.reset_password,
+        },
+        "email_finish" => EngineRequest::AuthEmailFinish {
+            token: login.token,
+            password: login.reset_password.then_some(login.password),
+        },
         "openid_start" | "openid_finish" if !app.config.enforce_tls => {
             return error(StatusCode::FORBIDDEN, "OpenID sign-in requires HTTPS")
         }
@@ -520,12 +665,17 @@ async fn login(State(app): State<App>, Json(login): Json<Login>) -> Response {
         Err(message) => return error(StatusCode::UNAUTHORIZED, &message),
     };
     let (engine_token, user) = match reply {
-        Reply::Finished { success: true, message } => {
+        Reply::Finished {
+            success: true,
+            message,
+        } => {
             return Json(json!({"authenticated":false,"message":message})).into_response();
         }
         Reply::ProxmoxAuth { mut view } => {
-            if !app.config.enforce_tls { view["email_recovery"] = false.into(); }
-            return Json(json!({"authenticated":false,"provider":view})).into_response()
+            if !app.config.enforce_tls {
+                view["email_recovery"] = false.into();
+            }
+            return Json(json!({"authenticated":false,"provider":view})).into_response();
         }
         Reply::AuthStatus { initialized: false } => {
             return Json(json!({"authenticated":false,"initialized":false,"setup":true}))
@@ -597,7 +747,12 @@ async fn logout(State(app): State<App>, headers: HeaderMap) -> impl IntoResponse
 async fn session(State(app): State<App>, headers: HeaderMap) -> Response {
     if let Ok(user) = current_user(&app, &headers).await {
         let provider = match engine_query(&app, EngineRequest::AuthProvider).await {
-            Ok(Reply::ProxmoxAuth { mut view }) => { if !app.config.enforce_tls { view["email_recovery"] = false.into(); } view },
+            Ok(Reply::ProxmoxAuth { mut view }) => {
+                if !app.config.enforce_tls {
+                    view["email_recovery"] = false.into();
+                }
+                view
+            }
             _ => serde_json::Value::Null,
         };
         return Json(json!({"authenticated":true,"user":user,"provider":provider})).into_response();
@@ -605,7 +760,12 @@ async fn session(State(app): State<App>, headers: HeaderMap) -> Response {
     match engine_query(&app, EngineRequest::AuthStatus).await {
         Ok(Reply::AuthStatus { initialized }) => {
             let provider = match engine_query(&app, EngineRequest::AuthProvider).await {
-                Ok(Reply::ProxmoxAuth { mut view }) => { if !app.config.enforce_tls { view["email_recovery"] = false.into(); } view },
+                Ok(Reply::ProxmoxAuth { mut view }) => {
+                    if !app.config.enforce_tls {
+                        view["email_recovery"] = false.into();
+                    }
+                    view
+                }
                 _ => serde_json::Value::Null,
             };
             Json(json!({"authenticated":false,"initialized":initialized,"provider":provider}))
@@ -729,15 +889,33 @@ async fn download_cli(State(app): State<App>, headers: HeaderMap) -> Response {
 fn request_budget(request: &EngineRequest) -> (u8, Duration) {
     use EngineRequest::*;
     match request {
-        ListTasks{..} | ListRunning | CancelJob { .. } | CancelJobWithOptions { .. } | ListSqlPending | GetJobRunLog { .. } | GetJobHistory { .. }
-        | ListJobs | GetEngineControl | GetSqlBackupSettings | SaveSqlBackupSettings { .. }
-            => (0, Duration::from_secs(30)),
-        RunSqlRestoreWizard{..} | RunJob { .. } | Restore { .. } | RestoreSql { .. } | RestoreSqlToFile { .. }
-        | DownloadUpdate | InstallUpdate | DownloadAndInstallUpdate
-        | PrepareCliComponent | InstallCliComponent => (2, Duration::from_secs(24 * 60 * 60)),
-        ListSnapshots { .. } | ListSqlSnapshots { .. } | GetSqlRestoreWindow { .. }
-        | TestPbsServer { .. } | BrowsePbs { .. } | CheckSqlBackup { .. }
-            => (1, Duration::from_secs(40)),
+        ListTasks { .. }
+        | ListRunning
+        | CancelJob { .. }
+        | CancelJobWithOptions { .. }
+        | ListSqlPending
+        | GetJobRunLog { .. }
+        | GetJobHistory { .. }
+        | ListJobs
+        | GetEngineControl
+        | GetSqlBackupSettings
+        | SaveSqlBackupSettings { .. } => (0, Duration::from_secs(30)),
+        RunSqlRestoreWizard { .. }
+        | RunJob { .. }
+        | Restore { .. }
+        | RestoreSql { .. }
+        | RestoreSqlToFile { .. }
+        | DownloadUpdate
+        | InstallUpdate
+        | DownloadAndInstallUpdate
+        | PrepareCliComponent
+        | InstallCliComponent => (2, Duration::from_secs(24 * 60 * 60)),
+        ListSnapshots { .. }
+        | ListSqlSnapshots { .. }
+        | GetSqlRestoreWindow { .. }
+        | TestPbsServer { .. }
+        | BrowsePbs { .. }
+        | CheckSqlBackup { .. } => (1, Duration::from_secs(40)),
         _ => (1, Duration::from_secs(120)),
     }
 }
@@ -760,12 +938,14 @@ async fn engine_request(
                 | EngineRequest::SaveConfigurationJob { .. }
                 | EngineRequest::SaveConfigurationSchedule { .. }
                 | EngineRequest::EnrollBackupService { .. }
-                | EngineRequest::PreviewRemoteService { .. } | EngineRequest::InstallRemoteService { .. }
+                | EngineRequest::PreviewRemoteService { .. }
+                | EngineRequest::InstallRemoteService { .. }
                 | EngineRequest::JoinProxmox { .. }
                 | EngineRequest::SqlProvisionApply { .. }
                 | EngineRequest::RepairSqlMetadata { .. }
                 | EngineRequest::ReconcileSqlPending { .. }
-                | EngineRequest::SqlRestoreWizard { .. } | EngineRequest::RunSqlRestoreWizard { .. }
+                | EngineRequest::SqlRestoreWizard { .. }
+                | EngineRequest::RunSqlRestoreWizard { .. }
                 | EngineRequest::RestoreSql { .. }
         )
     {
@@ -774,8 +954,12 @@ async fn engine_request(
     let Some(token) = engine_token(&app, &headers) else {
         return error(StatusCode::UNAUTHORIZED, "Sign in");
     };
-    let (lane,deadline)=request_budget(&request);
-    let pool=match lane {0=>app.controls.clone(),2=>app.streams.clone(),_=>app.calls.clone()};
+    let (lane, deadline) = request_budget(&request);
+    let pool = match lane {
+        0 => app.controls.clone(),
+        2 => app.streams.clone(),
+        _ => app.calls.clone(),
+    };
     let request = EngineRequest::Authenticated {
         token,
         request: Box::new(request),
@@ -783,7 +967,11 @@ async fn engine_request(
     let Ok(permit) = pool.try_acquire_owned() else {
         return error(
             StatusCode::TOO_MANY_REQUESTS,
-            if lane==1 {"Too many active metadata requests. Job monitoring and cancellation remain available; try again shortly."} else {"This operation is busy; try again shortly."},
+            if lane == 1 {
+                "Too many active metadata requests. Job monitoring and cancellation remain available; try again shortly."
+            } else {
+                "This operation is busy; try again shortly."
+            },
         );
     };
     let (tx, rx) = mpsc::channel::<Result<Bytes, Infallible>>(32);
