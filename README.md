@@ -161,3 +161,12 @@ installer, and the development loop.
 ## License
 
 GPL-3.0-or-later. See [LICENSE](LICENSE).
+
+## Automatic updates
+
+Settings > Application updates checks the GitHub releases in
+[sol1/pbsgui](https://github.com/sol1/pbsgui).
+Configure automatic downloads and an installation window for selected weekdays,
+a day of the month, or patterns such as first Monday. The Windows updater retains
+the installed interfaces and waits for active backup/restore work. See
+[automatic update settings and CLI commands](docs/UPDATES.md).
