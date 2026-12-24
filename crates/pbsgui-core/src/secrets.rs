@@ -3,8 +3,7 @@
 //! On Windows the secret lives in the OS credential store (Windows Credential
 //! Manager) via the `keyring` crate, under the active [`crate::Profile`]'s
 //! `keyring_service` - it never touches a config file. On other platforms
-//! (development only) a plaintext fallback file is used, with a warning, so the
-//! engines still build and run.
+//! (development only) an encrypted file uses the owner-only machine key directory.
 
 #[cfg(all(windows, not(test)))]
 mod imp {
@@ -82,8 +81,7 @@ mod imp {
 
 #[cfg(all(not(windows), not(test)))]
 mod imp {
-    //! Insecure development fallback. The product runs on Windows, where secrets
-    //! go to the Credential Manager instead of this file.
+    //! Development file store, encrypted with the owner-only local configuration key.
     use std::collections::HashMap;
 
     use crate::config::config_dir;
@@ -92,35 +90,35 @@ mod imp {
         config_dir().join("secrets-dev.json")
     }
 
-    fn load() -> HashMap<String, String> {
-        std::fs::read(path())
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+    fn load() -> anyhow::Result<HashMap<String, String>> {
+        match crate::storage::read(path()) {
+            Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(HashMap::new()),
+            Err(error) => Err(error.into()),
+        }
     }
 
     fn store(map: &HashMap<String, String>) -> anyhow::Result<()> {
         std::fs::create_dir_all(config_dir())?;
-        std::fs::write(path(), serde_json::to_vec_pretty(map)?)?;
+        crate::signed::write_atomic(&path(), &serde_json::to_vec_pretty(map)?)?;
         Ok(())
     }
 
     pub fn set(key: &str, secret: &str) -> anyhow::Result<()> {
-        tracing::warn!("storing secret in an insecure dev file (non-Windows build)");
-        let mut map = load();
+        let mut map = load()?;
         map.insert(key.to_string(), secret.to_string());
         store(&map)
     }
 
     pub fn get(key: &str) -> anyhow::Result<Option<String>> {
-        Ok(load().get(key).cloned())
+        Ok(load()?.get(key).cloned())
     }
     pub fn snapshot() -> anyhow::Result<std::collections::BTreeMap<String, String>> {
-        Ok(load().into_iter().collect())
+        Ok(load()?.into_iter().collect())
     }
 
     pub fn delete(key: &str) -> anyhow::Result<()> {
-        let mut map = load();
+        let mut map = load()?;
         map.remove(key);
         store(&map)
     }

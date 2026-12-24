@@ -78,9 +78,10 @@ impl EmailLinks {
 
 impl Auth {
     fn email_origin(&self) -> Option<url::Url> {
-        let value: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(self.store.directory().join("web.json")).ok()?)
-                .ok()?;
+        let value: serde_json::Value = serde_json::from_slice(
+            &pbsgui_core::storage::read(self.store.directory().join("web.json")).ok()?,
+        )
+        .ok()?;
         if value["enabled"] != true || value["enforce_tls"] != true {
             return None;
         }

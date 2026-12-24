@@ -32,8 +32,8 @@ pub fn server_tls(dir: &Path) -> anyhow::Result<ServerTls> {
 
     let (cert_der, key_der) = if cert_path.exists() && key_path.exists() {
         (
-            std::fs::read(&cert_path).context("reading the relay certificate")?,
-            std::fs::read(&key_path).context("reading the relay key")?,
+            pbsgui_core::storage::read(&cert_path).context("reading the relay certificate")?,
+            pbsgui_core::storage::read(&key_path).context("reading the relay key")?,
         )
     } else {
         let mut names = vec!["pbsgui-relay".to_string()];
@@ -44,8 +44,9 @@ pub fn server_tls(dir: &Path) -> anyhow::Result<ServerTls> {
             .context("generating the relay certificate")?;
         let cert = generated.cert.der().to_vec();
         let key = generated.key_pair.serialize_der();
-        std::fs::write(&cert_path, &cert).context("persisting the relay certificate")?;
-        std::fs::write(&key_path, &key).context("persisting the relay key")?;
+        crate::signed::write_atomic(&cert_path, &cert)
+            .context("persisting the relay certificate")?;
+        crate::signed::write_atomic(&key_path, &key).context("persisting the relay key")?;
         (cert, key)
     };
 

@@ -44,7 +44,7 @@ fn key(id: &str) -> String {
     format!("integration:{id}:secret")
 }
 fn load() -> anyhow::Result<Vec<Integration>> {
-    match std::fs::read(path()) {
+    match pbsgui_core::storage::read(path()) {
         Ok(bytes) => {
             ensure!(
                 bytes.len() <= 256 * 1024,

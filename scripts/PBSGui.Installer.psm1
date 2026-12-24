@@ -88,13 +88,20 @@ function Stop-PBSGuiService {
         $service.WaitForStatus('Stopped',[TimeSpan]::FromSeconds(30))
     }
 }
+function Read-PBSGuiListener {
+    param([string]$Directory)
+    $configBinary=Join-Path $Directory 'pbsgui-config.exe'
+    $json=& $configBinary listener-status
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot read protected web listener configuration.' }
+    $json | ConvertFrom-Json
+}
 function Initialize-PBSGuiWeb {
     param([string]$InstallDirectory,[switch]$SkipFirewallQuestion)
     Assert-PBSGuiAdministrator
     Assert-PBSGuiServiceLocation 'pbsgui-web' $InstallDirectory | Out-Null
     Invoke-PBSGuiBinary (Join-Path $InstallDirectory 'pbsgui-config.exe') @()
     Invoke-PBSGuiBinary (Join-Path $InstallDirectory 'pbsgui-web.exe') @('service','install')
-    $config=Get-Content -LiteralPath (Join-Path $env:ProgramData 'pbsgui/web.json') -Raw | ConvertFrom-Json
+    $config=Read-PBSGuiListener $InstallDirectory
     if ($config.enabled) { Invoke-PBSGuiBinary (Join-Path $InstallDirectory 'pbsgui-web.exe') @('service','restart') }
     else { Stop-PBSGuiService 'pbsgui-web'; Write-Host 'Web listener is disabled in configuration.' }
     $options=Read-PBSGuiInstallOptions $InstallDirectory
@@ -130,7 +137,7 @@ function Send-PBSGuiEnvironmentChange {
 }
 function Enable-PBSGuiFirewall {
     param([string]$Directory,[string]$RemoteAddress='LocalSubnet')
-    $config=Get-Content -LiteralPath (Join-Path $env:ProgramData 'pbsgui/web.json') -Raw | ConvertFrom-Json
+    $config=Read-PBSGuiListener $Directory
     if (-not $config.enabled) { Write-Host 'Firewall unchanged because the web listener is disabled.'; return }
     if ($config.listen -notmatch ':(\d+)$') { throw 'Invalid configured web listener.' }
     $port=[int]$Matches[1]
@@ -223,7 +230,7 @@ function Install-PBSGuiComponents {
             Initialize-PBSGuiWeb -InstallDirectory $Plan.InstallDirectory -SkipFirewallQuestion
         } else {
             Invoke-PBSGuiBinary (Join-Path $Plan.InstallDirectory 'pbsgui-web.exe') @('service','install')
-            $config=Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
+            $config=Read-PBSGuiListener $Plan.InstallDirectory
             if ($config.enabled) { Invoke-PBSGuiBinary (Join-Path $Plan.InstallDirectory 'pbsgui-web.exe') @('service','start') }
             if ($options.open_firewall) { Enable-PBSGuiFirewall $Plan.InstallDirectory $options.firewall_remote_address }
         }

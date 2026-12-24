@@ -14,7 +14,9 @@ function Expect-Failure([scriptblock]$Action,[string]$Pattern) {
     try { & $Action; throw 'Expected failure was not raised.' } catch { if ($_.Exception.Message -notmatch $Pattern) { throw } }
 }
 function New-TestModule {
-    Import-Module (Join-Path $repo 'scripts/PBSGui.Installer.psm1') -Force -PassThru
+    $module=Import-Module (Join-Path $repo 'scripts/PBSGui.Installer.psm1') -Force -PassThru
+    & $module { function script:Read-PBSGuiListener { param($Directory); Get-Content -LiteralPath (Join-Path $env:ProgramData 'pbsgui/web.json') -Raw | ConvertFrom-Json } }
+    return $module
 }
 $passed=0
 foreach ($mode in @('Service','Desktop','Web','Cli','All')) {
@@ -58,7 +60,11 @@ foreach ($mode in @('Service','Desktop','Web','Cli','All')) {
         [IO.File]::WriteAllBytes($journal,[Text.Encoding]::UTF8.GetBytes('{"data":"fixture recovery record","mac":"fixture signature"}'))
         [IO.File]::WriteAllBytes($checkpoint,[Text.Encoding]::UTF8.GetBytes('{"data":"fixture checkpoint","mac":"fixture signature"}'))
         [IO.File]::WriteAllBytes($staged,[byte[]](0..255))
-        $protected=@($journal,$checkpoint,$staged)
+        $machineKeys=Join-Path $env:ProgramData 'pbsgui-keys'
+        New-Item -ItemType Directory -Path $machineKeys -Force | Out-Null
+        $machineKey=Join-Path $machineKeys 'configuration.key'
+        Set-Content -LiteralPath $machineKey -Value 'fixture protected machine key'
+        $protected=@($journal,$checkpoint,$staged,$machineKey)
         $before=@{};foreach($file in $protected){$before[$file]=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash}
         Install-PBSGuiComponents $plan -NonInteractive
         if($mode -ne 'Service') {
