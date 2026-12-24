@@ -10,7 +10,7 @@
 [workspace]
 resolver = "2"
 exclude = ["vendor/winauth"]
-default-members = ["crates/pbsgui-engine", "crates/pbsgui-web"]
+default-members = ["crates/pbsgui-engine", "crates/pbsgui-web", "crates/pbsgui-cli"]
 members = [
     "crates/pbs-client",
     "crates/pbsgui-ipc",
@@ -19,6 +19,7 @@ members = [
     "crates/pbsgui-engine",
     "crates/pbsgui-ad-engine",
     "crates/pbsgui-web",
+    "crates/pbsgui-cli",
     "src-tauri",
 ]
 
