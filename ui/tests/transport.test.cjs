@@ -108,15 +108,20 @@ test("does not treat a truncated stream as success or retry mutations", async ()
 test("desktop transport authenticates and wraps data through the native adapter", async () => {
   const calls=[],handlers={};
   const elements=new Map(); const el=id=>{if(!elements.has(id))elements.set(id,{classList:{remove(){},add(){},toggle(){}},focus(){}});return elements.get(id);};
-  const context={Response,TextDecoder,window:{addEventListener:(event,handler)=>handlers[event]=handler,__TAURI__:{core:{invoke:async(name,args)=>{calls.push({name,args});return name==="app_auth"?{authenticated:true,user:{username:"operator",role:"config"}}:{reply:"jobs",jobs:[]};},Channel:class{}}}},document:{getElementById:el,body:{classList:{remove(){}}}}};
+  const context={Response,TextDecoder,window:{addEventListener:(event,handler)=>handlers[event]=handler,__TAURI__:{core:{invoke:async(name,args)=>{calls.push({name,args});return name==="app_auth"?{authenticated:true,user:{username:"operator",role:"config"}}:args?.request?.request==="web_host_settings"?{reply:"web_host_settings",view:{revision:"native-host"}}:{reply:"jobs",jobs:[]};},Channel:class{}}}},document:{getElementById:el,body:{classList:{remove(){}}}}};
   vm.runInNewContext(fs.readFileSync(require.resolve("../transport.js"),"utf8"),context);
   await handlers.DOMContentLoaded();
   assert.equal(context.window.pbsgui.web,false);
-  assert.equal(context.window.pbsgui.webSettings,undefined);
+  assert.equal(typeof context.window.pbsgui.webSettings.get,"function");
   await context.window.pbsgui.invoke("list_jobs");
   assert.equal(calls[0].name,"app_auth");
   assert.equal(calls[1].args.request.request,"auth_provider");
   assert.equal(calls[2].name,"app_request");
+  assert.equal((await context.window.pbsgui.webSettings.get()).revision,"native-host");
+  await context.window.pbsgui.webSettings.useMachineCertificate("native-host");
+  await context.window.pbsgui.webSettings.firewall("native-host");
+  assert.deepEqual(calls.slice(-3).map(call=>call.args.request.action),["get","machine_certificate","firewall"]);
+
   assert.equal(calls[2].args.request.request,"list_jobs");
 });
 

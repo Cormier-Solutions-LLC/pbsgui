@@ -37,6 +37,7 @@ mod sqlsched;
 #[cfg(test)]
 mod test_tls;
 mod updates;
+mod web_host;
 
 // The config directory, OS secret store, and signed on-disk stores live in the
 // shared core crate now, parameterized by a per-app profile. Re-export them under

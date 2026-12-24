@@ -145,6 +145,15 @@ fn certificate(config: &Config, path: &std::path::Path) -> Certificate {
     }
 }
 
+pub(crate) fn publish_connection(context: &Context) -> anyhow::Result<()> {
+    let c = &context.active;
+    let data = json!({"listen":c.listen,"enforce_tls":c.enforce_tls,"public_url":c.public_url,"restrict_public_url":c.restrict_public_url,"sha256":context.active_certificate.fingerprint_sha256});
+    pbsgui_core::signed::write_atomic(
+        &context.path.with_file_name("web-host-runtime.json"),
+        &serde_json::to_vec_pretty(&data)?,
+    )
+}
+
 fn revision(config: &Config) -> String {
     hash(&serde_json::to_string(config).expect("serializable configuration"))
 }

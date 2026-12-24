@@ -20,7 +20,7 @@
     "sql_provision_preview", "sql_provision_apply", "check_sql_backup", "list_sql_pending",
     "backup_configuration", "inspect_configuration_backup", "restore_configuration", "save_configuration_job",
     "get_tls_settings", "save_tls_settings",
-    "get_sql_backup_settings", "save_sql_backup_settings", "get_engine_control", "restart_engine", "get_cli_component", "prepare_cli_component", "install_cli_component", "download_and_install_update", "get_configuration_schedule", "save_configuration_schedule",
+    "get_sql_backup_settings", "save_sql_backup_settings", "get_engine_control", "restart_engine", "web_host_settings", "get_cli_component", "prepare_cli_component", "install_cli_component", "download_and_install_update", "get_configuration_schedule", "save_configuration_schedule",
     "get_updates", "save_update_settings", "check_updates", "download_update", "install_update",
   ]);
   let loginPending;
@@ -150,7 +150,7 @@
       case "proxmox_auth": return reply.view;
       case "configuration_backup": return reply.view;
       case "tls_settings": case "sql_backup_settings": return reply;
-      case "engine_control": return reply.view;
+      case "engine_control": case "web_host_settings": return reply.view;
       case "updates": return reply.view;
       case "sql_provision_preview": return reply.view;
       case "sql_provisioned": return reply;
@@ -273,7 +273,15 @@
     const response = await api(path, { method, ...(value === undefined ? {} : { body: JSON.stringify(value) }) });
     return response.json();
   }
-  const webSettings = {
+  const webSettings = native ? {
+    get:()=>invoke("web_host_settings",{action:"get"}),
+    save:data=>invoke("web_host_settings",{action:"save",data}),
+    installCertificate:data=>invoke("web_host_settings",{action:"certificate",data}),
+    useMachineCertificate:revision=>invoke("web_host_settings",{action:"machine_certificate",data:{revision}}),
+    restart:revision=>invoke("web_host_settings",{action:"restart",data:{revision}}),
+    test:()=>invoke("web_host_settings",{action:"test"}),
+    firewall:revision=>invoke("web_host_settings",{action:"firewall",data:{revision}}),
+  } : {
     get: () => settingsRequest("/api/settings"),
     save: (value) => settingsRequest("/api/settings", "PUT", value),
     installCertificate: (value) => settingsRequest("/api/settings/certificate", "POST", value),
@@ -282,7 +290,7 @@
     test: () => settingsRequest("/api/settings/test", "POST", {}),
     firewall: (revision) => settingsRequest("/api/settings/firewall", "POST", { revision }),
   };
-  window.pbsgui = { invoke, Channel:native?.Channel || Channel, ready, web: !native, ...(native?{}:{webSettings}), user:null, signOut:async()=>{try{await api("/api/session",{method:"DELETE"});}finally{location.reload();}} };
+  window.pbsgui = { invoke, Channel:native?.Channel || Channel, ready, web: !native, webSettings, user:null, signOut:async()=>{try{await api("/api/session",{method:"DELETE"});}finally{location.reload();}} };
   // Exposed only in the Node test VM, never on a real browser window.
   if (typeof module !== "undefined") module.exports = { requestFor, resultFor, invoke, webSettings };
   window.addEventListener("DOMContentLoaded", async () => {

@@ -11,7 +11,6 @@
   function saved(id){const record=records.get(id);if(!record)return;snapshot(record);window.FormDialogs?.close(id);}
   function group(root,start,end){const nodes=[...root.children],a=nodes.indexOf(start),b=end?nodes.indexOf(end):nodes.length;return nodes.slice(a,b);}
   function specs(node){const id=node.id;
-    if(id==="settings-certificates-panel"&&!window.pbsgui.webSettings){$("settings-machine-form").classList.add("hidden");$("settings-cert-form").classList.add("hidden");return [{name:"Outbound TLS certificates",nodes:[$("outbound-tls-panel")],form:"tls-policy-form",button:()=>$("tls-policy-form")?.querySelector('button[type="submit"]')}];}
     if(id==="settings-certificates-panel")return [{name:"Certificates",nodes:[$("settings-machine-form")],form:"settings-machine-form",button:"settings-machine"},{name:"Install a replacement",nodes:[$("settings-cert-form")],form:"settings-cert-form",button:"settings-cert-install"},{name:"Outbound TLS certificates",nodes:[$("outbound-tls-panel")],form:"tls-policy-form",button:()=>$("tls-policy-form")?.querySelector('button[type="submit"]')}];
     if(id==="configuration-panel"){const headings=[...node.querySelectorAll("h3")];return [{name:"Automatic backups",nodes:group(node,headings[0],headings[1]),form:"configuration-schedule-form"},{name:"Download backup",nodes:group(node,headings[1],headings[2]),form:"configuration-export"},{name:"Restore configuration",nodes:group(node,headings[2]),button:"configuration-restore"}];}
     if(id==="updates-panel"){
