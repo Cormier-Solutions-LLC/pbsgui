@@ -237,7 +237,11 @@ impl RelayServer {
                 .is_some_and(|a| a.managed),
             "Service is offline or needs the service-only package for remote configuration"
         );
-        let limit = if matches!(&action, super::proto::ManagedAction::Update { .. }) { 1000 } else { 40 };
+        let limit = if matches!(&action, super::proto::ManagedAction::Update { .. }) {
+            1000
+        } else {
+            40
+        };
         let mut stream = self
             .open_session(agent, |session_id| ControlMsg::Manage {
                 session_id,
@@ -370,10 +374,25 @@ impl RelayServer {
         let command = make_start(session_id.clone());
         let control = {
             let agents = self.shared.agents.lock().unwrap();
-            let a = agents.get(agent).with_context(|| format!("relay agent '{agent}' is not connected"))?;
-            let management = matches!(&command, ControlMsg::Manage { action: super::proto::ManagedAction::Status | super::proto::ManagedAction::Update { .. }, .. });
+            let a = agents
+                .get(agent)
+                .with_context(|| format!("relay agent '{agent}' is not connected"))?;
+            let management = matches!(
+                &command,
+                ControlMsg::Manage {
+                    action: super::proto::ManagedAction::Status
+                        | super::proto::ManagedAction::Update { .. },
+                    ..
+                }
+            );
             anyhow::ensure!(management || (a.proto == RELAY_PROTO_VERSION && !crate::updates::relays::updating(agent)), "Relay disabled for backup work until its incompatible protocol or pending update is resolved");
-            if matches!(&command, ControlMsg::Manage { action: super::proto::ManagedAction::Update { .. }, .. }) {
+            if matches!(
+                &command,
+                ControlMsg::Manage {
+                    action: super::proto::ManagedAction::Update { .. },
+                    ..
+                }
+            ) {
                 anyhow::ensure!(a.update_capable, "Install the current service-only package locally once to enable remote updates");
             }
             a.control.clone()
@@ -572,7 +591,15 @@ async fn handle_conn(shared: Arc<Shared>, stream: TlsStream) -> anyhow::Result<(
             update_capable,
         }) => {
             serve_control(
-                shared, stream, agent_name, host, token, version, proto, managed, update_capable,
+                shared,
+                stream,
+                agent_name,
+                host,
+                token,
+                version,
+                proto,
+                managed,
+                update_capable,
             )
             .await
         }
@@ -612,7 +639,9 @@ async fn serve_control(
     let refusal = match shared.tokens.lock().unwrap().get(&agent_name) {
         Some(expected) if *expected == token => None,
         Some(_) => Some("bad token".to_string()),
-        None => Some(format!("agent '{agent_name}' is not configured on this proxy")),
+        None => Some(format!(
+            "agent '{agent_name}' is not configured on this proxy"
+        )),
     };
     if let Some(message) = refusal {
         write_control(
@@ -842,15 +871,47 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn only_protocol_breaks_disable_backup_work() {
-        let (server, shutdown)=start_pair(vec![AgentAuth{name:"a1".into(),token:"correct".into()}],"correct",Arc::new(FakeDevice::backup(1))).await;
+        let (server, shutdown) = start_pair(
+            vec![AgentAuth {
+                name: "a1".into(),
+                token: "correct".into(),
+            }],
+            "correct",
+            Arc::new(FakeDevice::backup(1)),
+        )
+        .await;
         assert!(wait_for_agent(&server).await);
-        {let mut agents=server.shared.agents.lock().unwrap();let a=agents.get_mut("a1").unwrap();a.proto=RELAY_PROTO_VERSION+1;}
-        assert!(server.backup_stream("a1",None,"blocked").await.err().unwrap().to_string().contains("disabled"));
-        assert_eq!(server.agents().len(),1);assert!(server.agents()[0].incompatible);
-        {let mut agents=server.shared.agents.lock().unwrap();let a=agents.get_mut("a1").unwrap();a.proto=RELAY_PROTO_VERSION;a.version="0.4.0-cs.rc.1".into();}
+        {
+            let mut agents = server.shared.agents.lock().unwrap();
+            let a = agents.get_mut("a1").unwrap();
+            a.proto = RELAY_PROTO_VERSION + 1;
+        }
+        assert!(server
+            .backup_stream("a1", None, "blocked")
+            .await
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("disabled"));
+        assert_eq!(server.agents().len(), 1);
+        assert!(server.agents()[0].incompatible);
+        {
+            let mut agents = server.shared.agents.lock().unwrap();
+            let a = agents.get_mut("a1").unwrap();
+            a.proto = RELAY_PROTO_VERSION;
+            a.version = "0.4.0-cs.rc.1".into();
+        }
         assert!(!server.agents()[0].incompatible);
-        let mut stream=server.backup_stream("a1",None,"set-compatible").await.unwrap();
-        tokio::task::spawn_blocking(move || {let mut bytes=Vec::new();std::io::Read::read_to_end(&mut stream,&mut bytes).unwrap();}).await.unwrap();
+        let mut stream = server
+            .backup_stream("a1", None, "set-compatible")
+            .await
+            .unwrap();
+        tokio::task::spawn_blocking(move || {
+            let mut bytes = Vec::new();
+            std::io::Read::read_to_end(&mut stream, &mut bytes).unwrap();
+        })
+        .await
+        .unwrap();
         shutdown.cancel();
     }
 

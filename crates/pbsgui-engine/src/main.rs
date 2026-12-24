@@ -24,24 +24,25 @@ mod integrations;
 mod jobhistory;
 mod joblog;
 mod jobmaintenance;
-mod logging;
-mod jobruntime;
 mod jobpause;
-mod reports;
-mod jobstore;
 mod jobreset;
+mod jobruntime;
+mod jobstore;
+mod logging;
 mod metrics;
 mod netdest;
 mod notify;
 mod pbs_setup;
 mod port_access;
 mod relay;
+mod reports;
 mod restore;
 mod scheduler;
 #[cfg(windows)]
 mod service;
 mod sql;
 mod sqlsched;
+mod tasks;
 #[cfg(test)]
 mod test_tls;
 mod updates;
@@ -72,10 +73,18 @@ struct Cli {
 enum Command {
     /// Generate a single-use local admin token, valid for ten minutes. Run elevated.
     AdminToken,
+    /// Review the public controller certificate identity in a private enrollment file.
+    ServiceEnrollment {
+        #[arg(long)]
+        enrollment: std::path::PathBuf,
+    },
     /// Prepare a service-only SQL host. Enrollment credentials are read from a file, never arguments.
     ServiceSetup {
         #[arg(long)]
         enrollment: Option<std::path::PathBuf>,
+        /// Require the exact enrollment file approved by the interactive installer.
+        #[arg(long)]
+        enrollment_sha256: Option<String>,
         #[arg(long)]
         staging_directory: Option<std::path::PathBuf>,
         /// Save the approved role/enrollment. Without this, only preflight checks run.
@@ -193,8 +202,13 @@ async fn main() -> anyhow::Result<()> {
             run_engine(store, &socket).await
         }
         Command::Service { action } => run_service(action),
+        Command::ServiceEnrollment { enrollment } => {
+            print!("{}", relay::managed_agent::review_enrollment(&enrollment)?);
+            Ok(())
+        }
         Command::ServiceSetup {
             enrollment,
+            enrollment_sha256,
             staging_directory,
             apply,
             data_directory,
@@ -204,6 +218,7 @@ async fn main() -> anyhow::Result<()> {
                 enrollment.as_deref(),
                 staging_directory.as_deref(),
                 apply,
+                enrollment_sha256.as_deref(),
             )
         }
         Command::ServeService { data_directory } => {
@@ -375,7 +390,9 @@ mod instance_tests {
 
 /// Run the scheduler and the IPC server until the process stops.
 pub(crate) async fn run_engine(store: Arc<JobStore>, socket: &str) -> anyhow::Result<()> {
-    if let Err(error)=jobmaintenance::recover(&store){tracing::warn!("Job deletion recovery needs attention: {error:#}");}
+    if let Err(error) = jobmaintenance::recover(&store) {
+        tracing::warn!("Job deletion recovery needs attention: {error:#}");
+    }
     logging::start(store.clone());
     sql::native::maintenance::start(store.clone());
     updates::initialize();

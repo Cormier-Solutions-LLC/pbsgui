@@ -179,28 +179,40 @@ pub struct Job {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct JobRunTiming {
-    pub started:i64,
-    pub duration_seconds:u64,
-    pub backup_kind:String,
-    pub workload_key:String,
-    pub success:bool,
-    pub backup_committed:bool,
-    pub sizes:Option<JobRunSizes>,
-    pub phases:Vec<JobPhaseTiming>,
+    pub started: i64,
+    pub duration_seconds: u64,
+    pub backup_kind: String,
+    pub workload_key: String,
+    pub success: bool,
+    pub backup_committed: bool,
+    pub sizes: Option<JobRunSizes>,
+    pub phases: Vec<JobPhaseTiming>,
 }
-#[derive(Debug,Clone,Default,PartialEq,Eq,Serialize,Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
-pub struct JobRunSizes {pub bytes:u64,pub uploaded_bytes:u64,pub stored_bytes:u64,pub committed_databases:u32,pub destination_kind:String,pub partial:bool}
-#[derive(Debug,Clone,Default,PartialEq,Eq,Serialize,Deserialize)]
-pub struct JobPhaseTiming {#[serde(default)] pub key:String,pub name:String,pub seconds:u64}
+pub struct JobRunSizes {
+    pub bytes: u64,
+    pub uploaded_bytes: u64,
+    pub stored_bytes: u64,
+    pub committed_databases: u32,
+    pub destination_kind: String,
+    pub partial: bool,
+}
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JobPhaseTiming {
+    #[serde(default)]
+    pub key: String,
+    pub name: String,
+    pub seconds: u64,
+}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct JobRunRecord {
     pub finished: i64,
     pub status: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_id: Option<String>,
-    #[serde(default,skip_serializing_if="Option::is_none")]
-    pub timing:Option<JobRunTiming>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timing: Option<JobRunTiming>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -354,8 +366,12 @@ pub struct SnapshotInfo {
 /// backup that is still running in the background.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RunningJob {
-    #[serde(default)] pub timing:Option<serde_json::Value>,
-    #[serde(default)] pub phase:Option<serde_json::Value>,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub timing: Option<serde_json::Value>,
+    #[serde(default)]
+    pub phase: Option<serde_json::Value>,
     pub job_id: String,
     #[serde(default)]
     pub run_id: String,
@@ -457,10 +473,26 @@ impl SqlBackupMethod {
     }
 }
 
-#[derive(Debug,Clone,PartialEq,Eq,Serialize,Deserialize)]
-#[serde(default,deny_unknown_fields)]
-pub struct SqlRecoveryPolicy {pub retry_full_after_failure:bool,pub cleanup_after_full:bool,pub cleanup_retained:bool,pub cleanup_failed:bool,pub cleanup_cancelled:bool}
-impl Default for SqlRecoveryPolicy {fn default()->Self{Self{retry_full_after_failure:false,cleanup_after_full:false,cleanup_retained:true,cleanup_failed:true,cleanup_cancelled:true}}}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SqlRecoveryPolicy {
+    pub retry_full_after_failure: bool,
+    pub cleanup_after_full: bool,
+    pub cleanup_retained: bool,
+    pub cleanup_failed: bool,
+    pub cleanup_cancelled: bool,
+}
+impl Default for SqlRecoveryPolicy {
+    fn default() -> Self {
+        Self {
+            retry_full_after_failure: false,
+            cleanup_after_full: false,
+            cleanup_retained: true,
+            cleanup_failed: true,
+            cleanup_cancelled: true,
+        }
+    }
+}
 
 /// A saved SQL Server connection (managed in the SQL Servers tab). Any password
 /// is stored separately under `sql:<id>` in the credential store; `Integrated`
@@ -471,7 +503,8 @@ pub struct SqlConnection {
     pub backup_method: SqlBackupMethod,
     #[serde(default, skip_serializing_if = "is_false")]
     pub fallback_to_staging: bool,
-    #[serde(default)] pub recovery_policy:SqlRecoveryPolicy,
+    #[serde(default)]
+    pub recovery_policy: SqlRecoveryPolicy,
     /// None inherits the global SQL backup timeout; zero disables the bound.
     #[serde(default)]
     pub backup_timeout_seconds: Option<u32>,
@@ -956,16 +989,35 @@ pub enum Request {
     Ping,
     /// List all saved jobs (without secrets).
     ListJobs,
-    GetReports {days:u16,#[serde(default)] job_id:Option<String>},
+    GetReports {
+        days: u16,
+        #[serde(default)]
+        job_id: Option<String>,
+    },
     GetStorageReport,
     GetComponentVersions,
     GetJobPauses,
-    PauseJob {id:String},
-    ResumeJob {id:String},
+    PauseJob {
+        id: String,
+    },
+    ResumeJob {
+        id: String,
+    },
     GetLogging,
-    SaveLogging { settings:serde_json::Value },
-    TestSyslog { settings:serde_json::Value },
-    CleanupLogs { #[serde(default)] job_id:Option<String>, #[serde(default)] purge_all:bool, #[serde(default)] confirmation:Option<String> },
+    SaveLogging {
+        settings: serde_json::Value,
+    },
+    TestSyslog {
+        settings: serde_json::Value,
+    },
+    CleanupLogs {
+        #[serde(default)]
+        job_id: Option<String>,
+        #[serde(default)]
+        purge_all: bool,
+        #[serde(default)]
+        confirmation: Option<String>,
+    },
     ResetJobBackups {
         job_id: String,
         #[serde(default)]
@@ -991,8 +1043,10 @@ pub enum Request {
     /// Delete a job.
     DeleteJob {
         id: String,
-        #[serde(default)] confirmation:String,
-        #[serde(default="default_true")] remove_staged_data:bool,
+        #[serde(default)]
+        confirmation: String,
+        #[serde(default = "default_true")]
+        remove_staged_data: bool,
     },
     /// Run a saved job now; the engine streams progress until it finishes.
     RunJob {
@@ -1004,11 +1058,29 @@ pub enum Request {
     CancelJob {
         id: String,
     },
-    CancelJobWithOptions {id:String,#[serde(default="default_true")]retain_incomplete:bool,#[serde(default="default_true")]keep_finished_staged:bool},
+    CancelJobWithOptions {
+        id: String,
+        #[serde(default = "default_true")]
+        retain_incomplete: bool,
+        #[serde(default = "default_true")]
+        keep_finished_staged: bool,
+    },
     /// List the jobs with a run currently in progress in the engine (started
     /// manually or by the scheduler), each with its latest progress. Lets a
     /// freshly opened GUI show a backup that is still running in the background.
     ListRunning,
+    ListTasks {
+        #[serde(default)]
+        query: crate::TaskQuery,
+    },
+    SqlRestoreWizard {
+        context: crate::SqlRestoreContext,
+        action: crate::SqlRestoreWizardAction,
+    },
+    RunSqlRestoreWizard {
+        context: crate::SqlRestoreContext,
+        preview_token: String,
+    },
     /// List snapshots for a job's backup group, by date/time.
     ListSnapshots {
         job_id: String,
@@ -1278,7 +1350,9 @@ pub enum Request {
     /// relay proxy.
     ListRelayAgents,
     GetBackupServiceSetup,
-    UpdateRelayAgent { name: String },
+    UpdateRelayAgent {
+        name: String,
+    },
     PreviewRemoteService {
         target: RemoteServiceTarget,
         options: Option<RemoteServiceOptions>,
@@ -1290,7 +1364,9 @@ pub enum Request {
         preview_token: String,
         confirmed: bool,
     },
-    GetRemoteServiceInstall { id: String },
+    GetRemoteServiceInstall {
+        id: String,
+    },
     EnrollBackupService {
         name: String,
         controller: String,
@@ -1434,12 +1510,30 @@ pub enum Reply {
     JobHistory {
         runs: Vec<JobRunRecord>,
     },
-    JobRunLog { view: serde_json::Value },
-    JobReset { view: serde_json::Value },
-    Logging { view: serde_json::Value },
-    JobPauses { view: serde_json::Value },
-    ComponentVersions { view: serde_json::Value },
-    Reports {view:serde_json::Value},
+    JobRunLog {
+        view: serde_json::Value,
+    },
+    JobReset {
+        view: serde_json::Value,
+    },
+    Logging {
+        view: serde_json::Value,
+    },
+    TaskView {
+        view: serde_json::Value,
+    },
+    SqlRestoreWizardView {
+        view: serde_json::Value,
+    },
+    JobPauses {
+        view: serde_json::Value,
+    },
+    ComponentVersions {
+        view: serde_json::Value,
+    },
+    Reports {
+        view: serde_json::Value,
+    },
     SqlBackupSettings {
         backup_timeout_seconds: u32,
     },
@@ -1466,7 +1560,10 @@ pub enum Reply {
         started: Option<i64>,
     },
     /// Progress update (0.0 to 1.0) with a status line.
-    Heartbeat { fraction:f32, message:String },
+    Heartbeat {
+        fraction: f32,
+        message: String,
+    },
     Progress {
         fraction: f32,
         message: String,
@@ -1499,6 +1596,8 @@ impl Reply {
                 | Reply::JobRunLog { .. }
                 | Reply::JobReset { .. }
                 | Reply::Logging { .. }
+                | Reply::TaskView { .. }
+                | Reply::SqlRestoreWizardView { .. }
                 | Reply::JobPauses { .. }
                 | Reply::ComponentVersions { .. }
                 | Reply::Reports { .. }

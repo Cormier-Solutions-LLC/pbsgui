@@ -87,7 +87,7 @@ fn target(relative: &Path) -> anyhow::Result<PathBuf> {
         !relative.as_os_str().is_empty()
             && relative
                 .components()
-                .all(|p| matches!(p, std::path::Component::Normal(_))),
+                .all(|p| matches!(p, std::path::Component::Normal(name) if !name.to_string_lossy().contains([':', '\\']))),
         "Invalid local reset state path"
     );
     let path = crate::config::config_dir().join(relative);

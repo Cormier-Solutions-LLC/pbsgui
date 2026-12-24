@@ -24,8 +24,11 @@ function Get-PBSGuiInstallPlan {
     if (-not [IO.Path]::IsPathRooted($InstallDirectory)) { throw 'Installation directory must be an absolute path.' }
     $selected=if ($Components -eq 'All') {
         # Headless packages omit Desktop; Server Core cannot run it even in a unified package.
-        $compatible=@('Web','Cli')
+        $compatible=@()
         if ((Test-Path -LiteralPath (Join-Path $PayloadDirectory 'pbsgui.exe') -PathType Leaf) -and -not (Test-PBSGuiServerCore)) { $compatible=@('Desktop')+$compatible }
+        if ((Test-Path -LiteralPath (Join-Path $PayloadDirectory 'pbsgui-web.exe') -PathType Leaf) -and (Test-Path -LiteralPath (Join-Path $PayloadDirectory 'pbsgui-config.exe') -PathType Leaf)) { $compatible+='Web' }
+        if (Test-Path -LiteralPath (Join-Path $PayloadDirectory 'pbsgui-cli.exe') -PathType Leaf) { $compatible+='Cli' }
+        if (-not $compatible.Count) { throw 'This package contains no compatible management interfaces. Use the backup-service installer for a SQL-host-only deployment.' }
         $compatible
     } else { @($Components) }
     if ($Components -eq 'Existing') {
@@ -155,13 +158,17 @@ function Assert-PBSGuiDesktopClosed {
     }
 }
 function Install-PBSGuiComponents {
-    param($Plan,[switch]$NonInteractive,[switch]$AddToPath,[switch]$OpenFirewall,[string]$FirewallRemoteAddress='LocalSubnet',[switch]$EnableWinRM,[string]$EnrollmentFile,[string]$ServiceStagingDirectory)
+    param($Plan,[switch]$NonInteractive,[switch]$AddToPath,[switch]$OpenFirewall,[string]$FirewallRemoteAddress='LocalSubnet',[switch]$EnableWinRM,[string]$EnrollmentFile,[string]$EnrollmentSha256,[string]$ServiceStagingDirectory)
     Assert-PBSGuiAdministrator
     $serviceOnly='Service' -in $Plan.Components
     if (-not $serviceOnly -and ($EnrollmentFile -or $ServiceStagingDirectory)) { throw 'Enrollment and service staging options require -Components Service.' }
     if (-not $serviceOnly -and (Test-Path -LiteralPath (Join-Path $env:ProgramData 'pbsgui/managed-service.json'))) { throw 'This is a service-only SQL host. Install PBSGui management on another computer, or explicitly uninstall/wipe this role before converting it.' }
     $serviceSetup=@('service-setup')
     if ($EnrollmentFile) { $serviceSetup+=@('--enrollment',[IO.Path]::GetFullPath($EnrollmentFile)) }
+    if ($EnrollmentSha256) {
+        if (-not $EnrollmentFile -or $EnrollmentSha256 -notmatch '^[a-fA-F0-9]{64}$') { throw 'A valid certificate review requires an enrollment file and its SHA-256 digest.' }
+        $serviceSetup+=@('--enrollment-sha256',$EnrollmentSha256)
+    }
     if ($ServiceStagingDirectory) { $serviceSetup+=@('--staging-directory',$ServiceStagingDirectory) }
     if ($serviceOnly) { Invoke-PBSGuiBinary (Join-Path $Plan.PayloadDirectory 'pbsgui-engine.exe') $serviceSetup }
     if ('Desktop' -in $Plan.Components) {

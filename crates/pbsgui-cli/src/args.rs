@@ -253,8 +253,10 @@ pub enum Jobs {
     },
     Delete {
         id: String,
-        #[arg(long)] confirmation:Option<String>,
-        #[arg(long)] keep_staged_data:bool,
+        #[arg(long)]
+        confirmation: Option<String>,
+        #[arg(long)]
+        keep_staged_data: bool,
     },
     Run {
         id: String,

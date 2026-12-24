@@ -282,7 +282,14 @@ async fn operational_web_cli_share_real_engine_job_state_and_validation() {
         1
     );
     assert!(fixture
-        .cli(&["--yes", "jobs", "delete", &job.id])
+        .cli(&[
+            "--yes",
+            "jobs",
+            "delete",
+            &job.id,
+            "--confirmation",
+            "delete"
+        ])
         .await
         .status
         .success());

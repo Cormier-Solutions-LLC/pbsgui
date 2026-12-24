@@ -9,6 +9,7 @@ param(
     [switch]$OpenFirewall,
     [switch]$EnableWinRM,
     [string]$EnrollmentFile,
+    [string]$EnrollmentSha256,
     [string]$ServiceStagingDirectory,
     [string]$FirewallRemoteAddress='LocalSubnet',
     [switch]$ConfigureWebOnly,
@@ -77,13 +78,14 @@ try {
     if (-not $Components) {
         if ($NonInteractive -or $PlanOnly -or [Console]::IsInputRedirected) { throw 'Specify -Components Service, Desktop, Web, Cli or All for unattended installation.' }
         Write-Host 'PBSGui installation (the shared backup engine is always installed)'
-        Write-Host '1. Original desktop   2. Web interface   3. CLI   4. Install all compatible interfaces   5. Backup service only (SQL host)'
-        if (-not (Test-Path -LiteralPath "$PSScriptRoot/pbsgui.exe")) { Write-Host 'This headless ZIP contains Web and CLI. Install all selects Web and CLI; Desktop needs the unified Windows package.' }
+        Write-Host '1. Original desktop   2. Web interface   3. CLI   4. Install all   5. Backup service only (SQL host)'
+        Write-Host 'Install all selects only packaged interfaces supported by this Windows installation.'
+        if (-not (Test-Path -LiteralPath "$PSScriptRoot/pbsgui.exe")) { Write-Host 'This package has no Desktop interface. Install all selects the available Web and CLI interfaces.' }
         $choices=@{'1'='Desktop';'2'='Web';'3'='Cli';'4'='All';'5'='Service'}
         do { $choice=Read-Host 'Choose 1-5 (or Q to cancel)'; if ($choice -eq 'q') { return } } until ($choices.ContainsKey($choice))
         $Components=$choices[$choice]
     }
     $plan=Get-PBSGuiInstallPlan -PayloadDirectory $PSScriptRoot -InstallDirectory $InstallDirectory -Components $Components
     if ($PlanOnly) { $plan; return }
-    Install-PBSGuiComponents -Plan $plan -NonInteractive:$NonInteractive -AddToPath:$AddToPath -OpenFirewall:$OpenFirewall -FirewallRemoteAddress $FirewallRemoteAddress -EnableWinRM:$EnableWinRM -EnrollmentFile $EnrollmentFile -ServiceStagingDirectory $ServiceStagingDirectory
+    Install-PBSGuiComponents -Plan $plan -NonInteractive:$NonInteractive -AddToPath:$AddToPath -OpenFirewall:$OpenFirewall -FirewallRemoteAddress $FirewallRemoteAddress -EnableWinRM:$EnableWinRM -EnrollmentFile $EnrollmentFile -EnrollmentSha256 $EnrollmentSha256 -ServiceStagingDirectory $ServiceStagingDirectory
 } catch { Write-Error $_; exit 1 }

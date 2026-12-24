@@ -5,6 +5,7 @@ use std::{
     collections::BTreeMap,
     sync::{Mutex, OnceLock},
 };
+#[cfg(windows)]
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 #[derive(Clone)]
 struct Review {
@@ -237,6 +238,15 @@ pub async fn preview(
 fn update(id: &str, phase: &str, message: &str, done: bool, success: bool) {
     let mut all = results().lock().unwrap();
     if let Some(v) = all.get_mut(id) {
+        if let Some(group) = v["task_group"].as_str() {
+            crate::joblog::logs().phase(group, phase, message);
+            crate::tasks::external_event(
+                group,
+                &pbsgui_ipc::Reply::Log {
+                    line: message.into(),
+                },
+            );
+        }
         v["phase"] = json!(phase);
         v["message"] = json!(message);
         v["done"] = json!(done);
@@ -323,6 +333,39 @@ pub async fn start(
     let result = status(&id)?;
     tokio::spawn(async move {
         let _permit = permit;
+        let (events, _) = tokio::sync::mpsc::channel(1);
+        let task = match crate::tasks::Run::begin(
+            "remote_install",
+            &format!("Install backup service on {}", target.server),
+            None,
+            &format!("{}:{}", target.server, current()),
+            &[
+                ("preparing", "Prepare package"),
+                ("verifying", "Verify target"),
+                ("enrolling", "Reserve enrollment"),
+                ("installing", "Install service"),
+                ("connecting", "Verify connection"),
+                ("finished", "Complete"),
+            ],
+            events,
+        ) {
+            Ok(task) => task,
+            Err(error) => {
+                update(
+                    &id,
+                    "needs_attention",
+                    &format!(
+                        "No installation started: task history could not be retained: {error:#}"
+                    ),
+                    true,
+                    false,
+                );
+                return;
+            }
+        };
+        if let Some(result) = results().lock().unwrap().get_mut(&id) {
+            result["task_group"] = json!(task.record.group);
+        }
         let _activity = ACTIVITY.read().await;
         let work=async{
    let (package,sha,version)=package().await?;
@@ -346,10 +389,15 @@ pub async fn start(
    Ok("Service installed; its relay connection is not ready yet. Check the controller address, certificate and outbound relay access. Enrollment is retained; do not reinstall automatically.")
   }.await;
         match work {
-            Ok(message) => update(&id, "finished", message, true, true),
+            Ok(message) => {
+                update(&id, "finished", message, true, true);
+                let _ = task.finish(true, message);
+            }
             Err(e) => {
                 let message = format!("{e:#}").replace(&target.credentials.password, "[redacted]");
-                update(&id,"needs_attention",&format!("{message}. Inspect the target and reserved enrollment {} before retrying. Existing backups were not removed.",options.name),true,false);
+                let message=format!("{message}. Inspect the target and reserved enrollment {} before retrying. Existing backups were not removed.",options.name);
+                update(&id, "needs_attention", &message, true, false);
+                let _ = task.finish(false, &message);
             }
         }
     });

@@ -22,12 +22,13 @@ impl Enrollment {
         validate_name(&self.agent_name)?;
         validate_controller(&self.proxy_addr)?;
         ensure!(
-            self.proxy_fingerprint.len() == 64
-                && self
-                    .proxy_fingerprint
-                    .bytes()
-                    .all(|c| c.is_ascii_hexdigit()),
-            "Invalid controller certificate fingerprint"
+            (self.proxy_fingerprint.len() == 64
+                && self.proxy_fingerprint.bytes().all(|c| c.is_ascii_hexdigit()))
+                || (self.proxy_fingerprint.len() == 95
+                    && self.proxy_fingerprint.bytes().enumerate().all(|(i, c)| {
+                        if i % 3 == 2 { c == b':' } else { c.is_ascii_hexdigit() }
+                    })),
+            "Invalid controller certificate fingerprint: expected a SHA-256 fingerprint (64 hex digits or 32 colon-separated bytes)"
         );
         ensure!(
             self.token.len() == 64 && self.token.bytes().all(|c| c.is_ascii_hexdigit()),
@@ -110,86 +111,107 @@ fn view() -> anyhow::Result<Value> {
         json!({"bind":f.bind,"port":f.port,"enabled":f.enabled,"listening":server::global().is_some(),"agents":setup::agent_infos(),"build":option_env!("PBSGUI_BUILD").unwrap_or("development")}),
     )
 }
-pub(crate) fn check_enrollment(name:&str,controller:&str)->anyhow::Result<()> {
-    validate_name(name)?;let port=validate_controller(controller)?;let f=file()?;
-    ensure!(!f.agents.iter().any(|n|n.eq_ignore_ascii_case(name)),"This relay name is already enrolled; choose an unused name");
-    ensure!(!setup::server_file_path().exists() || (f.enabled&&f.port==port),"Use the enabled controller relay port {}",f.port);
+pub(crate) fn check_enrollment(name: &str, controller: &str) -> anyhow::Result<()> {
+    validate_name(name)?;
+    let port = validate_controller(controller)?;
+    let f = file()?;
+    ensure!(
+        !f.agents.iter().any(|n| n.eq_ignore_ascii_case(name)),
+        "This relay name is already enrolled; choose an unused name"
+    );
+    ensure!(
+        !setup::server_file_path().exists() || (f.enabled && f.port == port),
+        "Use the enabled controller relay port {}",
+        f.port
+    );
     Ok(())
 }
-pub(crate) async fn enroll(name:String,controller:String,confirmed:bool)->anyhow::Result<Value> {
-            ensure!(confirmed, "Review and confirm this service enrollment");
-            validate_name(&name)?;
-            let port = validate_controller(&controller)?;
-            let _guard = GATE.lock().await;
-            crate::config::ensure_dirs()?;
-            let mut f = file()?;
-            ensure!(!f.agents.iter().any(|n|n.eq_ignore_ascii_case(&name)),"This service name is already enrolled; unlink the old registration before enrolling a replacement");
-            ensure!(
-                f.agents.len() < 256,
-                "Controller service registration limit reached"
-            );
-            if !setup::server_file_path().exists() {
-                f.port = port;
-            }
-            ensure!(
-                f.enabled && f.port == port,
-                "The reachable controller address must use its enabled relay port {}",
-                f.port
-            );
-            let tls = super::tls::server_tls(&setup::tls_dir())?;
-            if server::global().is_none() {
-                setup::start_server(&f).await?;
-            }
-            ensure!(
-                !server::global().unwrap().has_credential(&name)
-                    && crate::secrets::get(&setup::agent_token_key(&name))?.is_none(),
-                "An existing service credential needs local review; no credential was replaced"
-            );
-            let token = format!(
-                "{}{}",
-                uuid::Uuid::new_v4().simple(),
-                uuid::Uuid::new_v4().simple()
-            );
-            crate::secrets::set(&setup::agent_token_key(&name), &token)?;
-            f.agents.push(name.clone());
-            if let Err(error) = crate::signed::write_atomic(
-                &setup::server_file_path(),
-                &serde_json::to_vec_pretty(&f)?,
-            ) {
-                let _ = crate::secrets::delete(&setup::agent_token_key(&name));
-                return Err(error);
-            }
-            server::global()
-                .context("Relay listener did not start")?
-                .add_credential(name.clone(), token.clone())?;
-            let enrollment = Enrollment {
-                schema: 1,
-                agent_name: name,
-                proxy_addr: controller,
-                proxy_fingerprint: tls.fingerprint,
-                token,
-            };
-            Ok(json!({"enrollment":enrollment,"setup":view()?}))
+pub(crate) async fn enroll(
+    name: String,
+    controller: String,
+    confirmed: bool,
+) -> anyhow::Result<Value> {
+    ensure!(confirmed, "Review and confirm this service enrollment");
+    validate_name(&name)?;
+    let port = validate_controller(&controller)?;
+    let _guard = GATE.lock().await;
+    crate::config::ensure_dirs()?;
+    let mut f = file()?;
+    ensure!(!f.agents.iter().any(|n|n.eq_ignore_ascii_case(&name)),"This service name is already enrolled; unlink the old registration before enrolling a replacement");
+    ensure!(
+        f.agents.len() < 256,
+        "Controller service registration limit reached"
+    );
+    if !setup::server_file_path().exists() {
+        f.port = port;
+    }
+    ensure!(
+        f.enabled && f.port == port,
+        "The reachable controller address must use its enabled relay port {}",
+        f.port
+    );
+    let tls = super::tls::server_tls(&setup::tls_dir())?;
+    if server::global().is_none() {
+        setup::start_server(&f).await?;
+    }
+    ensure!(
+        !server::global().unwrap().has_credential(&name)
+            && crate::secrets::get(&setup::agent_token_key(&name))?.is_none(),
+        "An existing service credential needs local review; no credential was replaced"
+    );
+    let token = format!(
+        "{}{}",
+        uuid::Uuid::new_v4().simple(),
+        uuid::Uuid::new_v4().simple()
+    );
+    crate::secrets::set(&setup::agent_token_key(&name), &token)?;
+    f.agents.push(name.clone());
+    if let Err(error) =
+        crate::signed::write_atomic(&setup::server_file_path(), &serde_json::to_vec_pretty(&f)?)
+    {
+        let _ = crate::secrets::delete(&setup::agent_token_key(&name));
+        return Err(error);
+    }
+    server::global()
+        .context("Relay listener did not start")?
+        .add_credential(name.clone(), token.clone())?;
+    let enrollment = Enrollment {
+        schema: 1,
+        agent_name: name,
+        proxy_addr: controller,
+        proxy_fingerprint: tls.fingerprint,
+        token,
+    };
+    Ok(json!({"enrollment":enrollment,"setup":view()?}))
 }
 
 pub async fn handle(request: Request) -> anyhow::Result<Value> {
     match request {
         Request::GetBackupServiceSetup => view(),
-        Request::PreviewRemoteService {target,options,previous_preview} => crate::updates::remote::preview(target,options,previous_preview).await,
-        Request::InstallRemoteService {target,options,preview_token,confirmed} => crate::updates::remote::start(target,options,preview_token,confirmed).await,
-        Request::GetRemoteServiceInstall {id} => crate::updates::remote::status(&id),
+        Request::PreviewRemoteService {
+            target,
+            options,
+            previous_preview,
+        } => crate::updates::remote::preview(target, options, previous_preview).await,
+        Request::InstallRemoteService {
+            target,
+            options,
+            preview_token,
+            confirmed,
+        } => crate::updates::remote::start(target, options, preview_token, confirmed).await,
+        Request::GetRemoteServiceInstall { id } => crate::updates::remote::status(&id),
         Request::UpdateRelayAgent { name } => {
             let name = registered_name(&name)?;
             crate::updates::relays::enqueue(&name)?;
-            Ok(json!({"message":"Relay update queued. It will begin when jobs and transfers are idle; staged backups and enrollment are preserved.","setup":view()?}))
+            Ok(
+                json!({"message":"Relay update queued. It will begin when jobs and transfers are idle; staged backups and enrollment are preserved.","setup":view()?}),
+            )
         }
         Request::EnrollBackupService {
             name,
             controller,
             confirmed,
-        } => {
-            enroll(name, controller, confirmed).await
-        }
+        } => enroll(name, controller, confirmed).await,
         Request::RemoveBackupService { name } => {
             validate_name(&name)?;
             let _guard = GATE.lock().await;
@@ -260,6 +282,41 @@ pub async fn handle(request: Request) -> anyhow::Result<Value> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn enrollment_accepts_the_exported_fingerprint_and_rejects_malformed_pins() {
+        let dir = tempfile::tempdir().unwrap();
+        let tls = super::super::tls::server_tls(dir.path()).unwrap();
+        let mut enrollment = super::Enrollment {
+            schema: 1,
+            agent_name: "DB01".into(),
+            proxy_addr: "controller.example:8317".into(),
+            proxy_fingerprint: tls.fingerprint.clone(),
+            token: uuid::Uuid::new_v4().simple().to_string().repeat(2),
+        };
+        for fingerprint in [
+            tls.fingerprint.clone(),
+            tls.fingerprint.to_lowercase(),
+            tls.fingerprint.replace(':', ""),
+        ] {
+            enrollment.proxy_fingerprint = fingerprint;
+            let exported = serde_json::to_vec(&enrollment).unwrap();
+            serde_json::from_slice::<super::Enrollment>(&exported)
+                .unwrap()
+                .validate()
+                .unwrap();
+        }
+        for fingerprint in [
+            String::new(),
+            "AA:".repeat(32),
+            "a".repeat(63),
+            "a".repeat(65),
+            "zz".repeat(32),
+            format!("{}:", "a".repeat(64)),
+        ] {
+            enrollment.proxy_fingerprint = fingerprint;
+            assert!(enrollment.validate().is_err());
+        }
+    }
     #[test]
     fn enrollment_rejects_shell_fragments_bad_ports_and_wildcard_hosts() {
         for name in ["", "a b", "a;Write-Host", "../agent"] {

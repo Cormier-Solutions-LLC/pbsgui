@@ -5,6 +5,7 @@ use std::sync::{Mutex, OnceLock};
 
 #[derive(Default)]
 struct Progress {
+    task: Option<crate::tasks::Run>,
     message: String,
     queued: bool,
     running: bool,
@@ -35,9 +36,15 @@ pub fn observe(name: &str, remote: Option<&str>) {
             p.running = false;
             p.queued = false;
             p.message = "Relay updated and reconnected".into();
+            if let Some(task) = p.task.take() {
+                let _ = task.finish(true, &p.message);
+            }
         } else if p.running && crate::config::unix_now() - p.attempted > 1200 {
             p.running = false;
             p.message="Relay did not reconnect with the expected version. Review its installer result or retry.".into();
+            if let Some(task) = p.task.take() {
+                let _ = task.finish(false, &p.message);
+            }
         }
     }
 }
@@ -203,6 +210,31 @@ pub async fn run() {
             {
                 let mut entries = progress().lock().unwrap();
                 let p = entries.get_mut(&agent.name).unwrap();
+                let (events, _) = tokio::sync::mpsc::channel(1);
+                let task = match crate::tasks::Run::begin(
+                    "relay_update",
+                    &format!("Update relay {}", agent.name),
+                    None,
+                    &format!("{}:{}", agent.name, current()),
+                    &[
+                        ("install", "Download and install"),
+                        ("reconnect", "Wait for verified reconnection"),
+                    ],
+                    events,
+                ) {
+                    Ok(task) => task,
+                    Err(error) => {
+                        p.message = format!(
+                            "Update did not start: task history could not be retained: {error:#}"
+                        );
+                        continue;
+                    }
+                };
+                task.stage(
+                    "install",
+                    "Downloading and installing the matching controller version",
+                );
+                p.task = Some(task);
                 p.running = true;
                 p.queued = false;
                 p.attempted = now;
@@ -232,6 +264,13 @@ pub async fn run() {
                 Ok(_) => "Installer started; waiting for the updated relay to reconnect".into(),
                 Err(e) => format!("Relay update failed/deferred: {e:#}"),
             };
+            if p.running {
+                if let Some(task) = &p.task {
+                    task.stage("reconnect", &p.message);
+                }
+            } else if let Some(task) = p.task.take() {
+                let _ = task.finish(false, &p.message);
+            }
         }
     }
 }

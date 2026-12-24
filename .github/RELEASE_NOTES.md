@@ -1,12 +1,11 @@
-## PBSGui 0.4.0-cs.rc.27
+## PBSGui 0.4.0-cs.rc.30
 
-- Add **Pause for update / Resume** to job cards. Pause requests persist across restart and block new starts for that job.
-- Running SQL staging/VDI jobs finish the current database and upload before pausing at the next database boundary. Resume retains the original full/log kind and skips databases already committed.
-- Updates can run after the active claim is released. Destination backups, staging files, recovery records, history and detailed logs remain preserved.
-- **Cancel paused run** drops its continuation while keeping scheduling paused until Resume. File/configuration jobs finish their whole current backup; SQL commands cannot be suspended mid-command.
-- Show engine, interface and loaded UI versions separately. The header uses the engine version and an explicit warning identifies a component mismatch after an update.
-- RC26 logging settings, SQL INFO/progress, runtime estimates, syslog forwarding and retention are included.
+- Fix the backup-service installer's controller certificate fingerprint validation. Review and explicitly accept the pinned controller certificate during manual enrollment.
+- Add a five-step SQL restore wizard for target credentials, destination database, Full/Simple recovery, file placement and post-restore scripts or stored procedures.
+- Require a verified, retained safety backup before overwriting a database. Choose revert, offline, or ignore-and-notify when the post-restore action fails.
+- Add searchable Tasks history with outcome, type and date filters, pagination, exact-run log viewing/downloads, and retained recovery details. Restores and service operations share the running-task panel, logs, phase progress and runtime estimates.
+- Rename the main installer choice to **Install all** and select only available compatible components, including Server Core and partial packages.
+- Include remote backup-service installation, update reconnect fixes, current-phase live estimates, and the security hardening merged since RC29. Existing opt-in TLS compatibility settings remain available.
+- Resolve formatting and lint blockers and build release executables from source without restoring a CI compilation cache.
 
-Validation: engine, HTTP and shared UI tests, locked all-target compilation and browser fixtures. Live SQL/VDI pause/update/resume still requires environment qualification. Optional release validation is skipped as requested; installer extraction/hash verification remains mandatory.
-
-See [pause/resume documentation](https://github.com/Cormier-Solutions-LLC/pbsgui/blob/main/docs/JOB-PAUSE.md) and [logging](https://github.com/Cormier-Solutions-LLC/pbsgui/blob/main/docs/LOGGING.md).
+Local validation includes the workspace/all-target build check, 232 engine tests, 187 UI tests, web/IPC library tests, 26 mocked installer scenarios and 7 mocked remote-install scenarios. Live Windows SQL/VDI full/PIT restores and automatic failure recovery still require qualification on disposable targets. Detailed behavior and recovery limits are documented in [the restore guide](https://github.com/Cormier-Solutions-LLC/pbsgui/blob/v0.4.0-cs.rc.30/docs/RESTORE-WIZARD.md).

@@ -85,7 +85,10 @@ impl Auth {
             .context("Sign-in is busy; try again")?;
         if let Request::AuthEmailFinish { token, password } = request {
             let _activity = crate::updates::ACTIVITY.read().await;
-            ensure!(!crate::updates::installing() && !crate::engine_control::restarting(), "Application maintenance is in progress; reconnect shortly");
+            ensure!(
+                !crate::updates::installing() && !crate::engine_control::restarting(),
+                "Application maintenance is in progress; reconnect shortly"
+            );
             let _configuration = crate::configuration::GATE.write().await;
             return self.email_finish(token, password).await;
         }
@@ -352,14 +355,18 @@ impl Auth {
             Request::AuthProvider => {
                 send(
                     &mut responder,
-                    crate::proxmox_auth::public()
-                        .await
-                        .map(|mut view| { view["email_recovery"] = self.email_available().into(); Reply::ProxmoxAuth { view } }),
+                    crate::proxmox_auth::public().await.map(|mut view| {
+                        view["email_recovery"] = self.email_available().into();
+                        Reply::ProxmoxAuth { view }
+                    }),
                 )
                 .await;
                 return;
             }
-            Request::AuthEmailStart { username, reset_password } => {
+            Request::AuthEmailStart {
+                username,
+                reset_password,
+            } => {
                 send(&mut responder, self.email_start(&username, reset_password)).await;
                 return;
             }
@@ -416,7 +423,12 @@ impl Auth {
         let _update_activity = if !crate::updates::is_request(&request)
             && !matches!(
                 &request,
-                Request::RunJob { .. } | Request::RestartEngine { .. }
+                Request::RunJob { .. }
+                    | Request::RestartEngine { .. }
+                    | Request::ListTasks { .. }
+                    | Request::ListRunning
+                    | Request::GetJobRunLog { .. }
+                    | Request::GetRemoteServiceInstall { .. }
             ) {
             let guard = crate::updates::ACTIVITY.read().await;
             if crate::updates::installing() || crate::engine_control::restarting() {
@@ -544,7 +556,9 @@ fn allowed(role: UserRole, request: &Request) -> bool {
         request,
         Request::ListUsers
             | Request::UpdateRelayAgent { .. }
-            | Request::PreviewRemoteService { .. } | Request::InstallRemoteService { .. } | Request::GetRemoteServiceInstall { .. }
+            | Request::PreviewRemoteService { .. }
+            | Request::InstallRemoteService { .. }
+            | Request::GetRemoteServiceInstall { .. }
             | Request::SaveUpdateSettings { .. }
             | Request::CheckUpdates
             | Request::DownloadUpdate
@@ -575,14 +589,20 @@ fn allowed(role: UserRole, request: &Request) -> bool {
             | Request::RunJob { .. }
             | Request::CancelJob { .. }
             | Request::CancelJobWithOptions { .. }
-            | Request::PauseJob { .. } | Request::ResumeJob { .. }
+            | Request::PauseJob { .. }
+            | Request::ResumeJob { .. }
             | Request::Restore { .. }
+            | Request::SqlRestoreWizard { .. }
+            | Request::RunSqlRestoreWizard { .. }
             | Request::RestoreSql { .. }
             | Request::RestoreSqlToFile { .. }
             | Request::RepairSqlMetadata { .. }
             | Request::ReconcileSqlPending { .. }
             | Request::ResetJobBackups { .. }
-            | Request::GetLogging | Request::SaveLogging{..} | Request::TestSyslog{..} | Request::CleanupLogs{..}
+            | Request::GetLogging
+            | Request::SaveLogging { .. }
+            | Request::TestSyslog { .. }
+            | Request::CleanupLogs { .. }
     ) {
         return false;
     }
@@ -598,10 +618,12 @@ fn allowed(role: UserRole, request: &Request) -> bool {
             | Request::ListJobs
             | Request::GetJobHistory { .. }
             | Request::GetJobRunLog { .. }
-            | Request::GetReports {..} | Request::GetStorageReport
+            | Request::GetReports { .. }
+            | Request::GetStorageReport
             | Request::GetComponentVersions
             | Request::GetJobPauses
             | Request::ListRunning
+            | Request::ListTasks { .. }
             | Request::ListSnapshots { .. }
             | Request::ListFiles { .. }
             | Request::ListSqlSnapshots { .. }

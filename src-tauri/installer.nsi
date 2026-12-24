@@ -236,7 +236,7 @@ FunctionEnd
 
 Function ChooseComponents
   Call SkipInstallPages
-  !insertmacro MUI_HEADER_TEXT "Choose what to install" "Install management interfaces here, or only the backup service on a SQL host."
+  !insertmacro MUI_HEADER_TEXT "Choose what to install" "Install all selects the interfaces available for this Windows installation."
   nsDialogs::Create 1018
   Pop $0
   ${NSD_CreateRadioButton} 0 12u 100% 18u "Original desktop (requires Desktop Experience and WebView2)"
@@ -245,7 +245,7 @@ Function ChooseComponents
   Pop $WebRadio
   ${NSD_CreateRadioButton} 0 64u 100% 18u "CLI (interactive menus and scripting)"
   Pop $CliRadio
-  ${NSD_CreateRadioButton} 0 90u 100% 18u "Install all compatible interfaces"
+  ${NSD_CreateRadioButton} 0 90u 100% 18u "Install all"
   Pop $AllRadio
   ${NSD_CreateRadioButton} 0 116u 100% 18u "Backup service only (SQL host; managed remotely from PBSGui)"
   Pop $ServiceRadio

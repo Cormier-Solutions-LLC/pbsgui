@@ -7,6 +7,8 @@
 //! dependencies.
 
 pub mod protocol;
+pub mod restore_wizard;
+pub use restore_wizard::*;
 pub mod provision_helper;
 pub mod transport;
 pub use pbsgui_core::{accounts, console, recovery};
@@ -14,12 +16,13 @@ pub use pbsgui_core::{accounts, console, recovery};
 pub use pbsgui_core::accounts::{Role as UserRole, User as LocalUser};
 pub use protocol::{
     CertificatePreview, CheckStatus, DestCredentials, EmailSecurity, EmailSettings,
-    EncryptionKeyInfo, FileInfo, Job, JobDestination, JobRunRecord, JobRunTiming, JobRunSizes, JobPhaseTiming, JobSource, MetricsMode,
-    MetricsSettings, NotificationSettings, NotifyChannel, PbsServer, PbsSetup, RelayAgentInfo,
-    RemoteServiceTarget, RemoteServiceOptions, Reply, Request, RunningJob, Schedule, SnapshotInfo, SqlAuth, SqlAuthMode, SqlBackupMethod,
-    SqlBackupType, SqlCertificatePreview, SqlCertificateTrust, SqlCheck, SqlConnection, SqlRecoveryPolicy,
-    SqlDatabase, SqlDiscoverySource, SqlFullPoint, SqlInstance, SqlProbe, SqlProtection,
-    SqlProvisionPlan, SqlReplica, SqlRestorePoint, SqlRestoreWindow, SqlStaging,
+    EncryptionKeyInfo, FileInfo, Job, JobDestination, JobPhaseTiming, JobRunRecord, JobRunSizes,
+    JobRunTiming, JobSource, MetricsMode, MetricsSettings, NotificationSettings, NotifyChannel,
+    PbsServer, PbsSetup, RelayAgentInfo, RemoteServiceOptions, RemoteServiceTarget, Reply, Request,
+    RunningJob, Schedule, SnapshotInfo, SqlAuth, SqlAuthMode, SqlBackupMethod, SqlBackupType,
+    SqlCertificatePreview, SqlCertificateTrust, SqlCheck, SqlConnection, SqlDatabase,
+    SqlDiscoverySource, SqlFullPoint, SqlInstance, SqlProbe, SqlProtection, SqlProvisionPlan,
+    SqlRecoveryPolicy, SqlReplica, SqlRestorePoint, SqlRestoreWindow, SqlStaging,
     SqlTemporaryCredentials, SqlTopology, UpdateSchedule, UpdateSettings, WebHostAction,
     WebhookSettings,
 };

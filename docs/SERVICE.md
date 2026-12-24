@@ -8,12 +8,18 @@ configuration application, backup CLI application or WebView2 runtime.
 
 ## Pair a SQL host
 
-1. In PBSGui, open **Backup Services** as Admin. Enter a unique service name and
+1. In PBSGui, open **Relay agents** as Admin. Enter a unique service name and
    the reachable controller hostname and relay port (normally `proxy:8317`).
 2. Review and download the private enrollment file. Browser enrollment requires
    HTTPS. It includes this service's credential and the pinned controller TLS
    fingerprint; keep it private and delete your download after successful pairing.
 3. Run the service installer elevated on the SQL host and select that file.
+   The interactive installer shows the controller, service name and SHA-256
+   fingerprint. Compare it with the controller and check **I accept this controller
+   certificate** to continue. Self-signed certificates are supported by pinning;
+   accepting one does not disable verification of the exact fingerprint. Both
+   colon-separated and compact SHA-256 fingerprints are accepted. If the file
+   changes after review, installation stops before applying the enrollment.
    Alternatively extract the service ZIP and run:
 
    ```powershell
@@ -23,7 +29,7 @@ configuration application, backup CLI application or WebView2 runtime.
    Optional `-ServiceStagingDirectory D:\PBSGuiSqlStaging` approves a new dedicated
    local staging folder. Upgrades preserve this root. An existing management
    installation cannot be silently converted to a service-only SQL host.
-4. Refresh **Backup Services**, select the connected service and load its setup.
+4. Refresh **Relay agents**, select the connected service and load its setup.
    Select the discovered local SQL Database Engine service identities allowed to
    write. Saving creates/protects the dedicated staging directory. It cannot
    adopt an existing unrelated directory or grant arbitrary Windows identities.
