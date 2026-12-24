@@ -22,12 +22,13 @@ impl Enrollment {
         validate_name(&self.agent_name)?;
         validate_controller(&self.proxy_addr)?;
         ensure!(
-            self.proxy_fingerprint.len() == 64
-                && self
-                    .proxy_fingerprint
-                    .bytes()
-                    .all(|c| c.is_ascii_hexdigit()),
-            "Invalid controller certificate fingerprint"
+            (self.proxy_fingerprint.len() == 64
+                && self.proxy_fingerprint.bytes().all(|c| c.is_ascii_hexdigit()))
+                || (self.proxy_fingerprint.len() == 95
+                    && self.proxy_fingerprint.bytes().enumerate().all(|(i, c)| {
+                        if i % 3 == 2 { c == b':' } else { c.is_ascii_hexdigit() }
+                    })),
+            "Invalid controller certificate fingerprint: expected a SHA-256 fingerprint (64 hex digits or 32 colon-separated bytes)"
         );
         ensure!(
             self.token.len() == 64 && self.token.bytes().all(|c| c.is_ascii_hexdigit()),
@@ -260,6 +261,27 @@ pub async fn handle(request: Request) -> anyhow::Result<Value> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn enrollment_accepts_the_exported_fingerprint_and_rejects_malformed_pins() {
+        let dir = tempfile::tempdir().unwrap();
+        let tls = super::super::tls::server_tls(dir.path()).unwrap();
+        let mut enrollment = super::Enrollment {
+            schema: 1,
+            agent_name: "DB01".into(),
+            proxy_addr: "controller.example:8317".into(),
+            proxy_fingerprint: tls.fingerprint.clone(),
+            token: uuid::Uuid::new_v4().simple().to_string().repeat(2),
+        };
+        for fingerprint in [tls.fingerprint.clone(), tls.fingerprint.to_lowercase(), tls.fingerprint.replace(':', "")] {
+            enrollment.proxy_fingerprint = fingerprint;
+            let exported = serde_json::to_vec(&enrollment).unwrap();
+            serde_json::from_slice::<super::Enrollment>(&exported).unwrap().validate().unwrap();
+        }
+        for fingerprint in [String::new(), "AA:".repeat(32), "a".repeat(63), "a".repeat(65), "zz".repeat(32), format!("{}:", "a".repeat(64))] {
+            enrollment.proxy_fingerprint = fingerprint;
+            assert!(enrollment.validate().is_err());
+        }
+    }
     #[test]
     fn enrollment_rejects_shell_fragments_bad_ports_and_wildcard_hosts() {
         for name in ["", "a b", "a;Write-Host", "../agent"] {
