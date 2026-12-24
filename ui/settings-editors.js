@@ -11,6 +11,7 @@
   function saved(id){const record=records.get(id);if(!record)return;snapshot(record);window.FormDialogs?.close(id);}
   function group(root,start,end){const nodes=[...root.children],a=nodes.indexOf(start),b=end?nodes.indexOf(end):nodes.length;return nodes.slice(a,b);}
   function specs(node){const id=node.id;
+    if(id==="notify-form")return [{name:"Notification settings",nodes:group(node,$("n-events-heading"),$("n-email-heading")),form:"notify-form"},{name:"Webhooks",nodes:group(node,$("n-webhook-heading"),$("n-integrations-heading")),form:"notify-form"},{name:"Email",nodes:group(node,$("n-email-heading"),$("n-webhook-heading")),form:"notify-form"},{name:"Integrations",nodes:group(node,$("n-integrations-heading")),form:"notify-form"}];
     if(id==="settings-certificates-panel")return [{name:"Certificates",nodes:[$("settings-machine-form")],form:"settings-machine-form",button:"settings-machine"},{name:"Install a replacement",nodes:[$("settings-cert-form")],form:"settings-cert-form",button:"settings-cert-install"},{name:"Outbound TLS certificates",nodes:[$("outbound-tls-panel")],form:"tls-policy-form",button:()=>$("tls-policy-form")?.querySelector('button[type="submit"]')}];
     if(id==="configuration-panel"){const headings=[...node.querySelectorAll("h3")];return [{name:"Automatic backups",nodes:group(node,headings[0],headings[1]),form:"configuration-schedule-form"},{name:"Download backup",nodes:group(node,headings[1],headings[2]),form:"configuration-export"},{name:"Restore configuration",nodes:group(node,headings[2]),button:"configuration-restore"}];}
     if(id==="updates-panel"){
@@ -24,7 +25,7 @@
       const status=$("proxmox-join-status");content.append(status);
       const trustNodes=[$("proxmox-preview"),$("proxmox-certificate"),$("proxmox-trust").closest("label"),$("proxmox-save-trust")];
       const help=document.createElement("p");help.textContent="Use the endpoint from the Proxmox authentication tab. Preview and accept its certificate here. For a new connection, then return to Proxmox authentication and save with the temporary root credential.";
-      return [{name:"Users",host:content,nodes:[$("app-users-list"),$("app-users-form"),$("app-users-status")],form:"app-users-form"},{name:"Proxmox authentication",host:content,nodes:[connection],form:"proxmox-join-form"},{name:"Certificate trust",host:content,nodes:[help,...trustNodes],button:"proxmox-save-trust"}];
+      return [{name:"Users",host:content,nodes:[$("app-users-add"),$("app-users-list"),$("app-users-status")]},{name:"Proxmox authentication",host:content,nodes:[connection],form:"proxmox-join-form"},{name:"Certificate trust",host:content,nodes:[help,...trustNodes],button:"proxmox-save-trust"}];
     }
     const form=node.matches("form")?node:node.querySelector("form");return [{name:node.querySelector("h2")?.textContent||"Settings",nodes:[...node.children].filter(n=>!n.matches("h2")),form:form?.id,button:id==="settings-firewall-panel"?"settings-firewall-enable":undefined}];
   }
