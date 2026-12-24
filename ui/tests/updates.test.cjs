@@ -1,14 +1,14 @@
 const {test}=require("node:test");
 const assert=require("node:assert/strict");
 const fs=require("node:fs"),vm=require("node:vm");
-async function page(role="admin"){
+async function page(role="admin",repository="Cormier-Solutions-LLC/pbsgui"){
  const elements=new Map(),events={},calls=[],notices=[];
  const element=()=>({value:"",checked:false,disabled:false,textContent:"",innerHTML:"",children:[],classList:{toggle(){},remove(){},contains(){return false;}},replaceChildren(...values){this.children=values;},append(...values){this.children.push(...values);}});
  const el=id=>{if(!elements.has(id))elements.set(id,element());return elements.get(id);};
- const view={repository:"https://github.com/Cormier-Solutions-LLC/pbsgui",current_version:"core.19",server_time:"2026-12-17T03:00:00-06:00[America/Chicago]",checked_at:0,can_install:true,downloaded:true,installing:false,available:{tag:"v0.4.0-cs.rc.20"},message:"Ready",settings:{enabled:true,check_interval_minutes:360,include_prereleases:true,auto_download:false,auto_install:false,install_window_minutes:120,schedule:{type:"daily",hour:3,minute:0}}};
+ const view={repository:"https://github.com/"+repository,current_version:"core.19",server_time:"2026-12-17T03:00:00-06:00[America/Chicago]",checked_at:0,can_install:true,downloaded:true,installing:false,available:{tag:"v0.4.0-cs.rc.20"},message:"Ready",settings:{repository,enabled:true,check_interval_minutes:360,include_prereleases:true,auto_download:false,auto_install:false,install_window_minutes:120,schedule:{type:"daily",hour:3,minute:0}}};
  const context=vm.createContext({console,Date,URL,document:{hidden:false,getElementById:el,createElement:element,createTextNode:text=>({textContent:text})},window:{SettingsEditors:{update:value=>notices.push(value),loaded(){},saved(){}},confirm:()=>true,addEventListener:(name,handler)=>events[name]=handler,pbsgui:{user:{role},ready:Promise.resolve(),invoke:async(name,args)=>{calls.push({name,args:structuredClone(args)});return name==="list_sql_pending"?[{database:"ARGOSY_SITE",completed:false,bytes:0,operation:"fixture-operation"}]:structuredClone(view);}}},setInterval:handler=>events.poll=handler});
  vm.runInContext(fs.readFileSync(require.resolve("../updates.js"),"utf8"),context);events.DOMContentLoaded();await new Promise(done=>setImmediate(done));
- return {el,calls,events,view,notices,flush:()=>new Promise(done=>setImmediate(done))};
+ return {el,calls,events,view,notices,context,panel:el("settings-view").children.find(x=>x.id==="updates-panel"),flush:()=>new Promise(done=>setImmediate(done))};
 }
 test("update settings save selected weekdays and automatically include download prerequisites",async()=>{
  const app=await page();app.el("updates-schedule").value="weekly";app.el("updates-day-1").checked=true;app.el("updates-day-3").checked=true;
@@ -29,9 +29,9 @@ test("non-admins receive the update notice while administration stays unloaded",
  for(const role of ["config","read_only"]){const app=await page(role);assert.equal(app.calls.length,1);assert.equal(app.calls[0].name,"get_updates");assert.equal(app.notices.length,1);assert.equal(app.notices[0].available.tag,"v0.4.0-cs.rc.20");assert.equal(app.el("updates-repository").value,"");}
 });
 
-test("update repository edits are saved and version numbers link to release notes",async()=>{
- const app=await page();app.el("updates-repository").value="another-owner/pbsgui";
- app.el("updates-form").onsubmit({preventDefault(){}});await app.flush();assert.equal(app.calls.at(-1).args.settings.repository,"another-owner/pbsgui");
+test("release channel changes are saved and version numbers link to their source",async()=>{
+ const app=await page();app.el("updates-repository").value="sol1/pbsgui";app.el("updates-repository").onchange();
+ app.el("updates-form").onsubmit({preventDefault(){}});await app.flush();assert.equal(app.calls.at(-1).args.settings.repository,"sol1/pbsgui");
  const versions=app.el("updates-version").children.filter(x=>x.children?.length);
  assert.equal(versions.length,2);assert.equal(versions[0].children[0].href,"https://github.com/Cormier-Solutions-LLC/pbsgui/releases");assert.equal(versions[1].children[0].href,"https://github.com/Cormier-Solutions-LLC/pbsgui/releases/tag/v0.4.0-cs.rc.20");
 });
@@ -66,12 +66,50 @@ test("relay auto-updates default on and can be saved off independently",async()=
 test("update links reject executable schemes, spoofed hosts and cross-repository release paths",async()=>{
  for(const source of ["javascript:alert(1)","https://github.com.attacker.invalid/owner/repo","https://user:pass@github.com/owner/repo","http://github.com/owner/repo","https://github.com/owner/repo/extra"]){
   const app=await page();app.view.repository=source;app.view.current_changelog="javascript:alert(1)";app.events.poll();await app.flush();
-  assert.equal(app.el("updates-repository-link").href,"https://github.com/Cormier-Solutions-LLC/pbsgui/releases");
-  assert.equal(app.el("updates-version").children[0].children[0].href,"https://github.com/Cormier-Solutions-LLC/pbsgui/releases");
+  assert.equal(app.el("updates-repository-link").href,"https://github.com/sol1/pbsgui/releases");
+  assert.equal(app.el("updates-version").children[0].children[0].href,"https://github.com/sol1/pbsgui/releases");
  }
  for(const url of ["data:text/html,unsafe","https://github.com.attacker.invalid/owner/repo/releases","https://github.com/elsewhere/repo/releases","https://github.com/owner/repo/releases-malicious","https://user:pass@github.com/owner/repo/releases"]){
   const app=await page();app.view.repository="https://github.com/owner/repo";app.view.current_changelog=url;app.events.poll();await app.flush();
   assert.equal(app.el("updates-version").children[0].children[0].href,"https://github.com/owner/repo/releases");
  }
  const app=await page();app.view.repository="https://github.com/owner/repo";app.view.current_changelog="https://github.com/owner/repo/releases/tag/v1.2.3";app.events.poll();await app.flush();assert.equal(app.el("updates-version").children[0].children[0].href,app.view.current_changelog);
+});
+
+test("original is the default selectable source and free-form repositories are not submitted",async()=>{
+ const app=await page("admin","sol1/pbsgui");
+ assert.equal(app.el("updates-repository").value,"sol1/pbsgui");
+ assert.match(app.panel.innerHTML,/<select id="updates-repository"/);
+ assert.match(app.panel.innerHTML,/CS - Cormier-Solutions-LLC\/pbsgui/);
+ assert.doesNotMatch(app.panel.innerHTML,/<input id="updates-repository"/);
+ const before=app.calls.length;app.el("updates-repository").value="another-owner/pbsgui";
+ app.el("updates-form").onsubmit({preventDefault(){}});await app.flush();
+ assert.equal(app.calls.length,before);assert.match(app.el("updates-status").textContent,/Choose the Original or CS/);
+});
+
+test("changing sources pauses automatic installation and prevents actions on unsaved selections",async()=>{
+ const app=await page();app.el("updates-install").checked=true;app.el("updates-when-idle").checked=true;
+ app.el("updates-repository").value="sol1/pbsgui";app.el("updates-repository").onchange();
+ assert.equal(app.el("updates-install").checked,false);assert.equal(app.el("updates-when-idle").checked,false);
+ assert.equal(app.el("updates-check").disabled,true);assert.equal(app.el("updates-install-now").disabled,true);
+ app.el("updates-form").onsubmit({preventDefault(){}});await app.flush();
+ const saved=app.calls.at(-1).args.settings;assert.equal(saved.repository,"sol1/pbsgui");assert.equal(saved.auto_install,false);assert.equal(saved.auto_install_when_idle,false);
+});
+
+test("cross-channel versions retain separate changelog links and require manual confirmation",async()=>{
+ const app=await page();app.view.repository="https://github.com/sol1/pbsgui";app.view.current_repository="https://github.com/Cormier-Solutions-LLC/pbsgui";
+ app.view.settings.repository="sol1/pbsgui";app.view.source_switch=true;app.view.current_version="0.4.0-cs.rc.35";
+ app.view.current_changelog="https://github.com/Cormier-Solutions-LLC/pbsgui/releases/tag/v0.4.0-cs.rc.35";app.view.available.tag="v0.4.0-rc.8";
+ app.events["pbsgui-signed-in"]();await app.flush();
+ const links=app.el("updates-version").children.filter(x=>x.children?.length);
+ assert.equal(links[0].children[0].href,app.view.current_changelog);assert.equal(links[1].children[0].href,"https://github.com/sol1/pbsgui/releases/tag/v0.4.0-rc.8");
+ assert.equal(app.el("updates-install").disabled,true);assert.match(app.el("updates-source-warning").textContent,/manual/);
+ const before=app.calls.length;app.context.window.confirm=()=>false;await app.el("updates-install-now").onclick();assert.equal(app.calls.length,before);
+ app.context.window.confirm=()=>true;await app.el("updates-install-now").onclick();assert.equal(app.calls.at(-1).name,"install_update");
+});
+
+test("legacy custom settings remain visible but require an explicit preset selection",async()=>{
+ const app=await page("admin","legacy-owner/pbsgui");assert.equal(app.el("updates-repository").value,"");
+ assert.match(app.el("updates-source-warning").textContent,/legacy custom source/i);assert.equal(app.el("updates-check").disabled,true);
+ assert.equal(app.calls.length,1);
 });

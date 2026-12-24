@@ -1,28 +1,44 @@
 # Automatic application updates
 
-Starting with RC32, this fork publishes only the online setup and service EXEs.
-Install RC32 manually once on RC31-or-older controllers and relays; their old
-updaters require ZIP assets. RC32 supports verified installer-only releases for
-subsequent updates, remote installation and CLI downloads. See the
-[fork release policy](../.github/FORK-RELEASE.md) for the compatibility transition.
+Open **Settings > Application updates** as a PBSGui administrator. The
+**Release channel** dropdown offers **Original (sol1/pbsgui)** and
+**CS (Cormier-Solutions-LLC/pbsgui)**. New configurations default to Original;
+an existing explicit CS selection is preserved. A legacy custom repository is
+shown with a warning and must be replaced with a dropdown choice before saving.
+The release-type choice separately controls stable releases versus prereleases.
 
-RC35 prefers `pbsgui_<release-version>_x64-setup-online.exe` for automatic app
-updates, relay updates and controller push installation, even when a legacy ZIP
-also exists. For example, RC34 uses `pbsgui_0.4.0-cs.rc.34_x64-setup-online.exe`;
-RC35 uses its corresponding RC35 asset. This does not pin future updates to RC34.
-The service-only EXE remains available for manual SQL-host installation. Legacy
-ZIP-only repositories remain compatible. A changed selected asset or digest
-invalidates the cached download status before installation.
+The engine checks every six hours by default without an open browser. Automatic
+downloads and installation are off initially. Save a changed channel before using
+Check, Download or Install. Changing the channel turns off automatic installation.
 
-Open **Settings > Application updates** as a PBSGui administrator. The engine
-checks the published releases in `Cormier-Solutions-LLC/pbsgui`; it does not require
-the desktop or web browser to stay open. Checks are enabled every six hours by
-default. Automatic downloads and installation are off until you enable them.
+CS releases retain the **0.4.0** base and include **cs** in their version and
+installer names, for example `pbsgui_0.4.0-cs.rc.36_x64-setup-online.exe`.
+The Original channel excludes CS tags; the CS channel excludes unqualified tags.
+Within a channel, only newer semantic versions are offered. An explicit channel
+switch can offer an equal or lower version because upstream and CS numbering are
+independent. The interface identifies both sources and requires confirmation for
+manual installation; background installation cannot switch sources. Switching to
+an older or original build may require a reviewed manual configuration migration.
+Back up configuration and check component compatibility before proceeding.
 
-Choose stable releases only or stable plus release candidates. The 0.4.0-cs.rc.N series uses release candidates with whole-number
-counters. Include prereleases to receive candidate updates. Releases are considered available only after the online installer has uploaded
-with a valid GitHub SHA-256 digest, or a legacy Windows ZIP and its checksum
-have both finished uploading. Older versions are never installed.
+Downloads are cached under repository, tag and asset name. Changing the source
+invalidates the selected download, including legacy caches without recorded source.
+Identical version numbers or filenames from different repositories cannot share a
+cached package. CS prefers its full-version online installer; Original prefers a
+compatible complete ZIP if one is published, otherwise its original numeric-version
+online installer. Required checksums/digests must be uploaded before selection.
+
+Existing original desktop installers do not implement PBSGui's verified
+extraction-only update transport. They can be discovered and downloaded, but
+automatic replacement is disabled: review and run the original installer manually.
+This also prevents a desktop installer from silently replacing a headless deployment.
+Compatible ZIP releases retain the component-aware installation path.
+
+CS packaging again publishes both offline and online desktop installers, plus the
+separate management and SQL-host packages described in the
+[fork release policy](../.github/FORK-RELEASE.md). Original repository naming and
+publishing remain governed by its own workflow. RC31 and older CS controllers can
+discover the restored ZIP downloads; RC32 and newer also support verified EXEs.
 
 Automatic installation supports Windows x64 management installations with the
 PBSGui engine service registered to the current installation directory. Isolated

@@ -13,10 +13,16 @@ async fn live_github_download_verifies_the_canonical_repository_package() {
         .clone();
     download_inner(&settings, &mut state).await.unwrap();
     assert_eq!(
-        file_hash(&package_path(&release).unwrap()).unwrap(),
+        file_hash(&package_path(&settings.repository, &release).unwrap()).unwrap(),
         state.downloaded_sha256.unwrap()
     );
     assert!(!state.installing);
+}
+fn cs_settings() -> UpdateSettings {
+    UpdateSettings {
+        repository: CS_RELEASE_REPOSITORY.into(),
+        ..Default::default()
+    }
 }
 fn at(value: &str) -> i64 {
     value.parse::<Timestamp>().unwrap().as_second()
@@ -112,14 +118,14 @@ fn installer_only_releases_require_a_valid_github_digest_and_support_legacy_arch
         .as_array_mut()
         .unwrap()
         .push(installer.clone());
-    let settings = UpdateSettings::default();
+    let settings = cs_settings();
     let selected = choose_release(&json!([metadata.clone()]), &settings, "0.4.0-cs.rc.31").unwrap();
     assert_eq!(selected.asset, "pbsgui_0.4.0-cs.rc.34_x64-setup-online.exe");
-    assert!(package_path(&selected).is_ok());
+    assert!(package_path(CS_RELEASE_REPOSITORY, &selected).is_ok());
     metadata["assets"] = json!([installer]);
     let selected = choose_release(&json!([metadata.clone()]), &settings, "0.4.0-cs.rc.31").unwrap();
     assert_eq!(selected.asset, online_asset(tag));
-    assert!(package_path(&selected).is_ok());
+    assert!(package_path(CS_RELEASE_REPOSITORY, &selected).is_ok());
     for bad in [
         "",
         "sha256:bad",
@@ -136,12 +142,12 @@ fn installer_only_releases_require_a_valid_github_digest_and_support_legacy_arch
     )
     .unwrap();
     assert!(legacy.asset.ends_with(".zip"));
-    assert!(package_path(&legacy).is_ok());
+    assert!(package_path(CS_RELEASE_REPOSITORY, &legacy).is_ok());
     let invalid = Release {
         asset: "other.exe".into(),
         ..selected
     };
-    assert!(package_path(&invalid).is_err());
+    assert!(package_path(CS_RELEASE_REPOSITORY, &invalid).is_err());
 }
 #[test]
 fn installer_selection_tracks_the_release_version_and_ignores_service_installers() {
@@ -151,12 +157,7 @@ fn installer_selection_tracks_the_release_version_and_ignores_service_installers
             {"name":format!("pbsgui-service_0.4.0-cs.rc.{number}_x64-setup.exe"),"state":"uploaded","size":100,"digest":format!("sha256:{}", "a".repeat(64))},
             {"name":format!("pbsgui_0.4.0-cs.rc.{number}_x64-setup-online.exe"),"state":"uploaded","size":123,"digest":format!("sha256:{}", "b".repeat(64))}
         ]});
-        let chosen = choose_release(
-            &json!([metadata]),
-            &UpdateSettings::default(),
-            "0.4.0-cs.rc.33",
-        )
-        .unwrap();
+        let chosen = choose_release(&json!([metadata]), &cs_settings(), "0.4.0-cs.rc.33").unwrap();
         assert_eq!(chosen.tag, tag);
         assert_eq!(
             chosen.asset,
@@ -199,7 +200,7 @@ fn changing_selected_asset_or_digest_invalidates_cached_download_even_for_the_sa
 }
 #[test]
 fn discovery_uses_numeric_versions_and_only_completed_assets_in_the_selected_channel() {
-    let settings = UpdateSettings::default();
+    let settings = cs_settings();
     let releases = json!([
         release("v0.4.0-cs.rc.9", true, true),
         release("v0.4.0-cs.rc.20", true, false),
@@ -220,8 +221,10 @@ fn discovery_uses_numeric_versions_and_only_completed_assets_in_the_selected_cha
         "0.4.0-cs.rc.18"
     )
     .is_none());
-    assert!(choose_release(&releases, &UpdateSettings::default(), "0.4.0").is_none());
-    assert!(choose_release(&releases, &UpdateSettings::default(), "unknown").is_none());
+    // Changing from the original stable build to CS is an explicit channel
+    // switch, even though SemVer normally ranks the CS candidate lower.
+    assert!(choose_release(&releases, &cs_settings(), "0.4.0").is_some());
+    assert!(choose_release(&releases, &cs_settings(), "unknown").is_none());
 }
 #[test]
 fn checksum_is_bound_to_the_exact_asset_and_invalid_settings_are_rejected() {
@@ -275,6 +278,7 @@ fn repository_sources_are_normalized_and_changes_discard_cached_install_selectio
         assert!(repository(bad).is_err(), "{bad}");
     }
     let mut state = State {
+        repository: CS_RELEASE_REPOSITORY.into(),
         checked_at: 123,
         downloaded_sha256: Some("old package".into()),
         ..State::default()
@@ -307,7 +311,7 @@ async fn idle_installation_defers_until_active_work_has_released_the_engine() {
         auto_install_when_idle: true,
         ..Default::default()
     };
-    let error = install_inner(&settings, &mut State::default(), None)
+    let error = install_inner(&settings, &mut State::default(), None, true)
         .await
         .unwrap_err();
     assert!(error.to_string().contains("operations are active"));

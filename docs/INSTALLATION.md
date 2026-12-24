@@ -1,14 +1,20 @@
 # Choose an interface during installation
 
-The unified Windows graphical installer offers these choices:
+The normal offline and online Windows installers default to the original
+desktop application and backup engine. They no longer show an interface-selection
+page. Upgrades retain an existing installation's recorded components; unattended
+`/COMPONENTS` options remain available for managed deployments.
+
+For CS web, CLI or SQL-host deployments, use the separately packaged console
+installer or service installer. The console installer offers:
 
 | Choice | Installed applications |
 | --- | --- |
-| Original desktop | Original Tauri UI and shared backup engine |
-| Web | Browser UI host, web configuration console and shared engine |
-| CLI | Full interactive/scriptable terminal interface and shared engine |
-| Install all | All compatible packaged interfaces and shared engine; Web and CLI on Server Core |
-| Backup service only | SQL-host engine service and maintenance scripts; managed from PBSGui elsewhere |
+| Desktop | Original Tauri UI and shared backup engine |
+| Web | Browser UI host, configuration console and shared engine |
+| CLI | Interactive/scriptable terminal interface and shared engine |
+| All | Compatible packaged interfaces; Web and CLI on Server Core |
+| Backup service only | SQL-host engine service; managed from PBSGui elsewhere |
 
 The independently downloadable `pbsgui-service_VERSION_x64-setup.exe` and service
 ZIP contain no UI or WebView2 payload. See [SERVICE.md](SERVICE.md) for enrollment,
@@ -22,8 +28,8 @@ Both verify the runtime installer's trusted Microsoft Authenticode signature
 before running it. See [SECURITY-VALIDATION.md](SECURITY-VALIDATION.md) for scan
 results, resolved advisory warnings and SQL certificate requirements.
 
-Run the installer elevated, select an interface, then choose the installation
-folder. Close the desktop application including its tray icon before upgrading,
+Run the desktop installer elevated and choose the installation folder.
+Select headless interfaces through the console package instead. Close the desktop application including its tray icon before upgrading,
 and install outside active backup/restore work. Every choice installs the engine
 as a LocalSystem automatic-start service. Web has a separate dependent service.
 
@@ -36,7 +42,7 @@ no unconfigured port is opened. It does not change the listener binding or TLS.
 
 ## Console and unattended installation
 
-The ZIP's console installer presents the same choices:
+The ZIP's console installer presents the deployment choices above:
 
 ```powershell
 .\Install-PBSGui.ps1
@@ -62,13 +68,12 @@ For the graphical executable, unattended component selection is:
 .\pbsgui_VERSION_x64-setup.exe /S /COMPONENTS=Web /ADDTOPATH /OPENFIREWALL
 ```
 
-Future release installers include the full tag version (without its leading `v`),
-including the fork subversion. For example, Core 5 will use
-`pbsgui_0.4.0-cs.rc.20_x64-setup.exe` and
-`pbsgui_0.4.0-cs.rc.20_x64-setup-online.exe`. In the commands above,
-replace `VERSION` with that full version. Existing Core 4 and older published
-assets retain their original filenames. CI downloads include a commit and
-workflow run/attempt identifier; local batch builds include a commit and timestamp.
+CS releases retain the full unique version in installer filenames, for example
+`pbsgui_0.4.0-cs.rc.36_x64-setup.exe` and
+`pbsgui_0.4.0-cs.rc.36_x64-setup-online.exe`. Replace `VERSION` in commands with
+that complete version. The Original channel uses upstream's own asset names.
+CI downloads additionally identify their commit and workflow run; local batch
+builds include a commit and timestamp.
 
 `/D=C:\Program Files\PBSGui` can select a directory and must be the last NSIS
 argument. Unattended console installation requires an explicit component choice.
@@ -197,7 +202,7 @@ scripts\build-windows-installer.bat
 powershell -File scripts/build-server-core.ps1 -SkipBuild -IncludeDesktop
 ```
 
-The release workflow builds both offline/online selectable graphical installers,
-the headless ZIP and unified ZIP. Development workflow artifacts also include
-selectable installers and both ZIP variants. Unsigned fork artifacts remain
-unsigned; component selection does not change signing requirements.
+The CS release workflow publishes offline and online desktop installers,
+the separate service installer, and full management/service ZIPs with checksums.
+See the [fork release policy](../.github/FORK-RELEASE.md) for exact names and
+validation. Signing requirements remain unchanged.

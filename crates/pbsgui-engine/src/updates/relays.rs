@@ -149,7 +149,7 @@ pub async fn install(source: &str, tag: &str) -> anyhow::Result<Value> {
     };
     reconcile(&mut state)?;
     download_inner(&settings, &mut state).await?;
-    install_inner(&settings, &mut state, None).await?;
+    install_inner(&settings, &mut state, None, false).await?;
     Ok(
         json!({"message":"Verified update installer started; relay will reconnect after restart","version":tag}),
     )

@@ -1,39 +1,37 @@
 # Cormier fork release policy
 
-This packaging policy belongs only to `Cormier-Solutions-LLC/pbsgui`.
-Do not include the fork packaging commit, this document, `release-cs.yml` or
-`Test-CsRelease.ps1` in contributions to `sol1/pbsgui`. Cherry-pick the separate
-security-fix commit when preparing an upstream contribution; do not merge the
-fork main branch into upstream.
+This packaging policy belongs only to `Cormier-Solutions-LLC/pbsgui`. Exclude this
+document, `release-cs.yml`, and fork release scripts from upstream maintenance PRs.
+Do not merge fork main into upstream to contribute a small fix.
 
-`release-cs.yml` runs only for the exact fork repository. The original release
-workflow and full Windows CI build still run in other repositories, including
-upstream. The fork retains Linux tests, Windows authentication/encryption tests,
-one online installer build, the service installer and native package lifecycle
-checks. It publishes exactly these two assets:
+The original repository's publishing workflow and naming remain unchanged. The
+CS workflow runs only in this fork and retains the **0.4.0** base with unique
+`0.4.0-cs.rc.N` versions. Each release contains exactly seven files:
 
-- `pbsgui_<version>_x64-setup-online.exe`
-- `pbsgui-service_<version>_x64-setup.exe`
+- `pbsgui_<version>_x64-setup.exe` (offline WebView2 runtime)
+- `pbsgui_<version>_x64-setup-online.exe` (download WebView2 when needed)
+- `pbsgui-service_<version>_x64-setup.exe` (SQL-host service only)
+- `pbsgui-windows-v<version>-windows-x64.zip` and its `.sha256`
+- `pbsgui-service-v<version>-windows-x64.zip` and its `.sha256`
 
-No offline WebView2 bundle, downloadable package ZIP or checksum sidecar is
-published. Before publication, the workflow checks the complete asset allowlist
-and compares GitHub SHA-256 digests with the validated local files.
+The normal desktop installer again defaults to the original desktop and engine,
+without an interface-selection page. Explicit unattended component options and
+existing component selections remain supported. Separate CS console packages
+provide Web, CLI and service deployment choices; see [installation](../docs/INSTALLATION.md).
+Only desktop installations need WebView2; service and headless deployments do not.
 
-Installer-only updates require RC32 or later. RC31 and older controllers and
-relay agents discover updates using ZIP assets, so install RC32 manually once
-with the appropriate EXE, or upgrade the controller to RC33 and use its
-**Relay agents > Push upgrade** flow with one-time Windows administrator
-credentials over existing secure WinRM. Configuration, encryption keys, enrollment, staged
-backups and recovery records are preserved by a normal upgrade. Stop or safely
-pause running work before installing. Do not select WIPE.
+Before publication the workflow checks the complete asset allowlist, binds ZIP
+checksums to filenames, and compares GitHub asset digests to the local files.
+Both desktop installers and both ZIPs undergo native package lifecycle checks.
+`Test-ReleaseChannels.ps1` separately checks synthetic layout, missing assets,
+conflicting names and corrupt checksums without installing software.
 
-RC32 verifies the GitHub asset SHA-256 digest, then uses the online installer
-extraction-only mode. It never runs a normal installation just to extract files.
-Private ZIPs are still used inside the protected staging directory for rollback,
-selective component installation and authenticated remote transfer; these are
-transport files, not extra release builds or downloadable assets. Legacy
-ZIP-based releases remain supported for other configured repositories.
+The Original release channel is the default in new settings, while existing CS
+selections are preserved. Channel selection, cross-channel version handling and
+original-installer transport limits are documented in [updates](../docs/UPDATES.md).
+Neither channel is automatically allowed to downgrade or replace the other.
 
-Repository guards prevent this workflow from running upstream even if its file
-is copied there accidentally. They cannot prevent someone deliberately copying
-commits; review the upstream PR file list and exclude the fork packaging commit.
+Normal upgrades preserve configuration, keys, enrollment and staged backup data.
+Stop or safely pause running work before installing. Do not select WIPE.
+Repository guards prevent accidental publication upstream; they do not replace
+reviewing each contribution's file list and keeping fork packaging separate.

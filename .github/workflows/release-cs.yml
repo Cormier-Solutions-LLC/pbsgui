@@ -54,7 +54,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if ($env:RELEASE_TAG -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+[a-zA-Z0-9._-]*$') { throw 'An existing version tag is required.' }
+          if ($env:RELEASE_TAG -notmatch '^v0\.4\.0-cs\.rc\.[1-9][0-9]*$') { throw 'A unique v0.4.0-cs.rc.N version tag is required.' }
           if ($env:RELEASE_SOURCE -and $env:RELEASE_SOURCE -notmatch '^[a-fA-F0-9]{40}$') { throw 'A full source commit is required.' }
           $existing = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$env:RELEASE_TAG" 2>$null
           $lookupStatus = $LASTEXITCODE
@@ -187,11 +187,11 @@ jobs:
             Copy-Item "target/release/$binary.exe" "src-tauri/binaries/$binary-x86_64-pc-windows-msvc.exe"
           }
 
-      - name: Build online app installer only
+      - name: Build original offline and online desktop installers
         env:
           RUSTFLAGS: '-C target-feature=+crt-static'
           SIGNING_ENABLED: ${{ steps.signing.outputs.enabled }}
-        # Fork only: compile once; download WebView2 only when needed at install time.
+        # Preserve both original installer downloads; CS filenames retain their full version.
         shell: pwsh
         run: |
           $configs = @('--config', 'src-tauri/engine-sidecar.conf.json', '--config', 'build-version.json')
@@ -221,6 +221,11 @@ jobs:
           foreach ($oldInstaller in @(Get-ChildItem -LiteralPath $bundleRoot -Filter '*_x64-setup.exe' -File -ErrorAction SilentlyContinue)) {
             Remove-Item -LiteralPath $oldInstaller.FullName -Force
           }
+          tauri build @configs
+          if ($LASTEXITCODE -ne 0) { throw 'Offline installer build failed.' }
+          ./scripts/Export-WindowsInstaller.ps1 -Version $env:PBSGUI_INSTALLER_VERSION -Variant Offline
+          pwsh -NoProfile -File ./scripts/Test-NsisPayload.ps1 -InstallerPath "dist/pbsgui_$($env:PBSGUI_INSTALLER_VERSION)_x64-setup.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'The built offline installer failed extraction-only verification.' }
           tauri build @configs --config src-tauri/webview-online.conf.json
           if ($LASTEXITCODE -ne 0) { throw 'Online installer build failed.' }
           ./scripts/Export-WindowsInstaller.ps1 -Version $env:PBSGUI_INSTALLER_VERSION -Variant Online
@@ -234,17 +239,25 @@ jobs:
           }
           Get-ChildItem dist | Select-Object Name, Length
 
-      - name: Build SQL-host service installer only
+      - name: Package separate CS headless deployment
+        shell: pwsh
+        run: ./scripts/build-server-core.ps1 -SkipBuild -IncludeDesktop -Version $env:RELEASE_TAG
+
+      - name: Build SQL-host service installer and package
         shell: pwsh
         env:
           SIGNING_ENABLED: ${{ steps.signing.outputs.enabled }}
-        run: ./scripts/build-service.ps1 -SkipBuild -SkipArchive -Version $env:RELEASE_TAG
+        run: ./scripts/build-service.ps1 -SkipBuild -Version $env:RELEASE_TAG
 
       - name: Test release package listeners and configuration diagnostics
         if: ${{ !inputs.skip_validation }}
         shell: pwsh
         run: |
           ./scripts/Test-CsRelease.ps1 -Version $env:PBSGUI_INSTALLER_VERSION
+
+      - name: Verify release names and archive checksums
+        shell: pwsh
+        run: ./scripts/Test-CsRelease.ps1 -Version $env:PBSGUI_INSTALLER_VERSION -ArtifactsOnly
 
       - name: Upload release validation reports
         if: always()
@@ -282,6 +295,8 @@ jobs:
           name: windows-release-packages-${{ env.RELEASE_TAG }}
           path: |
             dist/*.exe
+            dist/*.zip
+            dist/*.sha256
           if-no-files-found: warn
           compression-level: 0
           retention-days: 3
@@ -301,8 +316,13 @@ jobs:
           # "Latest" and the last stable release stays the default download.
           prerelease: ${{ steps.version.outputs.prerelease }}
           files: |
+            dist/pbsgui_${{ env.PBSGUI_INSTALLER_VERSION }}_x64-setup.exe
             dist/pbsgui_${{ env.PBSGUI_INSTALLER_VERSION }}_x64-setup-online.exe
             dist/pbsgui-service_${{ env.PBSGUI_INSTALLER_VERSION }}_x64-setup.exe
+            dist/pbsgui-windows-${{ env.RELEASE_TAG }}-windows-x64.zip
+            dist/pbsgui-windows-${{ env.RELEASE_TAG }}-windows-x64.zip.sha256
+            dist/pbsgui-service-${{ env.RELEASE_TAG }}-windows-x64.zip
+            dist/pbsgui-service-${{ env.RELEASE_TAG }}-windows-x64.zip.sha256
           fail_on_unmatched_files: true
       - name: Publish completed release
         shell: pwsh
@@ -315,8 +335,10 @@ jobs:
           $release=gh api $endpoint | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the draft release.' }
           if ($release.tag_name -cne $env:RELEASE_TAG -or -not $release.draft) { throw 'The upload step returned the wrong release or an already published release.' }
-          $expected=@("pbsgui_$($env:PBSGUI_INSTALLER_VERSION)_x64-setup-online.exe", "pbsgui-service_$($env:PBSGUI_INSTALLER_VERSION)_x64-setup.exe")
-          if ($release.assets.Count -ne 2 -or (Compare-Object $expected @($release.assets.name))) { throw 'Fork release must contain exactly the two EXE installers.' }
+          $version=$env:PBSGUI_INSTALLER_VERSION
+          $tag=$env:RELEASE_TAG
+          $expected=@("pbsgui_${version}_x64-setup.exe", "pbsgui_${version}_x64-setup-online.exe", "pbsgui-service_${version}_x64-setup.exe", "pbsgui-windows-$tag-windows-x64.zip", "pbsgui-windows-$tag-windows-x64.zip.sha256", "pbsgui-service-$tag-windows-x64.zip", "pbsgui-service-$tag-windows-x64.zip.sha256")
+          if ($release.assets.Count -ne $expected.Count -or (Compare-Object $expected @($release.assets.name))) { throw 'Release must contain the original offline/online installers and separate CS deployment packages.' }
           foreach ($asset in $release.assets) {
             $sha=(Get-FileHash -LiteralPath (Join-Path dist $asset.name) -Algorithm SHA256).Hash.ToLowerInvariant()
             if ($asset.state -ne 'uploaded' -or $asset.digest -cne "sha256:$sha") { throw 'Uploaded asset digest does not match the validated local installer.' }

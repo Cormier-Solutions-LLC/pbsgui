@@ -29,11 +29,6 @@ Icon "{{installer_icon}}"
 Var Components
 Var Arguments
 Var Selection
-Var DesktopRadio
-Var WebRadio
-Var CliRadio
-Var AllRadio
-Var ServiceRadio
 Var Core
 Var PathCheckbox
 Var FirewallCheckbox
@@ -51,7 +46,6 @@ Var Outcome
 Var ExtractDirectory
 !insertmacro MUI_PAGE_WELCOME
 Page custom ChooseOperation LeaveOperation
-Page custom ChooseComponents LeaveComponents
 Page custom ChooseOptions LeaveOptions
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipInstallPages
 !insertmacro MUI_PAGE_DIRECTORY
@@ -96,7 +90,7 @@ Function .onInit
   ReadRegStr $Core HKLM "SOFTWARE\Microsoft\Windows NT\CurrentVersion" "InstallationType"
   ReadRegStr $Components HKLM "${UNINSTKEY}" "Components"
   ${If} $Components == ""
-    StrCpy $Components "All"
+    StrCpy $Components "Desktop"
   ${EndIf}
   ${GetParameters} $Arguments
   ClearErrors
@@ -227,66 +221,11 @@ Function ValidateComponents
   ${EndIf}
   ${If} $Core == "Server Core"
     ${If} $Components == "Desktop"
-      MessageBox MB_ICONSTOP "Desktop requires Windows Desktop Experience. Choose Install all, Web or Cli on Server Core." /SD IDOK
+      MessageBox MB_ICONSTOP "Desktop requires Windows Desktop Experience. Use the separate CS headless/service package on Server Core, or an explicit /COMPONENTS deployment." /SD IDOK
       SetErrorLevel 1
       Quit
     ${EndIf}
   ${EndIf}
-FunctionEnd
-
-Function ChooseComponents
-  Call SkipInstallPages
-  !insertmacro MUI_HEADER_TEXT "Choose what to install" "Install all selects the interfaces available for this Windows installation."
-  nsDialogs::Create 1018
-  Pop $0
-  ${NSD_CreateRadioButton} 0 12u 100% 18u "Original desktop (requires Desktop Experience and WebView2)"
-  Pop $DesktopRadio
-  ${NSD_CreateRadioButton} 0 38u 100% 18u "Web interface and console configuration"
-  Pop $WebRadio
-  ${NSD_CreateRadioButton} 0 64u 100% 18u "CLI (interactive menus and scripting)"
-  Pop $CliRadio
-  ${NSD_CreateRadioButton} 0 90u 100% 18u "Install all"
-  Pop $AllRadio
-  ${NSD_CreateRadioButton} 0 116u 100% 18u "Backup service only (SQL host; managed remotely from PBSGui)"
-  Pop $ServiceRadio
-  ${If} $Core == "Server Core"
-    EnableWindow $DesktopRadio 0
-  ${EndIf}
-  ${If} $Components == "Desktop"
-    ${NSD_Check} $DesktopRadio
-  ${ElseIf} $Components == "Web"
-    ${NSD_Check} $WebRadio
-  ${ElseIf} $Components == "Cli"
-    ${NSD_Check} $CliRadio
-  ${ElseIf} $Components == "Service"
-    ${NSD_Check} $ServiceRadio
-  ${Else}
-    ${NSD_Check} $AllRadio
-  ${EndIf}
-  nsDialogs::Show
-FunctionEnd
-Function LeaveComponents
-  ${NSD_GetState} $DesktopRadio $0
-  ${If} $0 == ${BST_CHECKED}
-    StrCpy $Components "Desktop"
-  ${EndIf}
-  ${NSD_GetState} $WebRadio $0
-  ${If} $0 == ${BST_CHECKED}
-    StrCpy $Components "Web"
-  ${EndIf}
-  ${NSD_GetState} $CliRadio $0
-  ${If} $0 == ${BST_CHECKED}
-    StrCpy $Components "Cli"
-  ${EndIf}
-  ${NSD_GetState} $AllRadio $0
-  ${If} $0 == ${BST_CHECKED}
-    StrCpy $Components "All"
-  ${EndIf}
-  ${NSD_GetState} $ServiceRadio $0
-  ${If} $0 == ${BST_CHECKED}
-    StrCpy $Components "Service"
-  ${EndIf}
-  Call ValidateComponents
 FunctionEnd
 
 Section Install

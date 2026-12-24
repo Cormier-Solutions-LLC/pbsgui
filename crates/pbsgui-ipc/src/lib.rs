@@ -24,7 +24,8 @@ pub use protocol::{
     SqlConnection, SqlDatabase, SqlDiscoverySource, SqlFullPoint, SqlInstance, SqlProbe,
     SqlProtection, SqlProvisionPlan, SqlRecoveryPolicy, SqlReplica, SqlRestorePoint,
     SqlRestoreWindow, SqlStaging, SqlTemporaryCredentials, SqlTopology, UpdateSchedule,
-    UpdateSettings, WebHostAction, WebhookSettings,
+    UpdateSettings, WebHostAction, WebhookSettings, CS_RELEASE_REPOSITORY,
+    UPSTREAM_RELEASE_REPOSITORY,
 };
 pub use transport::{
     send_request, send_request_typed, serve, serve_typed, socket_name, ErrorReply, Responder,

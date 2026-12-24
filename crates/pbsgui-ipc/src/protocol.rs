@@ -662,6 +662,9 @@ impl Default for UpdateSchedule {
         Self::Daily { hour: 3, minute: 0 }
     }
 }
+pub const UPSTREAM_RELEASE_REPOSITORY: &str = "sol1/pbsgui";
+pub const CS_RELEASE_REPOSITORY: &str = "Cormier-Solutions-LLC/pbsgui";
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct UpdateSettings {
@@ -679,7 +682,7 @@ pub struct UpdateSettings {
 impl Default for UpdateSettings {
     fn default() -> Self {
         Self {
-            repository: "Cormier-Solutions-LLC/pbsgui".into(),
+            repository: UPSTREAM_RELEASE_REPOSITORY.into(),
             enabled: true,
             check_interval_minutes: 360,
             include_prereleases: true,
