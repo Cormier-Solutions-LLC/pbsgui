@@ -11,9 +11,9 @@ function Remove-PSSession {param($Session,$ErrorAction);$script:events.Add('clos
 function Copy-Item {param($LiteralPath,$Destination,$ToSession,$ErrorAction);$script:events.Add('copy')}
 function Invoke-Command {
  param($Session,$ScriptBlock,$ArgumentList)
- if($ScriptBlock.ToString().Contains('$identity=')){$script:events.Add('inspect');return [pscustomobject]@{computer_name='DB01';machine_id=$script:machine;identity='EXAMPLE\admin';options=$script:options}}
+ if($ScriptBlock.ToString().Contains('$identity=')){$script:events.Add('inspect');return [pscustomobject]@{computer_name='DB01';machine_id=$script:machine;identity='EXAMPLE\admin';options=$script:options;existing_sha=$script:existingHash}}
  if($ScriptBlock.ToString().Contains('[IO.Directory]::CreateDirectory')){$script:events.Add('create-private-temp');return 'C:\ProgramData\PBSGui-Remote-0123456789abcdef0123456789abcdef'}
- if($ArgumentList.Count -eq 2){$script:events.Add('install');Assert ($ArgumentList[1].PSObject.Properties.Name -notcontains 'target') 'One-time credentials were forwarded to the installation script';return [pscustomobject]@{installed=$true;version='0.4.0-rc.30'}}
+ if($ArgumentList.Count -eq 2){$script:seenPlan=$ArgumentList[1];$script:events.Add('install');Assert ($ArgumentList[1].PSObject.Properties.Name -notcontains 'target') 'One-time credentials were forwarded to the installation script';return [pscustomobject]@{installed=$true;version='0.4.0-rc.30'}}
  $script:events.Add('clean-private-temp')
 }
 $script:machine='reviewed-machine'
@@ -35,3 +35,16 @@ Assert ($script:events.Count -eq 0) 'Unsafe host reached remoting'
 $unsafe=New-RemoteFixture preview;$unsafe.target.kerberos=$true;$unsafe.target.server='192.0.2.20';Expect-Failure {Invoke-RemoteServiceFlow $unsafe} 'DNS name'
 Write-Output 'Passed 7 remote deployment scenarios: read-only preview, HTTPS, Kerberos, confirmed install, changed identity, missing confirmation and hostile target; no real remoting or installation.'
 
+
+$script:events.Clear();$script:existingHash='A'*64
+$upgrade=New-RemoteFixture install
+$upgrade.target | Add-Member -NotePropertyName upgrade_agent -NotePropertyValue 'DB01'
+$upgrade | Add-Member -NotePropertyName existing_sha -NotePropertyValue $script:existingHash
+Invoke-RemoteServiceFlow $upgrade|Out-Null
+Assert $script:seenPlan.upgrade 'Upgrade did not use the existing-service path'
+Assert ($null -eq $script:seenPlan.enrollment) 'An upgrade forwarded a replacement enrollment'
+Assert (($script:events -join ',') -eq 'connect,inspect,create-private-temp,copy,install,clean-private-temp,close') 'Upgrade order was incorrect'
+$script:events.Clear();$upgrade.existing_sha='B'*64
+Expect-Failure {Invoke-RemoteServiceFlow $upgrade} 'installation changed'
+Assert (($script:events -join ',') -eq 'connect,inspect,close') 'Changed existing service received replacement files'
+Write-Output 'Passed existing-service upgrade and changed-binary rejection; no new enrollment or actual remote installation.'
