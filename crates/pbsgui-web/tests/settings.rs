@@ -307,8 +307,26 @@ async fn native_call(
 
 #[tokio::test]
 async fn native_restart_moves_ports_switches_tls_and_revokes_sessions_without_restarting_process() {
+    native_restart_fixture(false).await;
+}
+
+#[tokio::test]
+#[cfg_attr(
+    windows,
+    ignore = "requires elevated Windows machine-key ACL fixture; selected explicitly in CI"
+)]
+async fn encrypted_configuration_and_private_keys_support_https_and_listener_restarts() {
+    native_restart_fixture(true).await;
+}
+
+async fn native_restart_fixture(encrypted: bool) {
     let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("web.json");
+    let root = directory.path().join("configuration");
+    std::fs::create_dir_all(&root).unwrap();
+    if encrypted {
+        pbsgui_core::storage::initialize_at(&root).unwrap();
+    }
+    let path = root.join("web.json");
     let mut config = Config {
         listen: free_address(),
         ..Config::default()
@@ -316,6 +334,11 @@ async fn native_restart_moves_ports_switches_tls_and_revokes_sessions_without_re
     let _engine = support::attach(&mut config);
     let key = config.rotate_key();
     config.save(&path).unwrap();
+    if encrypted {
+        assert!(std::fs::read(&path)
+            .unwrap()
+            .starts_with(b"PBSGUI-CONFIG-1\n"));
+    }
     let host = tokio::spawn(pbsgui_web::server::serve_config(path.clone()));
     let http = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(2))
@@ -436,7 +459,12 @@ async fn native_restart_moves_ports_switches_tls_and_revokes_sessions_without_re
         .0,
         StatusCode::ACCEPTED
     );
-    let (machine, _) = pbsgui_web::tls::machine_paths(&path).unwrap();
+    let (machine, machine_key) = pbsgui_web::tls::machine_paths(&path).unwrap();
+    if encrypted {
+        assert!(std::fs::read(machine_key)
+            .unwrap()
+            .starts_with(b"PBSGUI-CONFIG-1\n"));
+    }
     let tls = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(2))
         .add_root_certificate(

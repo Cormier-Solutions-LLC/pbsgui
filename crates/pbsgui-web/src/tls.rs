@@ -24,6 +24,7 @@ fn directory(path: &Path) -> anyhow::Result<PathBuf> {
 }
 
 fn write_private(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
+    let bytes = pbsgui_core::storage::seal_for_path(path, bytes)?;
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
@@ -32,7 +33,7 @@ fn write_private(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
         options.mode(0o600);
     }
     let mut file = options.open(path)?;
-    file.write_all(&pbsgui_core::storage::seal_for_path(path, bytes)?)?;
+    file.write_all(&bytes)?;
     file.sync_all()?;
     Ok(())
 }

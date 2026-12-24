@@ -415,6 +415,7 @@ impl Store {
             Ok(key) => Ok(key.trim().to_string()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 let key = random_secret();
+                let sealed = crate::storage::seal_for_path(&file, key.as_bytes())?;
                 let mut options = OpenOptions::new();
                 options.create_new(true).write(true);
                 #[cfg(unix)]
@@ -423,7 +424,7 @@ impl Store {
                     options.mode(0o600);
                 }
                 let mut out = options.open(&file)?;
-                out.write_all(&crate::storage::seal_for_path(&file, key.as_bytes())?)?;
+                out.write_all(&sealed)?;
                 out.sync_all()?;
                 Ok(key)
             }

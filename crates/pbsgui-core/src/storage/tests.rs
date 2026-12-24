@@ -192,3 +192,36 @@ fn concurrent_initialization_retains_one_identity_and_active_readers_block_key_i
     drop(reader);
     restore_key(&root, &backup, &password).unwrap();
 }
+
+#[test]
+#[cfg_attr(
+    windows,
+    ignore = "requires elevated Windows ACL fixture; run explicitly in CI"
+)]
+fn bootstrap_and_account_updates_remain_encrypted_and_allow_local_login() {
+    let fixture = tempfile::tempdir().unwrap();
+    let root = fixture.path().join("application");
+    std::fs::create_dir_all(&root).unwrap();
+    initialize_at(&root).unwrap();
+    let accounts = crate::accounts::Store::at(root.join("users.json"));
+    let bootstrap = accounts.setup_key().unwrap();
+    assert!(std::fs::read(root.join("bootstrap-key.txt"))
+        .unwrap()
+        .starts_with(MAGIC));
+    assert!(
+        !String::from_utf8_lossy(&std::fs::read(root.join("bootstrap-key.txt")).unwrap())
+            .contains(&bootstrap)
+    );
+    let password = crate::accounts::random_secret();
+    accounts.bootstrap(&bootstrap, "admin", &password).unwrap();
+    assert!(std::fs::read(root.join("users.json"))
+        .unwrap()
+        .starts_with(MAGIC));
+    assert_eq!(
+        accounts.verify("admin", &password).unwrap().role,
+        crate::accounts::Role::Admin
+    );
+    assert!(accounts
+        .verify("admin", &crate::accounts::random_secret())
+        .is_err());
+}

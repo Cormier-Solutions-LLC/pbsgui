@@ -55,6 +55,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Machine-key lifecycle tests failed.' }
           cargo test --locked -p pbsgui-engine configuration::tests::machine_key_in_application_backup -- --include-ignored
           if ($LASTEXITCODE -ne 0) { throw 'Application-backup machine-key recovery failed.' }
+          cargo test --locked -p pbsgui-web --test settings encrypted_configuration_and_private_keys -- --include-ignored
+          if ($LASTEXITCODE -ne 0) { throw 'Encrypted HTTPS listener lifecycle failed.' }
       - name: Offline operational scenarios and regressions
         shell: pwsh
         run: ./scripts/Test-Operational.ps1 -Profile Offline -OutputDirectory artifacts/operational/offline
