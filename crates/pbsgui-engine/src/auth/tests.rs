@@ -146,6 +146,10 @@ fn service_enrollment_requires_admin_while_config_can_manage_setup_and_readonly_
     assert!(allowed(UserRole::Config, &configure));
     assert!(!allowed(UserRole::ReadOnly, &configure));
     assert!(allowed(UserRole::ReadOnly, &status));
+    let update=Request::UpdateRelayAgent{name:"db01".into()};
+    assert!(allowed(UserRole::Admin,&update));
+    assert!(!allowed(UserRole::Config,&update));
+    assert!(!allowed(UserRole::ReadOnly,&update));
 }
 use tokio::io::{AsyncBufReadExt, BufReader};
 struct Fixture {

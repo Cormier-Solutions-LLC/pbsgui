@@ -9,7 +9,7 @@ function fixture(role="admin",protocol="https:",responses={}){
  const el=id=>{if(!elements.has(id))elements.set(id,new Element());return elements.get(id);};
  const setup={bind:"0.0.0.0",port:8317,listening:true,build:"0.0.1 (fixture)",agents:[{name:"db01",host:"DB01",version:"fixture",connected:true,managed:true}]};
  const config={staging_root:"C:\\PBSGuiSqlStaging",sql_services:[{name:"MSSQLSERVER",account:"DOMAIN\\sqlsvc"}],writer_identities:[]};
- const context={Blob,URL:{createObjectURL:b=>{blobs.push(b);return "blob:private-fixture";},revokeObjectURL(){}},location:{protocol,hostname:"manager"},document:{getElementById:el,createElement:t=>new Element(t),createTextNode:text=>({textContent:text}),body:new Element()},window:{addEventListener:(e,h)=>events[e]=h,confirm:()=>true,pbsgui:{web:true,user:{username:"fixture",role},invoke:async(command,args)=>{calls.push({command,args});return responses[command]?responses[command](args):command==="get_backup_service_setup"?setup:command==="get_backup_service_config"?config:{enrollment:{agent_name:"db01",token:"PRIVATE-FIXTURE-TOKEN"},setup};}}}};
+ const context={setInterval(){},Blob,URL:{createObjectURL:b=>{blobs.push(b);return "blob:private-fixture";},revokeObjectURL(){}},location:{protocol,hostname:"manager"},document:{getElementById:el,createElement:t=>new Element(t),createTextNode:text=>({textContent:text}),body:new Element()},window:{addEventListener:(e,h)=>events[e]=h,confirm:()=>true,pbsgui:{web:true,user:{username:"fixture",role},invoke:async(command,args)=>{calls.push({command,args});return responses[command]?responses[command](args):command==="get_backup_service_setup"?setup:command==="get_backup_service_config"?config:{enrollment:{agent_name:"db01",token:"PRIVATE-FIXTURE-TOKEN"},setup};}}}};
  vm.runInNewContext(fs.readFileSync(require.resolve("../services.js"),"utf8"),context);
  return {context,el,calls,blobs,setup,config,events};
 }
@@ -48,4 +48,14 @@ test("a changed sign-in cannot receive a late enrollment download",async()=>{
  f.context.window.pbsgui.user={role:"read_only"};f.events["pbsgui-signed-in"]();
  finish({enrollment:{agent_name:"db01",token:"PRIVATE-FIXTURE-TOKEN"},setup:f.setup});await pending;
  assert.equal(f.blobs.length,0);
+});
+
+test("relay updates are admin actions gated by advertised support",async()=>{
+ const f=fixture();f.setup.agents[0].update_capable=true;f.setup.agents[0].version="0.0.1";
+ await f.context.window.BackupServices.load();
+ const update=f.el("services-list").children[0].children.find(b=>b.textContent==="Update relay");assert.equal(update.disabled,false);
+ f.context.window.pbsgui.invoke=async(command,args)=>{f.calls.push({command,args});return {setup:f.setup,message:"Queued"};};
+ await update.onclick();assert.equal(f.calls.at(-1).command,"update_relay_agent");assert.equal(f.calls.at(-1).args.name,"db01");
+ for(const role of ["config","read_only"]){const limited=fixture(role);await limited.context.window.BackupServices.load();assert.equal(limited.el("services-list").children[0].children.some(b=>b.textContent==="Update relay"),false);}
+ const legacy=fixture();await legacy.context.window.BackupServices.load();assert.equal(legacy.el("services-list").children[0].children.find(b=>b.textContent==="Update relay").disabled,true);
 });

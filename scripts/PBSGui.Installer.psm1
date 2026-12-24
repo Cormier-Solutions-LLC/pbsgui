@@ -22,7 +22,12 @@ function Get-PBSGuiInstallPlan {
     param([string]$PayloadDirectory,[string]$InstallDirectory,[ValidateSet('Service','Desktop','Web','Cli','All','Existing')][string]$Components)
     if (-not $Components) { throw 'A component selection is required.' }
     if (-not [IO.Path]::IsPathRooted($InstallDirectory)) { throw 'Installation directory must be an absolute path.' }
-    $selected=if ($Components -eq 'All') { @('Desktop','Web','Cli') } else { @($Components) }
+    $selected=if ($Components -eq 'All') {
+        # Headless packages omit Desktop; Server Core cannot run it even in a unified package.
+        $compatible=@('Web','Cli')
+        if ((Test-Path -LiteralPath (Join-Path $PayloadDirectory 'pbsgui.exe') -PathType Leaf) -and -not (Test-PBSGuiServerCore)) { $compatible=@('Desktop')+$compatible }
+        $compatible
+    } else { @($Components) }
     if ($Components -eq 'Existing') {
         if (-not (Test-Path -LiteralPath (Join-Path $InstallDirectory 'pbsgui-engine.exe') -PathType Leaf)) { throw 'No existing PBSGui engine was found.' }
         if (Test-Path -LiteralPath (Join-Path $env:ProgramData 'pbsgui/managed-service.json')) { $selected=@('Service') }
@@ -39,7 +44,7 @@ function Get-PBSGuiInstallPlan {
     if ('Web' -in $selected) { $files+= @('pbsgui-web.exe','pbsgui-config.exe') }
     if ('Cli' -in $selected) { $files+= 'pbsgui-cli.exe' }
     foreach ($file in $files) {
-        if (-not (Test-Path -LiteralPath (Join-Path $PayloadDirectory $file) -PathType Leaf)) { throw "Package is missing $file. Desktop/All require the unified Windows package; headless ZIPs support Web or Cli." }
+        if (-not (Test-Path -LiteralPath (Join-Path $PayloadDirectory $file) -PathType Leaf)) { throw "Package is missing $file. Desktop requires the unified Windows package; Install all selects compatible packaged interfaces." }
     }
     foreach ($guide in @('LICENSE','INSTALLATION.md','SECURITY-VALIDATION.md','SERVER-CORE.md','CLI.md','LOCAL-ACCOUNTS.md','SQL-CREDENTIALS.md','SERVICE.md','CONFIGURATION-BACKUP.md','UPDATES.md','New-PBSGuiSqlCredentialScript.ps1')) {
         if (Test-Path -LiteralPath (Join-Path $PayloadDirectory $guide)) { $files+=$guide }

@@ -543,6 +543,7 @@ fn allowed(role: UserRole, request: &Request) -> bool {
     if matches!(
         request,
         Request::ListUsers
+            | Request::UpdateRelayAgent { .. }
             | Request::SaveUpdateSettings { .. }
             | Request::CheckUpdates
             | Request::DownloadUpdate

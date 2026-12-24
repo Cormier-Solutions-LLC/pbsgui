@@ -97,9 +97,6 @@ Function .onInit
   ReadRegStr $Components HKLM "${UNINSTKEY}" "Components"
   ${If} $Components == ""
     StrCpy $Components "All"
-    ${If} $Core == "Server Core"
-      StrCpy $Components "Web"
-    ${EndIf}
   ${EndIf}
   ${GetParameters} $Arguments
   ClearErrors
@@ -230,8 +227,7 @@ Function ValidateComponents
   ${EndIf}
   ${If} $Core == "Server Core"
     ${If} $Components == "Desktop"
-    ${OrIf} $Components == "All"
-      MessageBox MB_ICONSTOP "Desktop requires Windows Desktop Experience. Choose Web or Cli on Server Core." /SD IDOK
+      MessageBox MB_ICONSTOP "Desktop requires Windows Desktop Experience. Choose Install all, Web or Cli on Server Core." /SD IDOK
       SetErrorLevel 1
       Quit
     ${EndIf}
@@ -249,13 +245,12 @@ Function ChooseComponents
   Pop $WebRadio
   ${NSD_CreateRadioButton} 0 64u 100% 18u "CLI (interactive menus and scripting)"
   Pop $CliRadio
-  ${NSD_CreateRadioButton} 0 90u 100% 18u "All three interfaces"
+  ${NSD_CreateRadioButton} 0 90u 100% 18u "Install all compatible interfaces"
   Pop $AllRadio
   ${NSD_CreateRadioButton} 0 116u 100% 18u "Backup service only (SQL host; managed remotely from PBSGui)"
   Pop $ServiceRadio
   ${If} $Core == "Server Core"
     EnableWindow $DesktopRadio 0
-    EnableWindow $AllRadio 0
   ${EndIf}
   ${If} $Components == "Desktop"
     ${NSD_Check} $DesktopRadio
@@ -353,7 +348,8 @@ Section Install
     StrCpy $Outcome "PBSGui applications, services and application firewall rules removed. Any full-wipe credential limitations are listed in the installation log. Shared Windows remoting remains enabled if previously configured."
     Goto install_done
   ${EndIf}
-  ; Only desktop selections install WebView2. Web/CLI never need it.
+  ; Install all omits Desktop and its WebView prerequisite on Server Core.
+  ${If} $Core != "Server Core"
   ${If} $Components == "Desktop"
   ${OrIf} $Components == "All"
     ReadRegStr $0 HKLM "SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
@@ -387,6 +383,7 @@ Section Install
         Abort "WebView2 installation failed."
       ${EndIf}
     ${EndIf}
+  ${EndIf}
   ${EndIf}
   ; No access key is generated in an installer log. New web setup is completed
   ; explicitly using the installed console / Start menu shortcut.

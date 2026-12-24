@@ -32,8 +32,19 @@
       const title=document.createElement("div");title.className="job-main";
       title.textContent=`${agent.name} — ${agent.connected?"Connected":"Offline"}${agent.host?` · ${agent.host}`:""}${agent.version?` · ${agent.version}`:""}${agent.managed?"":" · legacy relay"}`;
       row.append(title);
+      if(agent.incompatible){const warning=document.createElement("p");warning.className="warning";warning.textContent="Disabled: breaking relay protocol change. Update this relay to resume backups and restores.";title.append(warning);}
+      else if(agent.version&&String(agent.version).split(" ")[0]!==version){const warning=document.createElement("p");warning.className="muted";warning.textContent="Version differs from the controller. Existing compatible features continue working; newer features need an update.";title.append(warning);}
+      if(agent.update_status){const status=document.createElement("p");status.textContent=agent.update_status;title.append(status);}
       const configure=button(canEdit()?"Configure":"View setup",()=>open(agent.name));
-      configure.disabled=!agent.connected||!agent.managed;row.append(configure);
+      configure.disabled=!agent.connected||!agent.managed||agent.incompatible;row.append(configure);
+      if(role()==="admin"){
+        const update=button("Update relay",async()=>{
+          const result=await invoke("update_relay_agent",{name:agent.name});render(result.setup);message(result.message);
+        });
+        update.disabled=!agent.connected||!agent.update_capable||String(agent.version||"").split(" ")[0]===version;
+        update.title=agent.update_capable?"Update to the controller version when idle":"Install the current service-only package locally once to enable remote updates";
+        row.append(update);
+      }
       if(role()==="admin")row.append(button("Unlink",async()=>{
         if(!window.confirm(`Revoke ${agent.name}'s controller access? This does not uninstall its service or delete staged backups.`))return;
         const result=await invoke("remove_backup_service",{name:agent.name});
@@ -105,7 +116,7 @@
       const direct=document.createElement("option");direct.value="";direct.textContent="No service — direct / agent-free connection";select.append(direct);
       for(const agent of setup.agents){const opt=document.createElement("option");opt.value=agent.name;opt.textContent=`${agent.name} — ${agent.connected?"connected":"offline"}${agent.host?` (${agent.host})`:""}`;select.append(opt);}
       select.value=current||"";label.append(select);
-      const help=document.createElement("p");help.textContent="Enroll SQL-host services in Backup Services. SQL credentials stay on this management host. Existing agent-free staging settings are preserved.";
+      const help=document.createElement("p");help.textContent="Enroll SQL-host services in Relay agents. SQL credentials stay on this management host. Existing agent-free staging settings are preserved.";
       const accept=document.createElement("button");accept.type="submit";accept.className="primary";accept.textContent="Use selected service";
       const cancel=document.createElement("button");cancel.type="button";cancel.textContent="Cancel";
       const close=value=>{overlay.remove();resolve(value);};
@@ -114,4 +125,5 @@
     });
   }
   window.BackupServices={load,choose};
+  setInterval(()=>{if(!document.hidden&&!$("services-view").classList.contains("hidden"))load();},15000);
 })();
