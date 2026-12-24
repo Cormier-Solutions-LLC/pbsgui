@@ -147,6 +147,7 @@ fn running_jobs() -> &'static std::sync::Mutex<std::collections::HashMap<String,
 /// Latest progress of an in-flight run, so the GUI can see a backup the scheduler
 /// started in the background, not just runs it launched itself.
 struct RunStatus {
+    run_id: String,
     started: i64,
     fraction: f32,
     message: String,
@@ -169,6 +170,17 @@ fn set_run_status(job_id: &str, fraction: f32, message: &str) {
     }
 }
 
+pub(crate) fn observe_event(job_id: &str, reply: &Reply) {
+    let mut status=run_status().lock().unwrap();
+    if let Some(run)=status.get_mut(job_id) {
+        match reply {
+            Reply::Log {line}=>run.message=line.chars().take(512).collect(),
+            Reply::Progress {fraction,message}=>{run.fraction=*fraction;run.message=message.clone();}
+            _=>{}
+        }
+    }
+}
+
 /// A snapshot of every job with a run in progress (manual or scheduled), with its
 /// latest progress. The GUI polls this so a run still going in the background is
 /// visible the moment the window is opened.
@@ -179,6 +191,7 @@ pub fn running_snapshot() -> Vec<RunningJob> {
         .iter()
         .map(|(id, s)| RunningJob {
             job_id: id.clone(),
+            run_id: s.run_id.clone(),
             started: s.started,
             fraction: s.fraction,
             message: s.message.clone(),
@@ -192,7 +205,9 @@ struct RunGuard(String);
 impl Drop for RunGuard {
     fn drop(&mut self) {
         running_jobs().lock().unwrap().remove(&self.0);
-        run_status().lock().unwrap().remove(&self.0);
+        if let Some(status)=run_status().lock().unwrap().remove(&self.0) {
+            crate::joblog::logs().interrupt(&status.run_id);
+        }
     }
 }
 
@@ -208,6 +223,7 @@ fn try_claim_run(job_id: &str) -> Option<(RunGuard, CancellationToken)> {
     run_status().lock().unwrap().insert(
         job_id.to_string(),
         RunStatus {
+            run_id: uuid::Uuid::new_v4().to_string(),
             started: unix_now(),
             fraction: 0.0,
             message: "starting...".to_string(),
@@ -326,6 +342,20 @@ pub async fn run_job_kind(
             return Ok(RunReport::deferred("skipped: a run is already in progress"));
         }
     };
+    let (run_id,started)={let status=run_status().lock().unwrap();let run=status.get(&job.id).expect("claimed run");(run.run_id.clone(),run.started)};
+    crate::joblog::logs().begin(&job.id,&run_id,started);
+    let _=events.try_send(Reply::Accepted {job_id:job.id.clone(),run_id:Some(run_id.clone()),started:Some(started)});
+    let (record_tx,record_rx)=tokio::sync::mpsc::channel(64);
+    let stop=CancellationToken::new();let _stop_on_drop=stop.clone().drop_guard();
+    let collector=tokio::spawn(crate::joblog::collect(run_id.clone(),job.id.clone(),record_rx,events,stop.clone()));
+    let outcome=run_claimed(job,sql_run,record_tx,&cancel).await;
+    stop.cancel();let _=collector.await;
+    let (status,success)=match &outcome {Ok(report)=>(report.status(),report.success()),Err(error)=>(format!("{error:#}"),false)};
+    crate::joblog::logs().finish(&run_id,&status,success);
+    outcome
+}
+
+async fn run_claimed(job:&Job,sql_run:SqlRun,events:Sender<Reply>,cancel:&CancellationToken)->anyhow::Result<RunReport> {
     let started = std::time::Instant::now();
     metrics::set_running(&job.id, true);
     // A CancelJob cancels the token: dropping the backup future closes the PBS
@@ -381,7 +411,8 @@ pub async fn run_job_kind(
         }
     }
 
-    notify_outcome(job, sql_run, &outcome).await;
+    let _=events.send(Reply::Log {line:"Backup attempt finished; notification delivery continues independently.".into()}).await;
+    queue_notification(job,sql_run,&outcome);
 
     // Feed the metrics exporter: a backup with stats is a success, a stats-less Ok
     // is a skip (no change, or not the preferred replica), an Err is a failure.
@@ -399,6 +430,17 @@ pub async fn run_job_kind(
         warning,
         cancelled: false,
     })
+}
+
+fn queue_notification(job:&Job,sql_run:SqlRun,outcome:&anyhow::Result<Outcome>) {
+    static DELIVERIES:tokio::sync::Semaphore=tokio::sync::Semaphore::const_new(16);
+    let Ok(slot)=DELIVERIES.try_acquire() else {tracing::warn!("Notification queue is full; backup result is saved independently");return;};
+    let job=job.clone();
+    let outcome=match outcome {Ok(result)=>Ok(result.clone()),Err(error)=>Err(anyhow::anyhow!(format!("{error:#}")))};
+    tokio::spawn(async move {
+        let _slot=slot;
+        if tokio::time::timeout(Duration::from_secs(60),notify_outcome(&job,sql_run,&outcome)).await.is_err() {tracing::warn!("Job notification delivery timed out; backup result is unchanged");}
+    });
 }
 
 /// Fire notifications for a finished job (best-effort; never affects the result).

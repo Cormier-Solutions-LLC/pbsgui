@@ -18,11 +18,11 @@ pub fn list(store: &Path, id: &str) -> anyhow::Result<Vec<JobRunRecord>> {
         Err(e) => Err(e.into()),
     }
 }
-pub fn record(store: &Path, id: &str, finished: i64, status: &str) -> anyhow::Result<()> {
+pub fn record(store: &Path, id: &str, finished: i64, status: &str, run_id: Option<String>) -> anyhow::Result<()> {
     let _guard = WRITE.lock().unwrap();
     let mut runs = list(store, id)?;
     let status = status.chars().take(4096).collect();
-    runs.insert(0, JobRunRecord { finished, status });
+    runs.insert(0, JobRunRecord { finished, status, run_id });
     runs.truncate(100);
     crate::signed::write_atomic(&path(store, id), &crate::signed::serialize(&runs)?)
 }
@@ -43,6 +43,7 @@ mod tests {
                 } else {
                     "SQL backup failed"
                 },
+                None,
             )
             .unwrap();
         }

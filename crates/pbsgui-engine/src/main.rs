@@ -22,6 +22,7 @@ mod engine_control;
 mod handler;
 mod integrations;
 mod jobhistory;
+mod joblog;
 mod jobstore;
 mod metrics;
 mod netdest;

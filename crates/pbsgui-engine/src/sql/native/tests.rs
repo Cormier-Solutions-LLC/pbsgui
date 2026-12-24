@@ -153,3 +153,22 @@ fn offline_staging_commands_quote_paths_and_restrict_share_writers() {
     assert!(!command.contains("Everyone"));
     assert!(!command.contains("-RemoteAddress Any"));
 }
+
+#[test]
+fn metadata_refresh_never_sends_credentials_to_an_unapproved_retained_source() {
+    let connection:SqlConnection=serde_json::from_value(json!({"id":"fixture","name":"SQL","server":"DB01","port":1433,"auth":{"kind":"sql_login","username":"backup"},"failover_cluster":false,"replicas":[{"server":"DB02","port":1433}]})).unwrap();
+    let source=connection.replicas[0].clone();assert!(validate_refresh_source(&connection,&source).is_ok());
+    let mut changed=source.clone();changed.server="other.example.test".into();assert!(validate_refresh_source(&connection,&changed).is_err());
+    changed=source;changed.port=Some(1434);assert!(validate_refresh_source(&connection,&changed).is_err());
+}
+
+#[tokio::test]
+async fn refreshing_pending_metadata_preserves_verified_files_and_respects_active_job_lock() {
+    let id=uuid::Uuid::new_v4().to_string();let directory=tempfile::tempdir().unwrap();let staged=directory.path().join("retained.bak");std::fs::write(&staged,b"retained fixture").unwrap();
+    let connection:SqlConnection=serde_json::from_value(json!({"id":id,"name":"SQL","server":"DB01","port":1433,"auth":{"kind":"sql_login","username":"backup"},"failover_cluster":false})).unwrap();
+    let journal:Journal=serde_json::from_value(json!({"version":1,"operation":uuid::Uuid::new_v4().to_string(),"connection_id":id,"job_id":"job","database":"fixture","source":{"server":"DB01","port":1433},"sql_file":"retained.bak","read_file":staged.display().to_string(),"kind":"full","copy_only":true,"snapshot_time":1,"pbs_server":null,"backup_id":"backup","output_file":null,"meta":{"verified":"fixture"}})).unwrap();
+    store(&journal).unwrap();let path=journal_path(&id,"fixture");let before=std::fs::read(&path).unwrap();
+    let gate=lock_for(&id,"fixture");let guard=gate.lock().await;
+    let (success,status)=refresh_pending_metadata(&connection,None).await.unwrap();assert!(!success);assert!(status.contains("active"));assert_eq!(std::fs::read(&path).unwrap(),before);
+    drop(guard);let (success,status)=refresh_pending_metadata(&connection,None).await.unwrap();assert!(success);assert!(status.contains("already verified"));assert_eq!(std::fs::read(&path).unwrap(),before);assert_eq!(std::fs::read(&staged).unwrap(),b"retained fixture");std::fs::remove_file(path).unwrap();
+}

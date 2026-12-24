@@ -297,7 +297,7 @@ async function loadJobs() {
       jobBadges(job) +
       "</div>" +
       `<div class="job-meta">${escapeHtml(sourceSummary(job))} <span class="arrow">&rarr;</span> ` +
-      `${escapeHtml(destSummary(job))} <span class="dot-sep"></span> last backup ${escapeHtml(relativeTime(job.last_run))}</div>` +
+      `${escapeHtml(destSummary(job))} <span class="dot-sep"></span> last run ${escapeHtml(relativeTime(job.last_run))}</div>` +
       (failed
         ? `<div class="job-error" title="${escapeHtml(job.last_status)}">${escapeHtml(job.last_status)}</div>`
         : "") +
@@ -401,7 +401,14 @@ function relativeTime(unixSec) {
 
 // Snapshot {time, size} points for a job's size-over-time graph. SQL jobs read the
 // first database's snapshots; folder destinations have none (returns empty).
-async function fetchJobHistory(job) {
+const snapshotQueries=new Map();
+function fetchJobHistory(job) {
+  const key=JSON.stringify([job.id,job.last_run,job.source,job.destination]);
+  if(snapshotQueries.has(key))return snapshotQueries.get(key);
+  const pending=fetchJobHistoryOnce(job).finally(()=>snapshotQueries.delete(key));
+  snapshotQueries.set(key,pending);return pending;
+}
+async function fetchJobHistoryOnce(job) {
   try {
     let snaps;
     if (job.source?.type === "sql") {
@@ -987,6 +994,7 @@ async function deleteJob(job) {
 // Append a line to a run's buffered log, updating the panel if it is showing.
 function appendRunLog(run, line) {
   run.logText += line + "\n";
+  if(run.logText.length>512*1024)run.logText="[Earlier displayed output was trimmed.]\n"+run.logText.slice(run.logText.indexOf("\n",run.logText.length-512*1024)+1);
   if (run.runId === selectedRunId) {
     const log = el("log");
     log.textContent = run.logText;
@@ -1081,21 +1089,19 @@ function selectRun(runId) {
 // Open the output for a running job (a card's "Running..." button): its live
 // stream if this window started it, otherwise a monitor that follows the engine's
 // reported progress for a run started in the background.
-function viewRun(jobId) {
+function viewRun(jobId, engineRunId = null) {
   el("run").classList.remove("hidden");
   for (const run of runs.values()) {
-    if (run.jobId === jobId && run.running) {
+    if (run.jobId === jobId && run.running && (!engineRunId || run.engineRunId === engineRunId)) {
       selectRun(run.runId);
       return;
     }
   }
-  monitorJob(jobId);
+  monitorJob(jobId, engineRunId);
 }
 
-// Open a read-only monitor for a run already in progress in the engine. There is
-// no live log (this window did not start it), but progress is followed by polling
-// and Stop still works.
-function monitorJob(jobId) {
+// Attach to engine-owned output, including scheduled runs and retained history.
+function monitorJob(jobId, engineRunId = null) {
   const job = jobsCache.find((j) => j.id === jobId);
   const info = engineRunning.get(jobId);
   const runId = "run-" + ++runSeq;
@@ -1103,21 +1109,47 @@ function monitorJob(jobId) {
     runId,
     title: "Running: " + (job ? job.name : jobId),
     jobId,
-    cancellable: true,
+    cancellable: !!info && (!engineRunId || info.run_id === engineRunId),
     monitor: true,
+    engineRunId: engineRunId || info?.run_id || null,
     started: info?.started || 0,
-    logText:
-      "Monitoring a run already in progress" +
-      (info ? " (started " + relativeTime(info.started) + ")" : "") +
-      ". A live log is only kept for runs started from this window.\n",
+    logText: "Loading retained output from the engine…\n",
     fraction: info ? info.fraction : 0,
     label: info ? info.message : "running...",
     running: true,
     success: null,
   };
+  run.output = window.JobRunLogs?.create(jobId,run.engineRunId);
   runs.set(runId, run);
   el("run").classList.remove("hidden");
   selectRun(runId);
+  if(run.output)refreshMonitorOutput(run);
+}
+
+async function refreshMonitorOutput(run) {
+  if(!run.output)return false;
+  if(run.logBusy)return true;
+  run.logBusy=true;
+  try {
+    const view=await run.output.read();
+    if(!runs.has(run.runId))return true;
+    if(view.unavailable){run.logText=view.status+"\n";if(run.runId===selectedRunId)renderRunPanel();return false;}
+    run.engineRunId=view.run_id;run.started=view.started;
+    run.logText=run.output.text;run.logError=null;
+    const live=engineRunning.get(run.jobId);
+    if(view.running) {
+      if(!live||!live.run_id||live.run_id===view.run_id)setRunProgress(run,live?.fraction||0,live?.message||view.status);
+    } else if(!view.has_more) {
+      run.awaitingResult=false;setRunProgress(run,view.success?1:0,view.status);finishRun(run,view.success===true);
+      loadJobs();
+    }
+    if(run.runId===selectedRunId)renderRunPanel();
+    return true;
+  }catch(error){
+    const message="Could not read run output: "+String(error);
+    if(run.logError!==message){run.logError=message;appendRunLog(run,message);}
+    return false;
+  }finally{run.logBusy=false;}
 }
 
 // Follow each open monitor's progress from the latest engine poll; when its job
@@ -1126,6 +1158,7 @@ async function updateMonitors() {
   let needsResult = false;
   for (const run of runs.values()) {
     if (!run.monitor || (!run.running && !run.awaitingResult)) continue;
+    if(run.output && await refreshMonitorOutput(run))continue;
     const info = engineRunning.get(run.jobId);
     if (info && run.running) {
       setRunProgress(run, info.fraction, info.message);
@@ -1148,7 +1181,7 @@ async function updateMonitors() {
     run.awaitingResult = false;
     const success = job.last_status === "ok" || job.last_status.startsWith(WARNING_PREFIX);
     setRunProgress(run, success ? 1 : 0, job.last_status);
-    appendRunLog(run, (success ? "OK: " : "FAILED: ") + job.last_status);
+    appendRunLog(run, (success ? "OK: " : /\bcancell?ed\b/i.test(job.last_status) ? "CANCELLED: " : "FAILED: ") + job.last_status);
     finishRun(run, success);
   }
 }
@@ -1175,10 +1208,11 @@ function finishRun(run, success) {
   run.running = false;
   run.success = success;
   if (run.jobId) {
-    runningJobs.delete(run.jobId);
+    if(![...runs.values()].some(other=>other!==run&&other.jobId===run.jobId&&other.running))runningJobs.delete(run.jobId);
     // Drop the engine's last-seen entry too so the card flips out of "Running..."
     // at once instead of lingering until the next poll.
-    engineRunning.delete(run.jobId);
+    const active=engineRunning.get(run.jobId);
+    if(!/^(paused|skipped):/i.test(run.label)&&(!active?.run_id || !run.engineRunId || active.run_id===run.engineRunId))engineRunning.delete(run.jobId);
     cancellationRequests.delete(run.jobId);
     refreshJobRunButtons();
     updateCardProgress();
@@ -1220,6 +1254,7 @@ function isJobRunning(jobId) {
 // Set a job card's Run button to its current state: "Run", or "Running..." (a
 // link to that run's output) while a run is in flight, by whomever started it.
 function setRunButtonState(btn, jobId) {
+  btn.disabled=!isJobRunning(jobId)&&window.pbsgui.user?.role!=="admin";
   if (isJobRunning(jobId)) {
     btn.textContent = "Running...";
     btn.classList.add("running");
@@ -1258,6 +1293,10 @@ function updateCardProgress() {
     const row = card && card.querySelector(".job-running");
     if (!row) continue;
     const info = liveInfo(btn.dataset.jobRun);
+    card.classList.toggle("status-running",!!info);
+    const chip=card.querySelector(".chip"),previousError=card.querySelector(".job-error"),previousWarning=card.querySelector(".job-warning");
+    if(chip){if(!chip.dataset.previousResult)chip.dataset.previousResult=chip.textContent;chip.textContent=info?"running":chip.dataset.previousResult;}
+    for(const previous of [previousError,previousWarning])previous?.classList.toggle("hidden",!!info);
     if (info) {
       row.classList.remove("hidden");
       card.querySelector(".mini-bar").style.width =
@@ -1271,19 +1310,18 @@ function updateCardProgress() {
 
 // Poll the engine for in-progress runs and reflect them in the cards (and any
 // open monitors). Cheap and silent; a missing engine just leaves the last state.
+let runningPollBusy=false;
 async function pollRunning() {
-  let list;
-  const revision = runningStateRevision;
+  if(runningPollBusy)return;
+  runningPollBusy=true;
   try {
-    list = await invoke("list_running");
-  } catch {
-    return;
-  }
-  if (revision !== runningStateRevision) return;
-  engineRunning = new Map(list.map((r) => [r.job_id, r]));
-  refreshJobRunButtons();
-  updateCardProgress();
-  await updateMonitors();
+    const revision=runningStateRevision;
+    const list=await invoke("list_running");
+    if(revision!==runningStateRevision)return;
+    engineRunning=new Map(list.map(r=>[r.job_id,r]));
+    refreshJobRunButtons();updateCardProgress();await updateMonitors();
+  }catch{ /* Retain the last known state; never queue overlapping polls. */ }
+  finally{runningPollBusy=false;}
 }
 
 function startRunningPoll() {
@@ -1319,7 +1357,8 @@ function streamRun(title, command, args) {
   channel.onmessage = (reply) => {
     switch (reply.reply) {
       case "accepted":
-        appendRunLog(run, "accepted: " + reply.job_id);
+        if(reply.run_id){run.engineRunId=reply.run_id;run.started=reply.started;appendRunLog(run,"Run ID: "+reply.run_id);}
+        else appendRunLog(run, "accepted: " + reply.job_id);
         break;
       case "log":
         appendRunLog(run, reply.line);
@@ -1329,7 +1368,7 @@ function streamRun(title, command, args) {
         break;
       case "finished":
         setRunProgress(run, reply.success ? 1 : 0, reply.message);
-        appendRunLog(run, (reply.success ? "OK: " : "FAILED: ") + reply.message);
+        appendRunLog(run, (reply.success ? "OK: " : /\bcancell?ed\b/i.test(reply.message) ? "CANCELLED: " : "FAILED: ") + reply.message);
         finishRun(run, reply.success);
         loadJobs();
         break;
@@ -2085,6 +2124,7 @@ async function loadSqlConnections() {
     actions.className = "job-actions";
     actions.append(
       mkbtn("Edit", "", () => openSqlConnForm(conn)),
+      Object.assign(mkbtn("Refresh / repair metadata", "", () => window.SqlMetadataRepair.open(conn)),{disabled:window.pbsgui.user?.role!=="admin",className:"sql-metadata-repair-action"}),
       mkbtn("Backup service", "", async () => {
         try {
           const relay_agent=await window.BackupServices.choose(conn.relay_agent);

@@ -854,7 +854,8 @@ button.running {
 }
 
 .log {
-  background: #16171b;
+  background: var(--panel);
+  color: var(--text);
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 14px;
@@ -1373,3 +1374,17 @@ button.running {
 .signin-help li { margin-bottom:12px; }
 .signin-help pre { white-space:pre-wrap; overflow-wrap:anywhere; }
 .signin-help .actions { justify-content:flex-end; flex-wrap:wrap; }
+
+.job-card.status-running { border-left-color: var(--accent); }
+.job-card.status-running .status-dot { background: var(--accent); }
+.job-card.status-running .chip { color: var(--accent); background: color-mix(in srgb,var(--accent) 15%,var(--panel)); }
+
+.cui-form-dialog-body > #sql-metadata-repair > h2:first-child { display: none; }
+@media (max-width: 700px) {
+  .job-card { flex-direction: column; align-items: stretch; }
+  .job-card .job-actions { width: 100%; justify-content: flex-start; }
+  .job-card .job-spark { width: 100%; }
+  .job-card .job-meta, .mini-msg { overflow-wrap: anywhere; }
+}
+
+#sqlmr-status { white-space: pre-wrap; overflow-wrap: anywhere; }

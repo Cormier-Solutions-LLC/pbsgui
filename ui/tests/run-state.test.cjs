@@ -43,3 +43,24 @@ test('a deferred backup is shown as deferred rather than completed',()=>{
  p.calls[0].args.onEvent.onmessage({reply:'finished',success:false,message:'paused: application update installation is in progress'});
  assert.equal(p.el('run-title').textContent,'Deferred: Nightly');assert.equal(p.run('isJobRunning("j")'),false);
 });
+
+
+test('running polls never overlap while a prior engine request is pending',async()=>{
+ let finish;const p=page(()=>new Promise(resolve=>finish=resolve));const first=p.context.pollRunning();await p.context.pollRunning();await p.context.pollRunning();assert.equal(p.calls.length,1);finish([]);await first;
+});
+
+test('a monitor displays retained engine logs and stops on its own terminal result',async()=>{
+ const p=page();p.context.window.JobRunLogs={create(){return {text:'[time] SQL failed\\nFAILED: fixture SQL failure',read:async()=>({job_id:'j',run_id:'engine-one',started:100,running:false,success:false,status:'fixture SQL failure',has_more:false})}}};
+ p.run('jobsCache=[{id:"j",name:"Nightly"}];engineRunning.set("j",{run_id:"engine-one",started:100,fraction:0,message:"starting"});monitorJob("j");');
+ await new Promise(done=>setImmediate(done));assert.match(p.el('log').textContent,/SQL failed/);assert.equal(p.el('run-title').textContent,'Failed: Nightly');assert.equal(p.run('isJobRunning("j")'),false);
+});
+
+test('viewing an old completed log cannot hide a newer run of the same job',async()=>{
+ const p=page();p.run('jobsCache=[{id:"j",name:"Nightly"}];engineRunning.set("j",{run_id:"new-run",started:200,fraction:0,message:"working"});runs.set("old-view",{runId:"old-view",jobId:"j",engineRunId:"old-run",title:"Running: Nightly",running:true,label:"done",fraction:0,logText:""});finishRun(runs.get("old-view"),false);');assert.equal(p.run('isJobRunning("j")'),true);
+});
+
+test('snapshot reads are deduplicated until completion and a new outcome requests fresh history',async()=>{
+ let finish;const p=page(()=>new Promise(resolve=>finish=resolve));const job={id:'j',last_run:10,source:{type:'sql',databases:['Orders']}};
+ const first=p.context.fetchJobHistory(job),second=p.context.fetchJobHistory(job);assert.equal(p.calls.length,1);assert.equal(first,second);finish([]);await first;
+ p.context.fetchJobHistory({...job,last_run:20});assert.equal(p.calls.length,2);finish([]);
+});

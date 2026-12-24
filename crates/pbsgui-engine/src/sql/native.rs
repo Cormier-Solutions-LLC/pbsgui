@@ -140,6 +140,30 @@ pub fn pending() -> anyhow::Result<Vec<Value>> {
     }
     Ok(result)
 }
+/// Refresh completion evidence only. Upload and cleanup still run through the job.
+pub async fn refresh_pending_metadata(connection:&SqlConnection,password:Option<&str>)->anyhow::Result<(bool,String)> {
+    let mut results=Vec::new();let mut success=true;
+    for operation in pending()?.into_iter().filter(|p|p["connection_id"].as_str()==Some(connection.id.as_str())) {
+        let database=operation["database"].as_str().context("Missing pending database")?;
+        let gate=lock_for(&connection.id,database);
+        let Ok(_guard)=gate.try_lock() else {success=false;results.push(format!("{database}: a backup/recovery operation is active; refresh after it finishes"));continue;};
+        let Some(mut journal)=load::<Journal>(&journal_path(&connection.id,database))? else {continue;};
+        ensure!(journal.version==1&&journal.connection_id==connection.id&&journal.database==database,"Pending journal identity/version mismatch; preserve it for local recovery");
+        validate_refresh_source(connection,&journal.source)?;
+        if journal.meta.is_some() {results.push(format!("{database} ({}): completion metadata already verified; resume its job for upload/confirmation",journal.operation));continue;}
+        let result=complete_metadata(connection,password,&mut journal).await;
+        match result {
+            Ok(())=>results.push(format!("{database} ({}): SQL completion metadata refreshed; resume its job for upload/confirmation",journal.operation)),
+            Err(error)=>{success=false;results.push(format!("{database} ({}): {}. Recovery files preserved",journal.operation,provision::redact(error,password)));},
+        }
+    }
+    if results.is_empty(){return Ok((true,"No pending SQL operations for this connection.".into()));}
+    Ok((success,results.join("\n")))
+}
+fn validate_refresh_source(connection:&SqlConnection,source:&SqlReplica)->anyhow::Result<()> {
+    ensure!(all_targets(connection).iter().any(|target|provision::same_server(&target.server,&source.server)&&target.port==source.port),"The retained SQL source is not a saved approved endpoint; review the connection before sending credentials");
+    Ok(())
+}
 pub fn has_pending_job(job: &str) -> anyhow::Result<bool> {
     Ok(pending()?.iter().any(|p| p["job_id"].as_str() == Some(job)))
 }

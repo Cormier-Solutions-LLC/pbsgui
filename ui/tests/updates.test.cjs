@@ -3,10 +3,10 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs"),vm=require("node:vm");
 async function page(role="admin"){
  const elements=new Map(),events={},calls=[],notices=[];
- const element=()=>({value:"",checked:false,disabled:false,textContent:"",innerHTML:"",children:[],classList:{toggle(){},contains(){return false;}},replaceChildren(...values){this.children=values;},append(...values){this.children.push(...values);}});
+ const element=()=>({value:"",checked:false,disabled:false,textContent:"",innerHTML:"",children:[],classList:{toggle(){},remove(){},contains(){return false;}},replaceChildren(...values){this.children=values;},append(...values){this.children.push(...values);}});
  const el=id=>{if(!elements.has(id))elements.set(id,element());return elements.get(id);};
  const view={repository:"https://github.com/sol1/pbsgui",current_version:"core.19",server_time:"2026-12-17T03:00:00-06:00[America/Chicago]",checked_at:0,can_install:true,downloaded:true,installing:false,available:{tag:"v0.4.0-rc.20"},message:"Ready",settings:{enabled:true,check_interval_minutes:360,include_prereleases:true,auto_download:false,auto_install:false,install_window_minutes:120,schedule:{type:"daily",hour:3,minute:0}}};
- const context=vm.createContext({console,Date,document:{hidden:false,getElementById:el,createElement:element,createTextNode:text=>({textContent:text})},window:{SettingsEditors:{update:value=>notices.push(value),loaded(){},saved(){}},confirm:()=>true,addEventListener:(name,handler)=>events[name]=handler,pbsgui:{user:{role},ready:Promise.resolve(),invoke:async(name,args)=>{calls.push({name,args:structuredClone(args)});return structuredClone(view);}}},setInterval:handler=>events.poll=handler});
+ const context=vm.createContext({console,Date,document:{hidden:false,getElementById:el,createElement:element,createTextNode:text=>({textContent:text})},window:{SettingsEditors:{update:value=>notices.push(value),loaded(){},saved(){}},confirm:()=>true,addEventListener:(name,handler)=>events[name]=handler,pbsgui:{user:{role},ready:Promise.resolve(),invoke:async(name,args)=>{calls.push({name,args:structuredClone(args)});return name==="list_sql_pending"?[{database:"ARGOSY_SITE",completed:false,bytes:0,operation:"fixture-operation"}]:structuredClone(view);}}},setInterval:handler=>events.poll=handler});
  vm.runInContext(fs.readFileSync(require.resolve("../updates.js"),"utf8"),context);events.DOMContentLoaded();await new Promise(done=>setImmediate(done));
  return {el,calls,events,view,notices,flush:()=>new Promise(done=>setImmediate(done))};
 }
@@ -41,4 +41,15 @@ test("idle installation is an explicit option and one-click update uses a single
  app.el("updates-form").onsubmit({preventDefault(){}});await app.flush();assert.equal(app.calls.at(-1).args.settings.auto_install_when_idle,true);
  await app.el("updates-download-install").onclick();assert.equal(app.calls.at(-1).name,"download_and_install_update");
  app.el("updates-install").checked=false;app.el("updates-install").onchange();assert.equal(app.el("updates-when-idle").checked,false);assert.equal(app.el("updates-when-idle").disabled,true);
+});
+
+
+test("update blockers name the retained operation and pending inspection is read only",async()=>{
+ const app=await page();app.view.installation_blockers=["SQL backup ARGOSY_SITE (job nightly, operation fixture-operation) is pending SQL completion verification"];
+ app.events.poll();await app.flush();const list=app.el("updates-blockers").children[1];
+ assert.match(list.children[0].textContent,/ARGOSY_SITE.*fixture-operation.*verification/);
+ await app.el("updates-pending").onclick();assert.equal(app.calls.at(-1).name,"list_sql_pending");
+ assert.match(app.el("updates-pending-output").textContent,/ARGOSY_SITE/);
+ assert.equal(app.calls.some(call=>/delete|discard|cancel|install_update/.test(call.name)),false);
+ app.view.installation_blockers=[];app.events.poll();await app.flush();assert.equal(app.el("updates-blockers").children.length,0);
 });
