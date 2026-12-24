@@ -1015,7 +1015,11 @@ pub(crate) async fn runtime_tls(
 ) -> anyhow::Result<Option<axum_server::tls_rustls::RustlsConfig>> {
     match (config.enforce_tls, &config.certificate, &config.private_key) {
         (true, Some(cert), Some(key)) => Ok(Some(
-            axum_server::tls_rustls::RustlsConfig::from_pem_file(cert, key).await?,
+            axum_server::tls_rustls::RustlsConfig::from_pem(
+                pbsgui_core::storage::read(cert)?,
+                pbsgui_core::storage::read(key)?,
+            )
+            .await?,
         )),
         (true, _, _) => anyhow::bail!("TLS identity was not prepared before starting the listener"),
         _ => Ok(None),
@@ -1167,9 +1171,13 @@ pub(crate) async fn serve_with_ready(
     let listener = std::net::TcpListener::bind(config.listen)?;
     listener.set_nonblocking(true)?;
     let tls = match (config.enforce_tls, &config.certificate, &config.private_key) {
-        (true, Some(cert), Some(key)) => {
-            Some(axum_server::tls_rustls::RustlsConfig::from_pem_file(cert, key).await?)
-        }
+        (true, Some(cert), Some(key)) => Some(
+            axum_server::tls_rustls::RustlsConfig::from_pem(
+                pbsgui_core::storage::read(cert)?,
+                pbsgui_core::storage::read(key)?,
+            )
+            .await?,
+        ),
         (true, _, _) => anyhow::bail!("TLS identity was not prepared before starting the listener"),
         _ => None,
     };

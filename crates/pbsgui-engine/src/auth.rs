@@ -236,13 +236,14 @@ impl Auth {
         )
     }
     fn issue(&self, user: LocalUser, identity: Identity) -> anyhow::Result<Reply> {
-        let minutes = std::fs::read(pbsgui_core::config::config_dir().join("web.json"))
-            .ok()
-            .filter(|v| v.len() <= 1024 * 1024)
-            .and_then(|v| serde_json::from_slice::<serde_json::Value>(&v).ok())
-            .and_then(|v| v.get("session_minutes").and_then(|v| v.as_u64()))
-            .filter(|v| (1..=1440).contains(v))
-            .unwrap_or(30);
+        let minutes =
+            pbsgui_core::storage::read(pbsgui_core::config::config_dir().join("web.json"))
+                .ok()
+                .filter(|v| v.len() <= 1024 * 1024)
+                .and_then(|v| serde_json::from_slice::<serde_json::Value>(&v).ok())
+                .and_then(|v| v.get("session_minutes").and_then(|v| v.as_u64()))
+                .filter(|v| (1..=1440).contains(v))
+                .unwrap_or(30);
         let ttl = Duration::from_secs(minutes * 60);
         let token = random_secret();
         let mut state = self.state.lock().unwrap();
