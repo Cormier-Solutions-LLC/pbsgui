@@ -531,6 +531,43 @@ mod tests {
     use super::*;
     const PASS: &str = "fixture recovery password";
     #[test]
+    #[cfg_attr(
+        windows,
+        ignore = "requires elevated Windows ACL fixture; selected explicitly in CI"
+    )]
+    fn machine_key_in_application_backup_recovers_copied_ciphertext_on_another_installation() {
+        let fixture = tempfile::tempdir().unwrap();
+        let source = fixture.path().join("source");
+        let target = fixture.path().join("target");
+        std::fs::create_dir_all(&source).unwrap();
+        std::fs::create_dir_all(&target).unwrap();
+        let original =
+            br#"{"enabled":true,"listen":"127.0.0.1:8079","certificate":null,"private_key":null}"#;
+        std::fs::write(source.join("web.json"), original).unwrap();
+        pbsgui_core::storage::initialize_at(&source).unwrap();
+        let password = pbsgui_core::accounts::random_secret();
+        let backup = export_at(&source, &password).unwrap();
+        let snapshot = open(&backup, &password).unwrap();
+        assert!(snapshot.machine_key.is_some());
+        assert!(!backup.contains(snapshot.machine_key.as_deref().unwrap()));
+        assert_eq!(
+            inspect(&backup, &password).unwrap()["machine_key_included"],
+            true
+        );
+        for name in ["web.json", "configuration-protection.json"] {
+            std::fs::copy(source.join(name), target.join(name)).unwrap();
+        }
+        pbsgui_core::storage::restore_key(&target, &backup, &password).unwrap();
+        assert_eq!(
+            pbsgui_core::storage::status(&source).unwrap()["key_id"],
+            pbsgui_core::storage::status(&target).unwrap()["key_id"]
+        );
+        assert_eq!(
+            pbsgui_core::storage::read(target.join("web.json")).unwrap(),
+            original
+        );
+    }
+    #[test]
     fn encrypted_backup_roundtrip_keeps_credentials_private_and_rejects_damage() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(
