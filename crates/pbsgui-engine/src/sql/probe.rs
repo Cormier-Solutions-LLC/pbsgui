@@ -92,11 +92,18 @@ async fn identity(client: &mut SqlClient) -> anyhow::Result<Identity> {
 }
 
 async fn databases(client: &mut SqlClient) -> anyhow::Result<Vec<SqlDatabase>> {
-    let rows = client
-        .simple_query(DATABASES_SQL)
-        .await?
-        .into_first_result()
-        .await?;
+    let first = async {
+        client
+            .simple_query(DATABASES_SQL)
+            .await?
+            .into_first_result()
+            .await
+    }
+    .await;
+    let rows = match first {
+        Ok(rows) => rows,
+        Err(_) => client.simple_query("SELECT d.name,d.recovery_model_desc,d.state_desc,d.log_reuse_wait_desc,CASE WHEN d.replica_id IS NULL THEN 0 ELSE 1 END,CAST(NULL AS int),CASE WHEN d.database_id<=4 THEN 1 ELSE 0 END FROM sys.databases d WHERE d.database_id<>2 AND HAS_PERMS_BY_NAME(d.name,'DATABASE','BACKUP DATABASE')=1 ORDER BY d.name").await?.into_first_result().await?,
+    };
     Ok(rows
         .into_iter()
         .map(|row| {
@@ -189,6 +196,7 @@ pub(crate) async fn connect(
 /// readability), so a non-readable secondary is still a secondary. This is how
 /// pbsgui coordinates replicas WITHOUT any pbsgui-to-pbsgui connection: every
 /// replica runs the same job and SQL Server answers consistently cluster-wide.
+#[cfg(test)]
 pub(crate) async fn db_state(
     client: &mut SqlClient,
     database: &str,
@@ -246,6 +254,7 @@ pub(crate) async fn db_state(
 /// Whether `database` is in a Basic availability group. The column only exists
 /// from SQL Server 2016 (where Basic groups were introduced), so a failed query
 /// means no.
+#[cfg(test)]
 async fn is_basic_ag(client: &mut SqlClient, database: &str) -> bool {
     let db = database.replace('\'', "''");
     let query = format!(

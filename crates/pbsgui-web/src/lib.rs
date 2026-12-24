@@ -38,6 +38,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Validate local service configuration without opening application data or changing services.
+    CheckConfig,
     /// Print the initial master-setup key locally; unavailable after claiming.
     BootstrapKey,
     /// Show the configured port's PowerShell rule, or explicitly try enabling it.
@@ -147,13 +149,13 @@ pub async fn cli(config_console: bool) -> anyhow::Result<()> {
     } else {
         Command::Serve
     });
+    if matches!(&command, Command::Configure) {
+        eprintln!("Deployment: {}", deployment_version());
+    }
     let accounts = pbsgui_core::accounts::Store::at(path.with_file_name("users.json"));
     let machine_action = matches!(
         &command,
-        Command::Serve
-            | Command::Service {
-                action: ServiceAction::Run
-            }
+        Command::Serve | Command::Service { .. } | Command::CheckConfig
     );
     let bootstrap_action = matches!(&command, Command::BootstrapKey)
         || (!accounts.initialized()?
@@ -184,9 +186,14 @@ pub async fn cli(config_console: bool) -> anyhow::Result<()> {
                 },
             "Config or Admin role required; service and access-key changes require Admin"
         );
-        println!("Signed in: {} ({:?})", user.username, user.role);
+        eprintln!("Signed in: {} ({:?})", user.username, user.role);
     }
     match command {
+        Command::CheckConfig => {
+            Config::load(&path)?.validate()?;
+            println!("Local service configuration is valid.");
+            Ok(())
+        }
         Command::BootstrapKey => {
             println!("Initial access key: {}", accounts.setup_key()?);
             println!("Enter this key to create the master administrator. It does not grant application access by itself.");
@@ -383,7 +390,7 @@ fn load_or_new(path: &std::path::Path) -> anyhow::Result<Config> {
 }
 
 fn print_key(key: &str) {
-    println!("Administrator access key (shown once):\n{key}\nStore it securely. Restart the web service to apply and revoke existing sessions.");
+    println!("Initial setup access key (shown once):\n{key}\nStore it securely. It is used only for first master-administrator creation. Existing accounts sign in with username and password.");
 }
 
 fn show(c: &Config) {
