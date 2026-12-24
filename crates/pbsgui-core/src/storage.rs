@@ -390,7 +390,9 @@ fn derive(password: &str, salt: &[u8]) -> anyhow::Result<pbs_client::CryptConfig
         (12..=256).contains(&password.len()) && salt.len() == 32,
         "Recovery password must be 12–256 bytes"
     );
-    let mut key = [0; 32];
+    // Argon2 overwrites the complete output. Keep the buffer secret-valued even
+    // before derivation rather than introducing a constant key-shaped value.
+    let mut key = pbs_client::random_key()?;
     argon2::Argon2::new(
         argon2::Algorithm::Argon2id,
         argon2::Version::V0x13,

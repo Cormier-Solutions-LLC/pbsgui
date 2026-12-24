@@ -120,8 +120,10 @@ function Test-OperationalPackage([string]$ArchivePath) {
     Assert-Operational (-not $show.Stdout.Contains($key) -and -not $show.Stdout.Contains($config.access_key_hash)) 'Show command exposed access credentials.'
     $config.listen = "127.0.0.1:$(Get-OperationalPort)"
     $config.public_url = "http://$($config.listen)"
-    # Keep the uniquely named isolated engine pipe for all native checks.
-    $config | ConvertTo-Json | Set-Content -LiteralPath $configFile -Encoding utf8
+    # The running isolated engine has migrated settings to ciphertext. Exercise
+    # the supported editor instead of replacing its encrypted store with JSON.
+    Invoke-OperationalTool $configExe (@('--config',$configFile)+$configAuth+@('set','--listen',$config.listen,'--public-url',$config.public_url)) | Out-Null
+    Assert-Operational ([Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($configFile)).StartsWith("PBSGUI-CONFIG-1`n")) 'Console settings change did not preserve configuration encryption.'
     $listenerPort = ([Net.IPEndPoint]::Parse($config.listen)).Port
     $manualFirewall = "New-NetFirewallRule -DisplayName 'PBSGui web $listenerPort' -Direction Inbound -Protocol TCP -LocalPort $listenerPort -Action Allow"
     $configFirewall = Invoke-OperationalTool $configExe (@('--config',$configFile)+$configAuth+@('firewall','--show-command'))
@@ -191,7 +193,9 @@ namespace PBSGui {
     [IO.File]::WriteAllText($certFile,$cert.ExportCertificatePem()); [IO.File]::WriteAllText($keyFile,$rsa.ExportPkcs8PrivateKeyPem())
     $config.listen="127.0.0.1:$(Get-OperationalPort)"; $config.public_url="https://$($config.listen)"; $config.certificate=$certFile; $config.private_key=$keyFile
     $config.enforce_tls=$true
-    $config | ConvertTo-Json | Set-Content -LiteralPath $configFile -Encoding utf8
+    Invoke-OperationalTool $configExe (@('--config',$configFile)+$configAuth+@('certificate','install','--certificate',$certFile,'--private-key',$keyFile)) | Out-Null
+    Invoke-OperationalTool $configExe (@('--config',$configFile)+$configAuth+@('set','--listen',$config.listen,'--public-url',$config.public_url,'--enforce-tls','true')) | Out-Null
+    Assert-Operational ([Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($configFile)).StartsWith("PBSGUI-CONFIG-1`n")) 'TLS setup did not preserve configuration encryption.'
     $client=[PBSGui.OperationalCertificate]::Client($cert.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256))
     $client.DefaultRequestVersion=[Version]'2.0'; $client.DefaultVersionPolicy=[Net.Http.HttpVersionPolicy]::RequestVersionExact
     $web=$null
