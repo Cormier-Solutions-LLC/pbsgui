@@ -37,7 +37,10 @@ day. An overnight window may extend into the following day. The engine installs
 at most once per scheduled window, including during a daylight-saving clock
 repetition. Explicit **Install now** is independent of the automatic schedule.
 
-The engine waits for active backups/restores and pending SQL uploads. Close the
+The engine waits for active backups/restores. Pending SQL uploads do not block
+installation: their staged files, signed journals, checkpoints and credentials
+remain in place. Resume the affected job after updating to reconcile SQL
+completion metadata and finish upload/confirmation before starting another backup. Close the
 desktop, CLI and configuration console before automatic installation. A manual
 CLI install command can exit before the helper checks for open windows. Web
 users can leave the browser open and reconnect after the services restart.
