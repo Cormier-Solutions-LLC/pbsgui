@@ -294,6 +294,32 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send> Client<S> {
         Ok(result)
     }
 
+    /// Executes a batch with a command timeout scoped to its entire response.
+    ///
+    /// Unlike [`Self::simple_query`], this consumes every result before returning
+    /// and restores the connection's configured timeout on success or error.
+    /// `None` allows long, silent commands such as native BACKUP to complete
+    /// without applying the default 30-second command-result deadline. Other
+    /// commands on this connection retain their normal timeout.
+    ///
+    /// If this future is cancelled, discard the client as described in
+    /// [`Client`]'s cancellation-safety documentation. Restoring a timeout does
+    /// not make a timed-out or interrupted connection reusable.
+    ///
+    /// SQL input must be trusted/quoted, just as for [`Self::simple_query`].
+    pub async fn simple_query_with_timeout<'a>(
+        &mut self,
+        query: impl Into<Cow<'a, str>>,
+        timeout: Option<std::time::Duration>,
+    ) -> crate::Result<Vec<Vec<crate::Row>>> {
+        let previous = self.connection.context().command_timeout();
+        self.connection.context_mut().set_command_timeout(timeout);
+        let query = query.into().into_owned();
+        let result = async { self.simple_query(query).await?.into_results().await }.await;
+        self.connection.context_mut().set_command_timeout(previous);
+        result
+    }
+
     /// Execute a `BULK INSERT` statement, efficiently storing a large number of
     /// rows to a specified table. Note: make sure the input row follows the same
     /// schema as the table, otherwise calling `send()` will return an error.
@@ -927,6 +953,9 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send> Client<S> {
         Ok(columns)
     }
 }
+
+#[cfg(test)]
+mod command_timeout_tests;
 
 /// Build the `INSERT BULK <table> (<cols>) [WITH (...)]` statement text.
 ///
