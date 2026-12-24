@@ -1,0 +1,52 @@
+# Remote backup service installation
+
+Open Relay agents > Install on a server. This is a fresh-install bootstrap for Windows
+SQL hosts, using the existing WinRM listener. It does not replace existing PBSGui roles.
+
+1. **Server and credentials:** enter the server DNS name, WinRM transport/port and a
+   Windows administrator. HTTPS (5986) validates the remote certificate. Domain Kerberos
+   (5985) provides authenticated, encrypted remoting and requires DNS/domain trust.
+   The browser must use HTTPS; local desktop/CLI IPC remains available.
+2. **Verify access and options:** read-only checks report the actual Windows identity,
+   elevated administrator token, x64/PowerShell compatibility, SQL services and free
+   space. Choose a unique relay name, reachable controller address, a new dedicated
+   staging folder, optional PATH registration and SQL staging writers. The application
+   installs in the protected Program Files/PBSGui location. Custom application locations
+   use the local installer. If the controller listener is not yet running, TCP reachability
+   is explicitly deferred until enrollment starts it, before any remote files are copied.
+3. **Confirm and install:** review the machine, paths, version and permissions, then check
+   the confirmation box and install. The target identity/options are rechecked and the
+   review token is consumed once. PBSGui downloads its matching published Windows package,
+   verifies its checksum, transfers it over WinRM, verifies it again, extracts only the
+   service components into a private temporary folder, and installs/enrolls the service.
+   Selected staging writer permissions are applied only after authenticated reconnection.
+
+The supplied Windows password is kept only in attempt memory and sent to the local
+PowerShell helper through stdin, never command arguments or a credential file. Request
+Debug output redacts it. The relay enrollment is a separate dedicated credential, stored
+through the existing protected pending import and Windows credential store. Deployment
+status IDs may survive a browser reload in session storage; no password is stored there.
+The controller serializes deployments, bounds helper time/output, and exposes phase status.
+
+Existing WinRM, certificate validation, TrustedHosts, UAC, execution policy and firewall
+rules are not relaxed. PowerShell policy must permit the bundled helper. The SQL host
+needs WinRM access from the controller and outbound access to its relay port; it does not
+need GitHub access for this initial transfer. SQL grants and backup jobs are unchanged.
+
+If a transfer, installation or connection fails, inspect the target and reserved relay
+registration before retrying. Installation is never automatically replayed. Existing
+application folders are refused, and enrollment is retained after uncertain failures.
+Temporary payload cleanup is confined to the uniquely named private installation folder.
+A controller restart loses runtime status/reviews; inspect the host before another attempt.
+
+## Related fixes
+
+The update handoff now polls public `/health/startup` for version/readiness; management
+metadata remains authenticated. The previous `/api/info` poll received 401 after restart
+cleared its session and could leave an already-running service behind a stuck update
+screen. Reconnect now is always available and fresh sign-in bypasses an obsolete handoff.
+
+Phase timing shows historical average, actual elapsed time, a live total calculated as
+elapsed/fraction complete, and approximate remaining time. Live projections need a valid
+reported percentage and can change when SQL reports coarse progress increments. Whole-job
+historical estimates remain separate from the current phase percentage.
