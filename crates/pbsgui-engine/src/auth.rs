@@ -575,6 +575,7 @@ fn allowed(role: UserRole, request: &Request) -> bool {
             | Request::Restore { .. }
             | Request::RestoreSql { .. }
             | Request::RestoreSqlToFile { .. }
+            | Request::RepairSqlMetadata { .. }
     ) {
         return false;
     }
@@ -589,6 +590,7 @@ fn allowed(role: UserRole, request: &Request) -> bool {
             | Request::ChangePassword { .. }
             | Request::ListJobs
             | Request::GetJobHistory { .. }
+            | Request::GetJobRunLog { .. }
             | Request::ListRunning
             | Request::ListSnapshots { .. }
             | Request::ListFiles { .. }

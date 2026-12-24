@@ -79,7 +79,9 @@ async fn run_due(store: &Arc<JobStore>, job: Job, kind: SqlRun) {
     let job_for_run = job.clone();
     let handle = tokio::spawn(async move { backup::run_job_kind(&job_for_run, kind, tx).await });
 
+    let mut run_id=None;
     while let Some(reply) = rx.recv().await {
+        if let Reply::Accepted {run_id:Some(id),..}=&reply {run_id=Some(id.clone());}
         if let Reply::Log { line } = reply {
             tracing::info!("{line}");
         }
@@ -93,7 +95,7 @@ async fn run_due(store: &Arc<JobStore>, job: Job, kind: SqlRun) {
     };
     // The SQL full/log chain timers are recorded inside run_job_kind on success,
     // so both manual and scheduled runs advance them.
-    let _ = store.record_run(&job.id, unix_now(), status);
+    let _ = store.record_run_with_id(&job.id, unix_now(), status,run_id);
     crate::updates::jobs_completed();
     // Refresh the metrics textfile (no-op unless textfile mode is on).
     crate::metrics::write_textfile(store);

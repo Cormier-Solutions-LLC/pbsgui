@@ -172,6 +172,12 @@ impl ApiClient {
     }
 
     async fn get(&self, path_and_query: &str) -> Result<Vec<u8>> {
+        self.get_with_timeout(path_and_query,std::time::Duration::from_secs(30)).await
+    }
+    async fn get_with_timeout(&self,path:&str,deadline:std::time::Duration)->Result<Vec<u8>> {
+        tokio::time::timeout(deadline,self.get_inner(path)).await.map_err(|_|PbsError::Protocol("PBS metadata request timed out; check server connectivity".into()))?
+    }
+    async fn get_inner(&self, path_and_query: &str) -> Result<Vec<u8>> {
         if self.secret.is_empty() {
             return Err(PbsError::Auth("API token secret is required".into()));
         }
@@ -311,6 +317,15 @@ fn dechunk(mut body: &[u8]) -> Result<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
+    #[tokio::test]
+    async fn metadata_deadline_includes_a_peer_that_never_completes_tls() {
+        let listener=tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port=listener.local_addr().unwrap().port();
+        let server=tokio::spawn(async move {let (_socket,_)=listener.accept().await.unwrap();std::future::pending::<()>().await;});
+        let client=super::ApiClient {host:"127.0.0.1".into(),port,auth_id:"fixture@pbs!token".into(),secret:"not-transmitted-before-TLS".into(),fingerprint:"00".repeat(32)};
+        let result=client.get_with_timeout("/api2/json/admin/datastore",std::time::Duration::from_millis(100)).await;
+        assert!(result.unwrap_err().to_string().contains("metadata request timed out"));server.abort();
+    }
     use super::*;
 
     #[test]

@@ -39,6 +39,8 @@ pub(crate) struct App {
     auth: Arc<Mutex<Auth>>,
     // Limit privileged concurrent calls and keep long runs off the HTTP worker.
     calls: Arc<Semaphore>,
+    controls: Arc<Semaphore>,
+    streams: Arc<Semaphore>,
 }
 
 pub fn router(config: Config) -> Router {
@@ -60,7 +62,9 @@ fn configured_router(config: Config, settings: Option<crate::settings::Context>)
             attempts: 0,
             window: Instant::now(),
         })),
-        calls: Arc::new(Semaphore::new(32)),
+        calls: Arc::new(Semaphore::new(24)),
+        controls: Arc::new(Semaphore::new(8)),
+        streams: Arc::new(Semaphore::new(8)),
     };
     Router::new()
         .route(
@@ -144,6 +148,7 @@ fn configured_router(config: Config, settings: Option<crate::settings::Context>)
                 )
             }),
         )
+        .route("/sql-metadata-repair.js", get(|| async { asset("text/javascript; charset=utf-8", include_str!("../../../ui/sql-metadata-repair.js")) }))
         .route("/login-recovery.js", get(|| async { asset("text/javascript; charset=utf-8", include_str!("../../../ui/login-recovery.js")) }))
         .route(
             "/accounts.js",
@@ -165,6 +170,7 @@ fn configured_router(config: Config, settings: Option<crate::settings::Context>)
             }),
         )
         .route("/api/info", get(info))
+        .route("/job-run-log.js", get(||async {asset("text/javascript; charset=utf-8",include_str!("../../../ui/job-run-log.js"))}))
         .route(
             "/job-details.js",
             get(|| async {
@@ -700,6 +706,23 @@ async fn download_cli(State(app): State<App>, headers: HeaderMap) -> Response {
         .into_response()
 }
 
+// Keep local monitoring/cancellation responsive when remote metadata lookups stall.
+fn request_budget(request: &EngineRequest) -> (u8, Duration) {
+    use EngineRequest::*;
+    match request {
+        ListRunning | CancelJob { .. } | ListSqlPending | GetJobRunLog { .. } | GetJobHistory { .. }
+        | ListJobs | GetEngineControl | GetSqlBackupSettings | SaveSqlBackupSettings { .. }
+            => (0, Duration::from_secs(30)),
+        RunJob { .. } | Restore { .. } | RestoreSql { .. } | RestoreSqlToFile { .. }
+        | DownloadUpdate | InstallUpdate | DownloadAndInstallUpdate
+        | PrepareCliComponent | InstallCliComponent => (2, Duration::from_secs(24 * 60 * 60)),
+        ListSnapshots { .. } | ListSqlSnapshots { .. } | GetSqlRestoreWindow { .. }
+        | TestPbsServer { .. } | BrowsePbs { .. } | CheckSqlBackup { .. }
+            => (1, Duration::from_secs(40)),
+        _ => (1, Duration::from_secs(120)),
+    }
+}
+
 async fn engine_request(
     State(app): State<App>,
     headers: HeaderMap,
@@ -720,6 +743,7 @@ async fn engine_request(
                 | EngineRequest::EnrollBackupService { .. }
                 | EngineRequest::JoinProxmox { .. }
                 | EngineRequest::SqlProvisionApply { .. }
+                | EngineRequest::RepairSqlMetadata { .. }
                 | EngineRequest::RestoreSql { .. }
         )
     {
@@ -728,14 +752,16 @@ async fn engine_request(
     let Some(token) = engine_token(&app, &headers) else {
         return error(StatusCode::UNAUTHORIZED, "Sign in");
     };
+    let (lane,deadline)=request_budget(&request);
+    let pool=match lane {0=>app.controls.clone(),2=>app.streams.clone(),_=>app.calls.clone()};
     let request = EngineRequest::Authenticated {
         token,
         request: Box::new(request),
     };
-    let Ok(permit) = app.calls.clone().try_acquire_owned() else {
+    let Ok(permit) = pool.try_acquire_owned() else {
         return error(
             StatusCode::TOO_MANY_REQUESTS,
-            "too many active engine requests",
+            if lane==1 {"Too many active metadata requests. Job monitoring and cancellation remain available; try again shortly."} else {"This operation is busy; try again shortly."},
         );
     };
     let (tx, rx) = mpsc::channel::<Result<Bytes, Infallible>>(32);
@@ -750,11 +776,11 @@ async fn engine_request(
             .await
         };
         tokio::select! {
-            result = tokio::time::timeout(Duration::from_secs(24 * 60 * 60), result) => {
+            result = tokio::time::timeout(deadline, result) => {
                 let message = match result {
                     Ok(Ok(())) => return,
                     Ok(Err(_)) => "backup engine connection failed; check that pbsgui-engine is running",
-                    Err(_) => "engine request timed out",
+                    Err(_) => "Engine request timed out. Check job or operation status before retrying; an accepted operation may still be running.",
                 };
                 let _ = tx.send(Ok(reply_line(&Reply::Error { message: message.into() }))).await;
             }

@@ -7,7 +7,7 @@ use pbsgui_ipc::{Job, JobDestination, JobSource, Reply, Request, Schedule};
 
 async fn demo_handler(request: Request, mut responder: Responder) {
     match request {
-        Request::GetJobHistory { .. }
+        Request::GetJobHistory { .. } | Request::GetJobRunLog { .. }
         | Request::AuthStatus
         | Request::GetUpdates
         | Request::SaveUpdateSettings { .. }
@@ -56,6 +56,7 @@ async fn demo_handler(request: Request, mut responder: Responder) {
         | Request::ChangePassword { .. }
         | Request::SqlProvisionPreview { .. }
         | Request::SqlProvisionApply { .. }
+        | Request::RepairSqlMetadata { .. }
         | Request::CheckSqlBackup { .. }
         | Request::ListSqlPending
         | Request::BackupConfiguration { .. }
@@ -77,7 +78,7 @@ async fn demo_handler(request: Request, mut responder: Responder) {
             let _ = responder.send(&Reply::Deleted).await;
         }
         Request::RunJob { id } => {
-            let _ = responder.send(&Reply::Accepted { job_id: id }).await;
+            let _ = responder.send(&Reply::Accepted { job_id: id, run_id: None, started: None }).await;
             let _ = responder
                 .send(&Reply::Progress {
                     fraction: 0.5,
@@ -379,4 +380,14 @@ async fn save_then_run_streams_progress() {
         run.last(),
         Some(Reply::Finished { success: true, .. })
     ));
+}
+
+
+#[test]
+fn accepted_run_identity_preserves_legacy_json() {
+    let old: Reply=serde_json::from_str(r#"{"reply":"accepted","job_id":"nightly"}"#).unwrap();
+    assert!(matches!(old,Reply::Accepted {run_id:None,started:None,..}));
+    assert_eq!(serde_json::to_value(old).unwrap(),serde_json::json!({"reply":"accepted","job_id":"nightly"}));
+    let identified:Reply=serde_json::from_value(serde_json::json!({"reply":"accepted","job_id":"nightly","run_id":"run-one","started":123})).unwrap();
+    assert!(matches!(identified,Reply::Accepted {run_id:Some(id),started:Some(123),..} if id=="run-one"));
 }
