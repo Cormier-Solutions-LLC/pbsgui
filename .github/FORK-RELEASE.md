@@ -21,7 +21,9 @@ and compares GitHub SHA-256 digests with the validated local files.
 
 Installer-only updates require RC32 or later. RC31 and older controllers and
 relay agents discover updates using ZIP assets, so install RC32 manually once
-with the appropriate EXE. Configuration, encryption keys, enrollment, staged
+with the appropriate EXE, or upgrade the controller to RC33 and use its
+**Relay agents > Push upgrade** flow with one-time Windows administrator
+credentials over existing secure WinRM. Configuration, encryption keys, enrollment, staged
 backups and recovery records are preserved by a normal upgrade. Stop or safely
 pause running work before installing. Do not select WIPE.
 

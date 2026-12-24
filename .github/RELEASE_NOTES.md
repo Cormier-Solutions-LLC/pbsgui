@@ -1,10 +1,10 @@
-## PBSGui 0.4.0-cs.rc.32
+## PBSGui 0.4.0-cs.rc.33
 
-- Address the three remaining security alerts: generate per-test recovery passwords, omit usernames from sign-in diagnostics and keep remote-install responses out of browser session storage. Authenticated Tasks history retains installation progress after reload.
-- Publish only the online application installer and the backup-service installer on this fork. Remove downloadable ZIPs, checksum sidecars and the bundled WebView2 installer; the online setup downloads WebView2 only when required.
-- Support verified installer-only releases in the updater, relay updater, remote service installation and CLI download/install flow. Validate GitHub SHA-256 digests before extraction and preserve the existing selective-install and rollback behavior.
-- Avoid duplicate fork Windows installer builds while retaining Linux/Windows tests, encryption recovery, authentication and native HTTPS/service lifecycle checks. The fork release workflow is restricted to Cormier-Solutions-LLC/pbsgui; upstream retains its existing packaging.
+- Add **Relay agents > Push upgrade** to upgrade existing connected managed relays from the controller, including older relays whose updater requires ZIP releases. Install this controller version first; then push its matching version to the relays without interactive installation on each SQL host.
+- Use a three-step review with one-time Windows administrator credentials over authenticated WinRM HTTPS or domain Kerberos. Verify the enrolled host, machine identity, protected service location and existing executable before replacing files.
+- Require idle jobs, restores and transfers, retain task progress, and verify reconnection at the controller version. Preserve existing configuration, machine protection keys, enrollment, staging files and access settings. No new enrollment or WIPE is performed.
+- Keep the two-EXE fork release format and verified online-installer payload extraction. No downloadable ZIP, checksum sidecar or bundled offline WebView2 installer is published.
 
-**One-time transition:** RC31 and older controllers and relay agents require ZIP assets in their old updater. Install RC32 manually using the appropriate EXE below. Stop or safely pause running jobs first. Normal upgrades preserve configuration, encryption keys, enrollment, staging files and recovery records; do not select WIPE. RC32 supports installer-only updates going forward.
+Push upgrades require existing secure WinRM access and an elevated Windows administrator on the target. SQL `sa` or backup credentials are not Windows administrator credentials. PBSGui does not enable remoting, relax UAC, modify TrustedHosts or disable certificate checks for this flow. Existing optional SQL/PBS/Proxmox TLS settings are unchanged.
 
-The optional TLS certificate-error bypass remains available as the previously accepted compatibility risk. The service installer does not install WebView2 or a local GUI.
+See [relay update instructions](https://github.com/Cormier-Solutions-LLC/pbsgui/blob/v0.4.0-cs.rc.33/docs/RELAY-UPDATES.md). After a failure or timeout, inspect the target before retrying; no installation is automatically replayed.

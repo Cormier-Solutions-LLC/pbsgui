@@ -27,3 +27,29 @@ After a controller update, the browser waits for the target version and engine r
 then opens a fresh sign-in page with the new version in its cache-busting URL. The previous
 session is discarded during the readiness check; late old-session responses cannot lock
 a newer login. The installation screen is persisted before sending the install request.
+
+## Push upgrades from the controller
+
+Starting with RC33, open **Relay agents > Push upgrade** to upgrade an existing
+connected managed relay, including pre-RC32 agents that cannot consume EXE-only
+GitHub releases. Upgrade the controller first; the push installs the matching
+published controller version. No interactive installation is needed on the relay.
+
+1. Enter the SQL host DNS name and one-time **Windows administrator** credentials.
+   These are Windows credentials, not the SQL backup login or `sa`. Use existing
+   WinRM HTTPS with a validated certificate or domain Kerberos with an FQDN.
+2. Verify access and review the existing host and protected service installation.
+   Enrollment, staging and access fields are preserved and cannot be edited here.
+3. Confirm **Push upgrade**. The controller requires idle jobs and transfers,
+   sends checksum-verified service components and waits for the authenticated
+   relay to reconnect at its version. Progress is retained in Tasks.
+
+Existing configuration, machine protection keys, enrollment credentials and staged
+backups are retained. No new enrollment, WIPE, staging cleanup, PATH, firewall,
+TrustedHosts or certificate-verification change is requested. One-time Windows
+credentials are not persisted. A failed or timed-out upgrade requires reviewing
+the target before retrying; an installation is never automatically replayed.
+
+The initial push path requires an existing managed relay in the protected
+`Program Files\PBSGui` service location, an elevated remote administrator token,
+and working WinRM. It does not enable remoting or relax UAC/security policies.
