@@ -4,8 +4,8 @@
 //! database server. Design: research/notes/12-relay-design.md.
 
 pub mod agent;
-pub mod backup;
 pub mod proto;
 pub mod server;
 pub mod setup;
+pub(crate) mod staging;
 pub mod tls;

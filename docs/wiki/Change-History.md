@@ -94,3 +94,18 @@ pages, commits and pushes them. It preserves unrelated pages. For a brand-new
 GitHub wiki, create its first Home page in the signed-in GitHub website before
 publishing. Edit maintained source documents/templates rather than generated
 wiki pages, so a later publication retains the changes.
+
+## Core 9 cumulative test release
+
+Includes mandatory local accounts and backend roles, restricted native SQL backup setup,
+one-connection agent-free Always On, protected staging, durable upload recovery and
+separate restore credentials. Core 6 guided PBS/firewall/version features are retained.
+Validation is deferred by operator request to Core 10. See [SQL setup](SQL-Credentials)
+and [account setup](Local-Accounts). No live SQL/PBS qualification is claimed.
+
+## Core 10 verification follow-up
+
+Restore standard release gates; qualify account and staging regressions,
+real engine/web/CLI interoperability and native Windows packages. Fix Windows
+CLI debug stack exhaustion, installer preflight and known restore-chain gaps.
+Live SQL/PBS qualification remains a separate explicitly targeted operation.
