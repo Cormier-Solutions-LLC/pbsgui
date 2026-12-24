@@ -23,6 +23,14 @@ permissions, Windows-only authentication, or replicas that still need review.
 Resolve those requirements and preview again. Editing the setup requires a new
 preview and confirmation; existing logins are never overwritten.
 
+The preview shows numbered instructions and copyable PowerShell scripts by
+default. Scripts use the current paths, selected databases, Windows writer
+identities and reviewed endpoints, and prompt for missing values. Each step
+explains where to run it and what it changes. **See JSON** reveals the raw
+response for troubleshooting. Scripts are displayed for review, never run by
+the browser. Existing-login conflicts show the metadata-repair path; offline
+new-account scripts are offered only when that conflict is absent.
+
 When preview discovers another Always On replica, it reads the endpoint's
 certificate and prompts to add the replica and trust that exact fingerprint.
 Accepting adds it to the same connection and reruns preview automatically.

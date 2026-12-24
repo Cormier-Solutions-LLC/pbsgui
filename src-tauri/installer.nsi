@@ -19,6 +19,7 @@ VIProductVersion "{{version_with_build}}"
 VIAddVersionKey "ProductName" "PBSGui"
 VIAddVersionKey "FileDescription" "PBSGui component installer"
 VIAddVersionKey "FileVersion" "{{version}}"
+VIAddVersionKey "Comments" "PBSGui payload verification v1"
 {{#if installer_icon}}
 Icon "{{installer_icon}}"
 {{/if}}
@@ -47,6 +48,7 @@ Var RemoveRadio
 Var WipeCheckbox
 Var WipeState
 Var Outcome
+Var ExtractDirectory
 !insertmacro MUI_PAGE_WELCOME
 Page custom ChooseOperation LeaveOperation
 Page custom ChooseComponents LeaveComponents
@@ -65,6 +67,24 @@ Function .onInit
   SetRegView 64
   SetShellVarContext all
   StrCpy $Operation "Install"
+  ${GetParameters} $Arguments
+  ClearErrors
+  ${GetOptions} $Arguments "/EXTRACTONLY=" $ExtractDirectory
+  ${IfNot} ${Errors}
+    ${If} $ExtractDirectory == ""
+      SetErrorLevel 1
+      Abort "Specify a new output directory for /EXTRACTONLY."
+    ${EndIf}
+    IfFileExists "$ExtractDirectory\." 0 +3
+      SetErrorLevel 1
+      Abort "Extraction output directory must not exist."
+    StrCpy $Operation "ExtractOnly"
+    StrCpy $AddPath 0
+    StrCpy $OpenFirewall 0
+    StrCpy $EnableWinRM 0
+    SetSilent silent
+    Return
+  ${EndIf}
   StrCpy $WipeState 0
   StrCpy $EnableWinRM 0
   StrCpy $Outcome "The selected interfaces and shared engine are installed. For new web setup, run PBSGui - Configure Web. Existing jobs, credentials and encryption keys are preserved."
@@ -287,15 +307,38 @@ Section Install
   ${EndIf}
   InitPluginsDir
   SetOutPath "$PLUGINSDIR\payload"
+  ${If} $Operation == "ExtractOnly"
+    SetOverwrite try
+  ${EndIf}
   File "/oname=pbsgui.exe" "{{main_binary_path}}"
   {{#each binaries}}
   File "/oname={{this}}" "{{no-escape @key}}"
   {{/each}}
+  ; PBSGUI_PAYLOAD_RESOURCES_BEGIN
   {{#each resources}}
-  ${GetParent} "$PLUGINSDIR\payload\{{this.[1]}}" $0
-  CreateDirectory "$0"
+  ; Tauri supplies the target parent independently of its path separators.
+  CreateDirectory "$PLUGINSDIR\payload\\{{this.[0]}}"
   File "/oname={{this.[1]}}" "{{no-escape @key}}"
   {{/each}}
+  ; PBSGUI_PAYLOAD_RESOURCES_END
+  ${If} $Operation == "ExtractOnly"
+    CreateDirectory "$ExtractDirectory"
+    ClearErrors
+    CopyFiles /SILENT "$PLUGINSDIR\payload\pbsgui.exe" "$ExtractDirectory\pbsgui.exe"
+    {{#each binaries}}
+    CopyFiles /SILENT "$PLUGINSDIR\payload\\{{this}}" "$ExtractDirectory\\{{this}}"
+    {{/each}}
+    {{#each resources}}
+    CreateDirectory "$ExtractDirectory\\{{this.[0]}}"
+    CopyFiles /SILENT "$PLUGINSDIR\payload\\{{this.[1]}}" "$ExtractDirectory\\{{this.[1]}}"
+    {{/each}}
+    ${If} ${Errors}
+      SetErrorLevel 1
+      Abort "Payload extraction failed."
+    ${EndIf}
+    SetErrorLevel 0
+    Quit
+  ${EndIf}
   ${If} $Operation == "Uninstall"
     StrCpy $ExtraOptions ""
     ${If} $WipeState == 1
@@ -443,8 +486,8 @@ Section Uninstall
   Delete "$SMPROGRAMS\PBSGui\PBSGui - CLI.lnk"
   Delete "$SMPROGRAMS\PBSGui\PBSGui - Configure Web.lnk"
   ; Original Tauri shortcut names.
-  Delete "$SMPROGRAMS\{{product_name}}.lnk"
-  Delete "$DESKTOP\{{product_name}}.lnk"
+  Delete "$SMPROGRAMS\\{{product_name}}.lnk"
+  Delete "$DESKTOP\\{{product_name}}.lnk"
   RMDir "$SMPROGRAMS\PBSGui"
   RMDir "$INSTDIR"
   DeleteRegKey HKLM "${UNINSTKEY}"
