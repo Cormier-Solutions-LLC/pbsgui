@@ -58,6 +58,7 @@ async fn demo_handler(request: Request, mut responder: Responder) {
         | Request::SqlProvisionApply { .. }
         | Request::RepairSqlMetadata { .. }
         | Request::ReconcileSqlPending { .. }
+        | Request::ResetJobBackups { .. }
         | Request::CheckSqlBackup { .. }
         | Request::ListSqlPending
         | Request::BackupConfiguration { .. }

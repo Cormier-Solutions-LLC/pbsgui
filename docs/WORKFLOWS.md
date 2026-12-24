@@ -187,3 +187,14 @@ files are untouched. The next run takes a fresh full backup for that database.
 SQL activity must be verifiable and stopped, and completed backups are resumed
 through the existing upload path instead. Preview/confirmation bind the operation,
 connection, file state and checkpoint, and state is rechecked at apply time.
+
+
+### Reset local backup tracking to day 0
+
+Open a job's details and select **Reset backups to day 0**. An application administrator reviews the affected state, then types `CONFIRM` exactly. This resets fingerprints, SQL timers/checkpoints and active pending pointers. It preserves destination backups, staging payloads, run history and detailed logs, and archives the original tracking records. The next run requires a new full; the reset itself does not start a backup. Existing schedules remain in control.
+
+Running jobs, active SQL BACKUP operations and SQL state shared with another job cannot be reset. A preparing reset marker blocks new runs across interruptions; reopen the same action to preview and complete it. A late completion from a pre-reset run cannot overwrite the reset outcome.
+
+### Startup and updated UI assets
+
+The shared web/desktop entrypoint shows service checks before sign-in. Checks retry sequentially until the engine and local account status are ready. Optional Proxmox provider availability does not disable local administrator recovery. All JavaScript and CSS URLs are stamped by `Set-ReleaseVersion.ps1`; open web pages refresh when the serving version changes.

@@ -30,4 +30,9 @@ $tauri=[regex]::Replace($tauri,'("version"\s*:\s*")[^"]*"+',{param($m) $m.Groups
 [IO.File]::WriteAllText($manifestPath,$nextManifest,$utf8)
 [IO.File]::WriteAllText($lockPath,$lock,$utf8)
 [IO.File]::WriteAllText($tauriPath,$tauri,$utf8)
+$uiPath=Join-Path $RepositoryRoot 'ui/index.html'
+$ui=[IO.File]::ReadAllText($uiPath)
+$ui=[regex]::Replace($ui,'((?:src|href)="[A-Za-z0-9./_-]+\.(?:js|css))(?:\?v=[^"]*)?("+)',{param($m) $m.Groups[1].Value+'?v='+$releaseVersion+$m.Groups[2].Value})
+$ui=[regex]::Replace($ui,'(<meta name="pbsgui-ui-version" content=")[^"]*("+)',{param($m) $m.Groups[1].Value+$releaseVersion+$m.Groups[2].Value})
+[IO.File]::WriteAllText($uiPath,$ui,$utf8)
 Write-Host "PBSGui package version: $releaseVersion ($($names.Count) workspace packages)."

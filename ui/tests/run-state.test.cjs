@@ -64,3 +64,5 @@ test('snapshot reads are deduplicated until completion and a new outcome request
  const first=p.context.fetchJobHistory(job),second=p.context.fetchJobHistory(job);assert.equal(p.calls.length,1);assert.equal(first,second);finish([]);await first;
  p.context.fetchJobHistory({...job,last_run:20});assert.equal(p.calls.length,2);finish([]);
 });
+
+test("running status hides generic placeholders and retains a meaningful phase",()=>{const p=page();for(const text of ["starting...","Starting backup","running…",""]){assert.equal(p.context.progressMessage(text),"");}assert.equal(p.context.progressMessage("SQL staging Full backup of [ARGOSY_SITE]"),"SQL staging Full backup of [ARGOSY_SITE]");});

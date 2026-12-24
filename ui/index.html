@@ -4,9 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>pbsgui</title>
-    <link rel="stylesheet" href="styles.css" />
+    <meta name="pbsgui-ui-version" content="0.0.1" />
+    <link rel="stylesheet" href="styles.css?v=0.0.1" />
   </head>
   <body class="app-locked">
+    <div id="app-startup" class="startup-overlay" role="status" aria-live="polite">
+      <section class="startup-card"><div class="startup-spinner" aria-hidden="true"></div><h1>Starting PBSGui</h1><p>Checking services before sign-in.</p><ol><li id="startup-engine">Backup engine: waiting</li><li id="startup-authentication">Sign-in services: waiting</li></ol><p id="startup-status">Connecting…</p><button id="startup-retry" type="button" disabled>Check again</button></section>
+    </div>
     <header class="topbar">
       <span class="brand">pbsgui</span>
       <nav class="tabs">
@@ -90,14 +94,14 @@
       <!-- Job editor (3-step wizard) -->
       <section id="editor" class="hidden">
         <h2 id="editor-title">New job</h2>
-        <div class="wiz-steps muted">
-          <span id="wiz-tab-source">1. Source</span> &rsaquo;
-          <span id="wiz-tab-dest">2. Destination</span> &rsaquo;
-          <span id="wiz-tab-schedule">3. Schedule</span>
+        <div class="settings-tab-strip job-wizard-tabs" role="tablist" aria-label="Job setup steps">
+          <button id="wiz-tab-source" type="button" role="tab" aria-controls="wiz-step-source" aria-selected="false">Source</button>
+          <button id="wiz-tab-dest" type="button" role="tab" aria-controls="wiz-step-dest" aria-selected="false">Destination</button>
+          <button id="wiz-tab-schedule" type="button" role="tab" aria-controls="wiz-step-schedule" aria-selected="false">Schedule</button>
         </div>
 
         <!-- Step 1: Source -->
-        <div id="wiz-step-source" class="wiz-step">
+        <div id="wiz-step-source" class="wiz-step" role="tabpanel" aria-labelledby="wiz-tab-source">
           <label>Name
             <input id="f-name" type="text" required placeholder="Nightly SQL" />
           </label>
@@ -273,12 +277,12 @@
             plan on the Source step (full backup time and log interval).</p>
         </div>
 
-        <div class="actions cui-wizard-actions">
+        <footer id="job-editor-actions" class="settings-editor-footer">
           <button id="wiz-back" type="button">Back</button>
+          <button id="cancel-edit" type="button">Cancel</button>
           <button id="wiz-next" class="primary" type="button">Next</button>
           <button id="wiz-save" class="primary hidden" type="button">Save</button>
-          <button id="cancel-edit" type="button">Cancel</button>
-        </div>
+        </footer>
       </section>
 
       <!-- Browse & restore -->
@@ -794,25 +798,27 @@
         <div class="actions"><button class="primary" type="submit">Use paths</button><button id="server-path-cancel" type="button">Cancel</button></div>
       </form>
     </div>
-    <script src="transport.js"></script>
-    <script src="login-recovery.js"></script>
-      <script src="accounts.js"></script>
-    <script src="integrations.js"></script>
-    <script src="sql-setup-guide.js"></script>
-    <script src="sql-native.js"></script>
-    <script src="sql-metadata-repair.js"></script>
-    <script src="services.js"></script>
-  <script src="configuration.js"></script>
-  <script src="tls-settings.js"></script>
-  <script src="updates.js"></script>
-  <script src="runtime-settings.js"></script>
-  <script src="cli-component.js"></script>
-    <script src="main.js"></script>
-    <script src="job-run-log.js"></script>
-    <script src="job-details.js"></script>
-    <script src="sql-connection-wizard.js"></script>
-    <script src="pbs-connection-wizard.js"></script>
-    <script src="settings-editors.js"></script>
-    <script src="form-dialogs.js"></script>
+    <script src="startup-health.js?v=0.0.1"></script>
+    <script src="transport.js?v=0.0.1"></script>
+    <script src="login-recovery.js?v=0.0.1"></script>
+      <script src="accounts.js?v=0.0.1"></script>
+    <script src="integrations.js?v=0.0.1"></script>
+    <script src="sql-setup-guide.js?v=0.0.1"></script>
+    <script src="sql-native.js?v=0.0.1"></script>
+    <script src="sql-metadata-repair.js?v=0.0.1"></script>
+    <script src="services.js?v=0.0.1"></script>
+  <script src="configuration.js?v=0.0.1"></script>
+  <script src="tls-settings.js?v=0.0.1"></script>
+  <script src="updates.js?v=0.0.1"></script>
+  <script src="runtime-settings.js?v=0.0.1"></script>
+  <script src="cli-component.js?v=0.0.1"></script>
+    <script src="main.js?v=0.0.1"></script>
+    <script src="job-run-log.js?v=0.0.1"></script>
+    <script src="job-details.js?v=0.0.1"></script>
+    <script src="job-reset.js?v=0.0.1"></script>
+    <script src="sql-connection-wizard.js?v=0.0.1"></script>
+    <script src="pbs-connection-wizard.js?v=0.0.1"></script>
+    <script src="settings-editors.js?v=0.0.1"></script>
+    <script src="form-dialogs.js?v=0.0.1"></script>
   </body>
 </html>
