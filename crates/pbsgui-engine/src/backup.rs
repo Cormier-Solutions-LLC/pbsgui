@@ -228,11 +228,11 @@ pub fn cancel_job(job_id: &str) -> bool {
     }
 }
 
-/// How a run that did not fail ended: its summary, and whether it finished
-/// with warnings (skipped files, no VSS snapshot) that deserve a look.
+/// A completed attempt, including explicit cancellation and warning summaries.
 pub struct RunReport {
     pub message: String,
     pub warning: bool,
+    pub cancelled: bool,
 }
 
 impl RunReport {
@@ -240,13 +240,26 @@ impl RunReport {
         Self {
             message: message.into(),
             warning: false,
+            cancelled: false,
         }
+    }
+    fn cancelled() -> Self {
+        Self {
+            message: "cancelled".into(),
+            warning: false,
+            cancelled: true,
+        }
+    }
+    pub fn success(&self) -> bool {
+        !self.cancelled
     }
 
     /// The job's recorded status: `ok`, or `warning: <summary>` (the GUI shows
     /// the summary for a warning, and any other text as a failure).
     pub fn status(&self) -> String {
-        if self.warning {
+        if self.cancelled {
+            "cancelled".into()
+        } else if self.warning {
             format!("warning: {}", self.message)
         } else {
             "ok".to_string()
@@ -336,7 +349,7 @@ pub async fn run_job_kind(
             started.elapsed().as_secs_f64(),
             None,
         );
-        return Ok(RunReport::plain("cancelled"));
+        return Ok(RunReport::cancelled());
     }
 
     // A successful SQL backup anchors/advances the point-in-time chain timers, so
@@ -366,7 +379,11 @@ pub async fn run_job_kind(
     let stats = outcome.as_ref().ok().and_then(|(_, s, _)| s.as_ref());
     metrics::record_run(&job.id, result, started.elapsed().as_secs_f64(), stats);
 
-    outcome.map(|(message, _, warning)| RunReport { message, warning })
+    outcome.map(|(message, _, warning)| RunReport {
+        message,
+        warning,
+        cancelled: false,
+    })
 }
 
 /// Fire notifications for a finished job (best-effort; never affects the result).
@@ -1008,6 +1025,15 @@ pub(crate) fn sanitize(value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn cancelled_attempt_is_never_recorded_as_a_successful_backup() {
+        let cancelled = super::RunReport::cancelled();
+        assert!(!cancelled.success());
+        assert_eq!(cancelled.status(), "cancelled");
+        let completed = super::RunReport::plain("backed up a file named cancelled");
+        assert!(completed.success());
+        assert_eq!(completed.status(), "ok");
+    }
     use super::{cancel_job, try_claim_run, validate_pbs_groups};
     use pbsgui_ipc::{Job, JobDestination, JobSource, Schedule, SqlProtection};
 

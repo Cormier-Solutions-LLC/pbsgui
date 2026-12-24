@@ -47,6 +47,8 @@ let jobsCache = []; // last-loaded jobs, for re-resolving a job by id
 // jobId -> { job_id, started, fraction, message }.
 let engineRunning = new Map();
 let runningPollTimer = null;
+let runningStateRevision = 0;
+const cancellationRequests = new Set();
 
 // Derive a PBS-safe snapshot group id from a job name.
 function slug(s) {
@@ -280,7 +282,7 @@ async function loadJobs() {
   renderJobsSummary(jobs);
   for (const job of jobs) {
     const cls = jobStatusClass(job);
-    const chip = { ok: "ok", warn: "warnings", fail: "failed" }[cls] || "never run";
+    const chip = job.last_status === "cancelled" ? "cancelled" : { ok: "ok", warn: "warnings", fail: "failed" }[cls] || "never run";
     const card = document.createElement("div");
     card.className = "job-card status-" + cls;
     const failed = cls === "fail";
@@ -311,8 +313,12 @@ async function loadJobs() {
     const runBtn = mkbtn("Run", "primary", null);
     runBtn.dataset.jobRun = job.id;
     setRunButtonState(runBtn, job.id);
+    const cancelBtn = mkbtn("Cancel job", "danger", () => cancelRunningJob(job.id));
+    cancelBtn.dataset.jobCancel = job.id;
+    setCancelButtonState(cancelBtn, job.id);
     card.querySelector(".job-actions").append(
       runBtn,
+      cancelBtn,
       mkbtn("Edit", "", () => openEditor(job)),
       mkbtn("Delete", "", () => deleteJob(job)),
     );
@@ -1006,7 +1012,7 @@ function renderRunTabs() {
   // The whole switcher (label + tabs) only matters with more than one run.
   el("run-switcher").classList.toggle("hidden", runs.size <= 1);
   for (const run of runs.values()) {
-    const state = run.running ? "running" : run.success ? "ok" : "fail";
+    const state = run.running ? "running" : run.success === null ? "idle" : run.success ? "ok" : "fail";
     const tab = document.createElement("div");
     tab.className =
       "run-tab " + state + (run.runId === selectedRunId ? " active" : "");
@@ -1040,17 +1046,9 @@ function renderRunStop(run) {
   const stop = el("run-stop");
   if (run.cancellable && run.running) {
     stop.classList.remove("hidden");
-    stop.disabled = false;
-    stop.onclick = async () => {
-      stop.disabled = true;
-      appendRunLog(run, "stopping...");
-      try {
-        await invoke("cancel_job", { id: run.jobId });
-      } catch (e) {
-        appendRunLog(run, "stop failed: " + e);
-        stop.disabled = false;
-      }
-    };
+    stop.disabled = cancellationRequests.has(run.jobId) || window.pbsgui.user?.role !== "admin";
+    stop.textContent = cancellationRequests.has(run.jobId) ? "Cancelling…" : "Cancel job";
+    stop.onclick = () => cancelRunningJob(run.jobId);
   } else {
     stop.classList.add("hidden");
   }
@@ -1060,7 +1058,8 @@ function renderRunStop(run) {
 function renderRunPanel() {
   const run = runs.get(selectedRunId);
   if (!run) return;
-  el("run-title").textContent = run.title;
+  const outcome = run.success === null ? "Finished" : run.success ? "Completed" : /\bcancell?ed\b/i.test(run.label) ? "Cancelled" : "Failed";
+  el("run-title").textContent = run.running ? run.title : `${outcome}: ${runTabLabel(run)}`;
   el("progress-bar").style.width = `${Math.round(run.fraction * 100)}%`;
   el("progress-label").textContent = run.label;
   const log = el("log");
@@ -1102,6 +1101,7 @@ function monitorJob(jobId) {
     jobId,
     cancellable: true,
     monitor: true,
+    started: info?.started || 0,
     logText:
       "Monitoring a run already in progress" +
       (info ? " (started " + relativeTime(info.started) + ")" : "") +
@@ -1118,17 +1118,34 @@ function monitorJob(jobId) {
 
 // Follow each open monitor's progress from the latest engine poll; when its job
 // is no longer running, close it out and refresh the cards for the real outcome.
-function updateMonitors() {
+async function updateMonitors() {
+  let needsResult = false;
   for (const run of runs.values()) {
-    if (!run.monitor || !run.running) continue;
+    if (!run.monitor || (!run.running && !run.awaitingResult)) continue;
     const info = engineRunning.get(run.jobId);
-    if (info) {
+    if (info && run.running) {
       setRunProgress(run, info.fraction, info.message);
     } else {
-      appendRunLog(run, "the run has finished; refreshing the job for its result.");
-      finishRun(run, true);
-      loadJobs();
+      if (run.running) {
+        appendRunLog(run, "the run has finished; refreshing the job for its result.");
+        setRunProgress(run, run.fraction, "Finished; checking the saved result…");
+        finishRun(run, null);
+      }
+      run.awaitingResult = true;
+      needsResult = true;
     }
+  }
+  if (!needsResult) return;
+  await loadJobs();
+  for (const run of runs.values()) {
+    if (!run.awaitingResult) continue;
+    const job = jobsCache.find(job => job.id === run.jobId);
+    if (!job?.last_run || job.last_run < run.started || !job.last_status) continue;
+    run.awaitingResult = false;
+    const success = job.last_status === "ok" || job.last_status.startsWith(WARNING_PREFIX);
+    setRunProgress(run, success ? 1 : 0, job.last_status);
+    appendRunLog(run, (success ? "OK: " : "FAILED: ") + job.last_status);
+    finishRun(run, success);
   }
 }
 
@@ -1150,6 +1167,7 @@ function closeRun(runId) {
 
 // Mark a run finished: stop its pulse, free the job button, refresh the panel.
 function finishRun(run, success) {
+  runningStateRevision++;
   run.running = false;
   run.success = success;
   if (run.jobId) {
@@ -1157,11 +1175,36 @@ function finishRun(run, success) {
     // Drop the engine's last-seen entry too so the card flips out of "Running..."
     // at once instead of lingering until the next poll.
     engineRunning.delete(run.jobId);
+    cancellationRequests.delete(run.jobId);
     refreshJobRunButtons();
     updateCardProgress();
   }
   renderRunTabs();
-  if (run.runId === selectedRunId) renderRunStop(run);
+  if (run.runId === selectedRunId) renderRunPanel();
+}
+
+function setCancelButtonState(button, jobId) {
+  const pending = cancellationRequests.has(jobId);
+  button.classList.toggle("hidden", !isJobRunning(jobId));
+  button.textContent = pending ? "Cancelling…" : "Cancel job";
+  button.dataset.cancelPending = String(pending);
+  button.disabled = pending || window.pbsgui.user?.role !== "admin";
+}
+async function cancelRunningJob(jobId) {
+  if (window.pbsgui.user?.role !== "admin" || cancellationRequests.has(jobId)) return;
+  viewRun(jobId);
+  cancellationRequests.add(jobId);
+  const active = [...runs.values()].filter(run => run.jobId === jobId && run.running);
+  for (const run of active) { run.cancelRequested = true; appendRunLog(run, "Cancellation requested; waiting for the engine to stop this job. Pending SQL files will be preserved."); }
+  refreshJobRunButtons();
+  if (active.some(run => run.runId === selectedRunId)) renderRunPanel();
+  try { await invoke("cancel_job", {id:jobId}); }
+  catch (error) {
+    cancellationRequests.delete(jobId);
+    for (const run of active) appendRunLog(run, "Cancel request failed: " + error);
+    refreshJobRunButtons();renderRunPanel();
+  }
+  await pollRunning();
 }
 
 // A run is in flight if this window started it OR the engine reports it running
@@ -1190,6 +1233,7 @@ function refreshJobRunButtons() {
   for (const btn of document.querySelectorAll("[data-job-run]")) {
     setRunButtonState(btn, btn.dataset.jobRun);
   }
+  for (const button of document.querySelectorAll("[data-job-cancel]")) setCancelButtonState(button, button.dataset.jobCancel);
 }
 
 // Latest live progress for a job: this window's stream if it owns the run, else
@@ -1225,15 +1269,17 @@ function updateCardProgress() {
 // open monitors). Cheap and silent; a missing engine just leaves the last state.
 async function pollRunning() {
   let list;
+  const revision = runningStateRevision;
   try {
     list = await invoke("list_running");
   } catch {
     return;
   }
+  if (revision !== runningStateRevision) return;
   engineRunning = new Map(list.map((r) => [r.job_id, r]));
   refreshJobRunButtons();
   updateCardProgress();
-  updateMonitors();
+  await updateMonitors();
 }
 
 function startRunningPoll() {
@@ -1258,6 +1304,7 @@ function streamRun(title, command, args) {
   };
   runs.set(runId, run);
   if (run.jobId) {
+    runningStateRevision++;
     runningJobs.add(run.jobId);
     refreshJobRunButtons();
   }
@@ -1284,6 +1331,9 @@ function streamRun(title, command, args) {
         break;
       case "error":
         appendRunLog(run, "error: " + reply.message);
+        setRunProgress(run, 0, reply.message);
+        finishRun(run, false);
+        loadJobs();
         break;
     }
   };
@@ -1292,9 +1342,11 @@ function streamRun(title, command, args) {
     try {
       await invoke(command, { ...args, onEvent: channel });
     } catch (err) {
+      if (!run.running) return;
       appendRunLog(run, "error: " + err);
       setRunProgress(run, 0, "failed");
       finishRun(run, false);
+      loadJobs();
     }
   })();
 }
@@ -1814,10 +1866,10 @@ function acceptSqlCertificate() {
 const sqlAuthHelp = {
   integrated:
     "Connects as the pbsgui service account. As LocalSystem, a remote SQL Server sees the " +
-    "computer account (DOMAIN\\HOSTNAME$), so give that a login with sysadmin.",
+    "computer account (DOMAIN\\HOSTNAME$). Routine backups need selected-database backup grants and scoped metadata helpers; use the credential setup below.",
   windows_account:
     "Connects as this domain account (DOMAIN\\user) using NTLM. The account needs a SQL " +
-    "Server login with sysadmin. The pbsgui service stays on LocalSystem.",
+    "Server login with selected-database backup grants and scoped metadata helper access. The pbsgui service stays on LocalSystem.",
   sql_login: "A SQL Server login (the instance must allow mixed-mode authentication).",
 };
 
@@ -1849,7 +1901,9 @@ function openSqlConnForm(conn, prefill) {
   renderSqlCertificate();
   updateSqlAuthFields();
   window.SqlNative.open(conn);
+  window.SqlConnectionWizard?.reset();
   el("sqlc-form").classList.remove("hidden");
+  window.FormDialogs?.open("sqlc-form");
   el("sqlc-form").scrollIntoView({ behavior: "smooth", block: "start" });
   el("sqlc-name").focus();
 }
@@ -1859,6 +1913,7 @@ function closeSqlConnForm() {
   editingSqlConn = null;
   window.SqlNative.clear();
   el("sqlc-form").classList.add("hidden");
+  window.FormDialogs?.close("sqlc-form");
   el("sqlc-pass").value = "";
 }
 
@@ -2169,6 +2224,7 @@ function updatePbsControls() {
     el("pbs-repository").value = pbsRepository(setup, destination);
     el("pbs-fingerprint").value = accepted ? pbsAccepted?.sha256 || "" : "";
   }
+  window.PbsConnectionWizard?.refresh({advanced,busy:pbsBusy,accepted,credential:advanced ? !!el("pbs-secret").value || !!editingPbs : credential,setup,destination});
 }
 
 function resetPbsCertificate() {
@@ -2265,6 +2321,7 @@ function resetPbsForm() {
   el("pbs-namespace").innerHTML = '<option value="">Root namespace</option>';
   el("pbs-destination-status").textContent = "";
   updatePbsControls();
+  window.PbsConnectionWizard?.reset();
 }
 
 async function editPbsServer(server) {
@@ -2275,6 +2332,7 @@ async function editPbsServer(server) {
   el("pbs-fingerprint").value = server.fingerprint;
   el("pbs-secret").value = "";
   el("pbs-secret-note").textContent = "leave blank to keep the saved secret";
+  window.FormDialogs?.open("pbs-form");
   el("pbs-advanced-mode").checked = true;
   const generation = ++pbsGeneration;
   pbsBusy = true; updatePbsControls();
@@ -2308,7 +2366,7 @@ async function savePbsServer(event) {
   } catch (err) {
     return alert("save failed: " + err);
   } finally { if (generation === pbsGeneration) { pbsBusy = false; updatePbsControls(); } }
-  if (generation === pbsGeneration) resetPbsForm();
+  if (generation === pbsGeneration) { resetPbsForm(); window.FormDialogs?.close("pbs-form"); }
   loadPbsServers();
 }
 
@@ -2346,7 +2404,7 @@ async function loadPbsServers() {
   }
   list.innerHTML = "";
   if (!servers.length) {
-    list.innerHTML = '<div class="placeholder">No PBS servers yet. Add one above.</div>';
+    list.innerHTML = '<div class="placeholder">No PBS servers yet. Choose Add PBS server to configure one.</div>';
     return;
   }
   for (const server of servers) {
@@ -2675,8 +2733,8 @@ function settingsStatus(message, kind = "") {
 }
 
 function settingsControls() {
-  for (const id of ["settings-save", "settings-test", "settings-machine", "settings-reload", "settings-restart", "settings-cert-install", "settings-listen", "settings-tls", "settings-session", "settings-url", "settings-restrict", "settings-firewall-enable"]) {
-    el(id).disabled = webSettingsBusy || webSettingsRestarting || (!webSettingsSnapshot && id !== "settings-reload");
+  for (const id of ["settings-save", "settings-test", "settings-machine", "settings-restart", "settings-cert-install", "settings-listen", "settings-tls", "settings-session", "settings-url", "settings-restrict", "settings-firewall-enable"]) {
+    el(id).disabled = webSettingsBusy || webSettingsRestarting || !webSettingsSnapshot;
   }
   const upload = webSettingsSnapshot?.active.enforce_tls && location.protocol === "https:";
   for (const id of ["settings-cert-file", "settings-key-file", "settings-cert-install"]) {
@@ -2795,7 +2853,7 @@ function settingsUrl(options, current = location.href) {
 async function restartWebSettings() {
   if (!webSettingsSnapshot) return;
   const plaintext = webSettingsSnapshot.active.enforce_tls && !webSettingsSnapshot.saved.enforce_tls;
-  if (!confirm(`Restart the web interface and end all browser sessions?${plaintext ? " The saved configuration uses unencrypted HTTP." : ""}`)) return;
+  if (!confirm(`Apply Changes will restart the PBSGui web GUI service and end all browser sessions. Backup jobs continue in the engine. Continue?${plaintext ? " The saved configuration uses unencrypted HTTP." : ""}`)) return;
   await settingsWork(async () => {
     const next = settingsUrl(webSettingsSnapshot.saved);
     await window.pbsgui.webSettings.restart(webSettingsSnapshot.revision);
@@ -2893,7 +2951,6 @@ window.addEventListener("DOMContentLoaded", async () => {
   if (window.pbsgui.webSettings) {
     el("tab-settings").classList.remove("hidden");
     el("tab-settings").onclick = () => { showView("settings"); loadWebSettings(); };
-    el("settings-reload").onclick = loadWebSettings;
     el("settings-form").onsubmit = saveWebSettings;
     el("settings-cert-form").onsubmit = installWebCertificate;
     el("settings-machine").onclick = selectMachineCertificate;
@@ -2915,7 +2972,8 @@ window.addEventListener("DOMContentLoaded", async () => {
   el("sqlc-cancel").onclick = closeSqlConnForm;
   el("pbs-form").addEventListener("submit", savePbsServer);
   el("pbs-test").onclick = testPbsForm;
-  el("pbs-clear").onclick = resetPbsForm;
+  el("pbs-clear").onclick = () => { resetPbsForm(); window.FormDialogs?.close("pbs-form"); };
+  el("add-pbs").onclick = () => { resetPbsForm(); window.FormDialogs?.open("pbs-form"); };
   el("pbs-advanced-mode").onchange = updatePbsControls;
   el("pbs-cert-preview").onclick = previewPbsCertificate;
   el("pbs-cert-accept").onclick = acceptPbsCertificate;

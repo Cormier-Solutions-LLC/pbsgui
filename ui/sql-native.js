@@ -8,42 +8,49 @@
   const section = document.createElement("fieldset");
   section.id = "sql-native";
   section.innerHTML = `<legend>Native SQL backup setup</legend>
-    <p>Backups use a protected staging folder. For agent-free Always On, SQL replicas write to a UNC share on this engine host. Replica endpoints belong to this connection.</p>
-    <label><input id="sqln-enabled" type="checkbox"> Configure native backup staging</label>
+    <p id="sqlw-native-intro">Backups use a protected staging folder. For agent-free Always On, SQL replicas write to a UNC share on this engine host. Replica endpoints belong to this connection.</p>
+    <label id="sqlw-enabled"><input id="sqln-enabled" type="checkbox"> Configure native backup staging</label>
     <div id="sqln-fields" class="hidden">
+      <section id="sqlw-staging">
       <label>SQL-visible staging folder<input id="sqln-sqlpath" placeholder="\\\\DB01\\PBSGuiSqlStaging$"></label>
       <label>Engine-readable local folder<input id="sqln-readpath" placeholder="C:\\PBSGuiSqlStaging"></label>
       <label>Windows accounts allowed to write staging files (one per line)<textarea id="sqln-writers" placeholder="DOMAIN\\SqlServiceAccount"></textarea></label>
       <p>Use the Windows account running the SQL Database Engine service, not the SQL backup login. For remote UNC access, virtual service accounts use DOMAIN\\HOSTNAME$. Managed service accounts can be selected in Backup Services.</p>
       <p>Remote virtual service accounts use the SQL host computer account on the share. Use the actual domain SQL service account when one is configured.</p>
       <label>Backup databases (one per line)<textarea id="sqln-databases"></textarea></label>
+      <p>Enter known database names, or discover and select them in the next step.</p>
       <label><input id="sqln-log" type="checkbox"> Grant transaction-log backup capability</label>
       <label><input id="sqln-follow" type="checkbox" checked> Follow the current Always On primary / eligible backup replica</label>
+      </section>
+      <section id="sqlw-credentials" class="hidden">
       <div id="sqln-replicas"></div>
       <button id="sqln-add-replica" type="button">Add replica endpoint</button>
       <button id="sqln-readiness" type="button">Check saved backup readiness</button>
       <button id="sqln-pending" type="button">Show pending uploads</button>
-      <details><summary>Create required credentials</summary>
+      <details id="sqln-credentials"><summary>Create required credentials</summary>
         <p>Create a new database-scoped backup account. Existing accounts are never overwritten or adopted. Provisioning credentials are temporary.</p>
         <label><input id="sqln-repair" type="checkbox"> Repair metadata helpers for existing backup accounts (preserve logins and passwords)</label>
         <label>New backup login<input id="sqln-login" value="pbsBackupUser"></label>
         <label>Runtime account type<select id="sqln-runtime"><option value="sql_login">Generate a SQL login and password (mixed mode)</option><option value="windows_account">Map an existing dedicated Windows account</option></select></label>
-        <label id="sqln-runtime-label" class="hidden">Existing Windows account<input id="sqln-windows" placeholder="DOMAIN\\pbsBackupUser">Runtime password<input id="sqln-runtime-pass" type="password" autocomplete="off"></label>
+        <div id="sqln-runtime-label" class="hidden"><label>Existing Windows account<input id="sqln-windows" placeholder="DOMAIN\\pbsBackupUser"></label><label>Runtime password<input id="sqln-runtime-pass" type="password" autocomplete="off"></label></div>
         <label>Provision as<select id="sqln-admin-kind"><option value="sql_login">Temporary SQL administrator</option><option value="windows_account">Temporary Windows administrator</option></select></label>
-        <label id="sqln-admin-label">Temporary administrator username<input id="sqln-admin-user" autocomplete="off">Temporary administrator password<input id="sqln-admin-pass" type="password" autocomplete="off"></label>
+        <div id="sqln-admin-label"><label>Temporary administrator username<input id="sqln-admin-user" autocomplete="off"></label><label>Temporary administrator password<input id="sqln-admin-pass" type="password" autocomplete="off"></label></div>
         <button id="sqln-load" type="button">Read identity and databases</button>
         <div id="sqln-dbchoices"></div>
         <button id="sqln-preview" type="button">Preview credential creation and grants</button>
         <p>Discovered replicas prompt you to add the endpoint and trust its displayed certificate. Accepting reruns the preview automatically.</p>
-        <label><input id="sqln-confirm" type="checkbox"> I reviewed the SQL grants, replica endpoints and staging permissions. Apply these changes.</label>
-        <button id="sqln-apply" type="button" disabled>Create required credentials</button>
-        <p id="sqln-status" role="status" aria-live="polite"></p>
         <button id="sqln-clear" type="button">Clear temporary credentials</button>
       </details>
+      </section>
+      <p id="sqln-status" role="status" aria-live="polite"></p>
       <p id="sqln-message" role="status" aria-live="polite"></p>
+      <section id="sqlw-instructions" class="hidden">
       <div id="sqln-guide" aria-label="SQL setup instructions"></div>
+      <label><input id="sqln-confirm" type="checkbox"> I reviewed the SQL grants, replica endpoints and staging permissions. Apply these changes.</label>
+      <button id="sqln-apply" type="button" disabled>Create required credentials</button>
       <button id="sqln-json-toggle" type="button" aria-expanded="false" aria-controls="sqln-output">See JSON</button>
       <pre id="sqln-output" class="hidden" style="white-space:pre-wrap"></pre>
+      </section>
     </div>`;
   $("sqlc-form").insertBefore(section, $("sqlc-checks"));
   if (native) {
@@ -169,6 +176,7 @@
     output(view); preview=view.can_apply===true&&!discover?{token:view.preview_token,plan:reviewedPlan,revision}:null;
     $("sqln-confirm").disabled=!preview;
     $("sqln-status").textContent=previewStatus(view,discover);
+    if(preview)window.SqlConnectionWizard?.review();
   }
   section.addEventListener("input", event=>{if(event.target.id!=="sqln-confirm")invalidate();});
   for(const id of ["sqlc-server","sqlc-port","sqlc-name","sqlc-trust"])$(id).addEventListener("input",invalidate);
@@ -191,7 +199,7 @@
     $("sqln-apply").disabled=true;
     try{
       const result=await invoke("sql_provision_apply",{plan:preview.plan,provision:temporary(),previewToken:preview.token,confirmed:true});
-      clear();if(result.connection){openSqlConnForm(result.connection);await loadSqlConnections();}output(typeof result==="string"?result:result.message);
+      clear();if(result.connection){openSqlConnForm(result.connection);window.SqlConnectionWizard?.review();await loadSqlConnections();}output(typeof result==="string"?result:result.message);
     }finally{clear();}
   });
   $("sqln-readiness").onclick=()=>work(async()=>{if(!savedId)throw new Error("Save this connection first.");output(await invoke("check_sql_backup",{connectionId:savedId,databases:lines("sqln-databases")}));});

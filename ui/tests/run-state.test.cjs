@@ -1,0 +1,39 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+function page(handler=async()=>[],role='admin'){
+ const elements=new Map(),calls=[];
+ function node(){const classes=new Set();return {dataset:{},style:{},children:[],textContent:'',innerHTML:'',classList:{add:x=>classes.add(x),remove:x=>classes.delete(x),toggle(x,on){on?classes.add(x):classes.delete(x);},contains:x=>classes.has(x)},setAttribute(){},append(...nodes){this.children.push(...nodes);},closest(){return null;}};}
+ const el=id=>{if(!elements.has(id))elements.set(id,node());return elements.get(id);};
+ el('run-button').dataset.jobRun='j';el('cancel-button').dataset.jobCancel='j';
+ const context=vm.createContext({console,window:{addEventListener(){},pbsgui:{user:{role},Channel:class{},invoke:async(name,args)=>{calls.push({name,args});return handler(name,args);}}},document:{getElementById:el,createElement:node,querySelectorAll:selector=>selector==='[data-job-run]'?[el('run-button')]:selector==='[data-job-cancel]'?[el('cancel-button')]:[]}});
+ vm.runInContext(fs.readFileSync(require.resolve('../main.js'),'utf8'),context);vm.runInContext('loadJobs = async () => {};',context);
+ return {el,context,calls,run:code=>vm.runInContext(code,context)};
+}
+test('a terminal failed result updates the title and releases running and cancel controls',()=>{
+ const p=page(()=>new Promise(()=>{}));p.run('streamRun("Running: Nightly", "run_job", {id:"j"})');
+ p.calls[0].args.onEvent.onmessage({reply:'finished',success:false,message:'SQL backup failed'});
+ assert.equal(p.el('run-title').textContent,'Failed: Nightly');assert.equal(p.run('isJobRunning("j")'),false);assert.equal(p.el('run-stop').classList.contains('hidden'),true);assert.equal(p.el('run-button').textContent,'Run');
+});
+test('a terminal error also finishes a stream even without a subsequent finished event',()=>{
+ const p=page(()=>new Promise(()=>{}));p.run('streamRun("Running: Nightly", "run_job", {id:"j"})');
+ p.calls[0].args.onEvent.onmessage({reply:'error',message:'SQL connection failed'});
+ assert.equal(p.el('run-title').textContent,'Failed: Nightly');assert.equal(p.run('isJobRunning("j")'),false);
+});
+test('a stale active-job poll cannot resurrect a run after its terminal result',async()=>{
+ let resolve;const p=page(name=>name==='list_running'?new Promise(done=>{resolve=done;}):new Promise(()=>{}));
+ p.run('streamRun("Running: Nightly", "run_job", {id:"j"})');const pending=p.context.pollRunning();
+ p.calls[0].args.onEvent.onmessage({reply:'finished',success:false,message:'failed'});resolve([{job_id:'j',started:100,fraction:0,message:'old response'}]);await pending;
+ assert.equal(p.run('isJobRunning("j")'),false);assert.equal(p.el('run-title').textContent,'Failed: Nightly');
+});
+test('a scheduled monitor reads the saved failure instead of assuming success when it stops',async()=>{
+ const p=page();p.run('jobsCache=[{id:"j",name:"Nightly",last_run:200,last_status:"SQL backup failed"}]; engineRunning.set("j", {started:100,fraction:0,message:"working"}); monitorJob("j");');
+ await p.context.pollRunning();assert.equal(p.el('run-title').textContent,'Failed: Nightly');assert.equal(p.run('[...runs.values()][0].success'),false);
+});
+test('scheduled jobs can be cancelled and stay cancelling until the engine confirms their result',async()=>{
+ let active=true;const p=page(async name=>name==='list_running'?(active?[{job_id:'j',started:100,fraction:0,message:'working'}]:[]):'cancelling');
+ p.run('jobsCache=[{id:"j",name:"Nightly",last_run:200,last_status:"cancelled by request"}];engineRunning.set("j",{started:100,fraction:0,message:"working"});');
+ await p.context.cancelRunningJob('j');assert.ok(p.calls.some(call=>call.name==='cancel_job'&&call.args.id==='j'));assert.equal(p.el('cancel-button').disabled,true);assert.equal(p.el('cancel-button').textContent,'Cancelling…');
+ active=false;await p.context.pollRunning();assert.equal(p.el('run-title').textContent,'Cancelled: Nightly');assert.equal(p.el('cancel-button').classList.contains('hidden'),true);
+});
+test('Config and read-only users cannot issue cancellation through the UI',async()=>{
+ for(const role of ['config','read_only']){const p=page(undefined,role);await p.context.cancelRunningJob('j');assert.equal(p.calls.length,0);}
+});
