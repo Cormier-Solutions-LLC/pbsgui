@@ -114,7 +114,10 @@ fn validate_root(path: &Path) -> anyhow::Result<()> {
     }
     Ok(())
 }
-fn read_enrollment(path: &Path, expected_digest: Option<&str>) -> anyhow::Result<(Enrollment, String)> {
+fn read_enrollment(
+    path: &Path,
+    expected_digest: Option<&str>,
+) -> anyhow::Result<(Enrollment, String)> {
     use sha2::{Digest, Sha256};
     let bytes = read_bounded(path)?;
     let digest = format!("{:x}", Sha256::digest(&bytes));
@@ -129,10 +132,21 @@ fn read_enrollment(path: &Path, expected_digest: Option<&str>) -> anyhow::Result
 /// Installer preview: no credential or private key is returned, and no state is changed.
 pub fn review_enrollment(path: &Path) -> anyhow::Result<String> {
     let (bundle, digest) = read_enrollment(path, None)?;
-    Ok(format!("{digest}\r\nController: {}\r\nService: {}\r\nSHA-256 certificate fingerprint:\r\n{}", bundle.proxy_addr, bundle.agent_name, bundle.proxy_fingerprint))
+    Ok(format!(
+        "{digest}\r\nController: {}\r\nService: {}\r\nSHA-256 certificate fingerprint:\r\n{}",
+        bundle.proxy_addr, bundle.agent_name, bundle.proxy_fingerprint
+    ))
 }
-pub fn prepare(enrollment: Option<&Path>, root: Option<&Path>, apply: bool, expected_digest: Option<&str>) -> anyhow::Result<()> {
-    ensure!(expected_digest.is_none() || enrollment.is_some(), "Certificate review requires an enrollment file");
+pub fn prepare(
+    enrollment: Option<&Path>,
+    root: Option<&Path>,
+    apply: bool,
+    expected_digest: Option<&str>,
+) -> anyhow::Result<()> {
+    ensure!(
+        expected_digest.is_none() || enrollment.is_some(),
+        "Certificate review requires an enrollment file"
+    );
     let old = if enabled() { Some(policy()?) } else { None };
     if old.is_none() {
         ensure!(!crate::config::config_dir().join("web.json").exists() && !crate::config::config_dir().join("users.json").exists() && crate::connstore::sql_connections().list().is_empty() && crate::connstore::pbs_servers().list().is_empty() && crate::jobstore::JobStore::load().list().is_empty(),"This host is a PBSGui management installation. Install the service-only package on a separate SQL host; existing application settings were preserved");
@@ -289,7 +303,9 @@ pub async fn serve(
 ) -> anyhow::Result<u64> {
     let view = if let ManagedAction::Update { repository, tag } = action {
         crate::updates::relays::install(&repository, &tag).await?
-    } else { query(action).await? };
+    } else {
+        query(action).await?
+    };
     super::proto::write_control(stream, &ControlMsg::ManagedInfo { view }).await?;
     super::proto::write_control(
         stream,
@@ -545,7 +561,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("enrollment.json");
         let enrollment = super::Enrollment {
-            schema: 1, agent_name: "DB01".into(), proxy_addr: "controller.example:8317".into(),
+            schema: 1,
+            agent_name: "DB01".into(),
+            proxy_addr: "controller.example:8317".into(),
             proxy_fingerprint: super::super::tls::fingerprint_hex(b"fixture certificate"),
             token: uuid::Uuid::new_v4().simple().to_string().repeat(2),
         };

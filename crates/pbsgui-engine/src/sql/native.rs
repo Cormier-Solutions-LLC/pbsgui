@@ -49,9 +49,12 @@ struct Journal {
     uploaded: bool,
     #[serde(default)]
     known_failed: bool,
-    #[serde(default)] run_id:Option<String>,
-    #[serde(default)] cancelled:bool,
-    #[serde(default)] origin:String,
+    #[serde(default)]
+    run_id: Option<String>,
+    #[serde(default)]
+    cancelled: bool,
+    #[serde(default)]
+    origin: String,
 }
 #[derive(Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -83,11 +86,11 @@ pub struct State {
     pub can_log: bool,
 }
 
-mod reconciliation;
 pub(crate) mod maintenance;
+mod reconciliation;
 mod reset;
-pub(crate) use reset::reset_files;
 pub use reconciliation::reconcile;
+pub(crate) use reset::reset_files;
 
 fn root() -> PathBuf {
     crate::config::config_dir().join("pending-sql")
@@ -168,26 +171,56 @@ pub fn pending() -> anyhow::Result<Vec<Value>> {
     Ok(result)
 }
 /// Refresh completion evidence only. Upload and cleanup still run through the job.
-pub async fn refresh_pending_metadata(connection:&SqlConnection,password:Option<&str>)->anyhow::Result<(bool,String)> {
-    let mut results=Vec::new();let mut success=true;
-    for operation in pending()?.into_iter().filter(|p|p["connection_id"].as_str()==Some(connection.id.as_str())) {
-        let database=operation["database"].as_str().context("Missing pending database")?;
-        let gate=lock_for(&connection.id,database);
-        let Ok(_guard)=gate.try_lock() else {success=false;results.push(format!("{database}: a backup/recovery operation is active; refresh after it finishes"));continue;};
-        let Some(mut journal)=load::<Journal>(&journal_path(&connection.id,database))? else {continue;};
-        ensure!(journal.version==1&&journal.connection_id==connection.id&&journal.database==database,"Pending journal identity/version mismatch; preserve it for local recovery");
-        validate_refresh_source(connection,&journal.source)?;
-        if journal.meta.is_some() {results.push(format!("{database} ({}): completion metadata already verified; resume its job for upload/confirmation",journal.operation));continue;}
-        let result=complete_metadata(connection,password,&mut journal).await;
+pub async fn refresh_pending_metadata(
+    connection: &SqlConnection,
+    password: Option<&str>,
+) -> anyhow::Result<(bool, String)> {
+    let mut results = Vec::new();
+    let mut success = true;
+    for operation in pending()?
+        .into_iter()
+        .filter(|p| p["connection_id"].as_str() == Some(connection.id.as_str()))
+    {
+        let database = operation["database"]
+            .as_str()
+            .context("Missing pending database")?;
+        let gate = lock_for(&connection.id, database);
+        let Ok(_guard) = gate.try_lock() else {
+            success = false;
+            results.push(format!(
+                "{database}: a backup/recovery operation is active; refresh after it finishes"
+            ));
+            continue;
+        };
+        let Some(mut journal) = load::<Journal>(&journal_path(&connection.id, database))? else {
+            continue;
+        };
+        ensure!(
+            journal.version == 1
+                && journal.connection_id == connection.id
+                && journal.database == database,
+            "Pending journal identity/version mismatch; preserve it for local recovery"
+        );
+        validate_refresh_source(connection, &journal.source)?;
+        if journal.meta.is_some() {
+            results.push(format!("{database} ({}): completion metadata already verified; resume its job for upload/confirmation",journal.operation));
+            continue;
+        }
+        let result = complete_metadata(connection, password, &mut journal).await;
         match result {
             Ok(())=>results.push(format!("{database} ({}): SQL completion metadata refreshed; resume its job for upload/confirmation",journal.operation)),
             Err(error)=>{success=false;results.push(format!("{database} ({}): {}. Recovery files preserved",journal.operation,provision::redact(error,password)));},
         }
     }
-    if results.is_empty(){return Ok((true,"No pending SQL operations for this connection.".into()));}
-    Ok((success,results.join("\n")))
+    if results.is_empty() {
+        return Ok((
+            true,
+            "No pending SQL operations for this connection.".into(),
+        ));
+    }
+    Ok((success, results.join("\n")))
 }
-fn validate_refresh_source(connection:&SqlConnection,source:&SqlReplica)->anyhow::Result<()> {
+fn validate_refresh_source(connection: &SqlConnection, source: &SqlReplica) -> anyhow::Result<()> {
     ensure!(all_targets(connection).iter().any(|target|provision::same_server(&target.server,&source.server)&&target.port==source.port),"The retained SQL source is not a saved approved endpoint; review the connection before sending credentials");
     Ok(())
 }
@@ -629,10 +662,10 @@ pub fn setup_commands(stage: &SqlStaging) -> String {
     text
 }
 
-fn activity_flag(count:Option<i32>)->anyhow::Result<bool> {
+fn activity_flag(count: Option<i32>) -> anyhow::Result<bool> {
     let count=count.context("SQL did not return operation activity; reconciliation cannot establish that the backup stopped")?;
-    ensure!(count>=0,"SQL returned invalid operation activity");
-    Ok(count>0)
+    ensure!(count >= 0, "SQL returned invalid operation activity");
+    Ok(count > 0)
 }
 async fn read_meta(client: &mut SqlClient, j: &Journal) -> anyhow::Result<(Option<Value>, bool)> {
     let operation = format!("PBSGui/{}", j.operation);
@@ -647,7 +680,12 @@ async fn read_meta(client: &mut SqlClient, j: &Journal) -> anyhow::Result<(Optio
         ],
     )
     .await?;
-    let active = activity_flag(results.get(2).and_then(|rows|rows.first()).and_then(|row|row.get::<i32,_>("active_operations")))?;
+    let active = activity_flag(
+        results
+            .get(2)
+            .and_then(|rows| rows.first())
+            .and_then(|row| row.get::<i32, _>("active_operations")),
+    )?;
     let Some(row) = results.first().and_then(|r| r.first()) else {
         return Ok((None, active));
     };
@@ -683,7 +721,7 @@ async fn complete_metadata(
     password: Option<&str>,
     j: &mut Journal,
 ) -> anyhow::Result<()> {
-    validate_refresh_source(connection,&j.source)?;
+    validate_refresh_source(connection, &j.source)?;
     let target = recovery_target(connection, &j.source);
     let mut client = connect_target(connection, password, &target).await?;
     let (meta, active) = read_meta(&mut client, j).await?;
@@ -704,7 +742,7 @@ async fn issue(
     j: &mut Journal,
     client: &mut SqlClient,
     command_timeout: Option<std::time::Duration>,
-    events:&Sender<Reply>,
+    events: &Sender<Reply>,
 ) -> anyhow::Result<()> {
     let what = if j.kind == SqlBackupType::Log {
         "LOG"
@@ -716,16 +754,33 @@ async fn issue(
     // BACKUP can be silent for much longer than the driver's 30-second default.
     // Scope the override to this command; metadata queries keep their bounds.
     // Cancellation drops this client and preserves the journal for reconciliation.
-    let monitor=super::progress::Monitor::new(&j.job_id,&j.database,events);
+    let monitor = super::progress::Monitor::new(&j.job_id, &j.database, events);
     client.set_info_handler(monitor.handler());
-    let result=monitor.during(async {client.simple_query_with_timeout(sql,command_timeout).await.map(|_|())}).await;
+    let result = monitor
+        .during(async {
+            client
+                .simple_query_with_timeout(sql, command_timeout)
+                .await
+                .map(|_| ())
+        })
+        .await;
     client.clear_info_handler();
     if let Err(error) = result {
         j.known_failed = matches!(&error, tiberius::error::Error::Server(_));
         store(j)?;
         return Err(error.into());
     }
-    crate::backup::report_sql_phase(events,&j.job_id,&j.database,"verify",format!("Verifying exact SQL completion metadata for [{}]",j.database)).await;
+    crate::backup::report_sql_phase(
+        events,
+        &j.job_id,
+        &j.database,
+        "verify",
+        format!(
+            "Verifying exact SQL completion metadata for [{}]",
+            j.database
+        ),
+    )
+    .await;
     complete_metadata(connection, password, j).await
 }
 fn staged_file(j: &Journal) -> anyhow::Result<PathBuf> {
@@ -825,7 +880,17 @@ async fn upload(
     events: &Sender<Reply>,
     cancel: &CancellationToken,
 ) -> anyhow::Result<BackupStats> {
-    crate::backup::report_sql_phase(events,&j.job_id,&j.database,"commit",format!("Verifying staging file and committing [{}] to its backup destination",j.database)).await;
+    crate::backup::report_sql_phase(
+        events,
+        &j.job_id,
+        &j.database,
+        "commit",
+        format!(
+            "Verifying staging file and committing [{}] to its backup destination",
+            j.database
+        ),
+    )
+    .await;
     if j.sha256.is_empty() {
         let (bytes, hash) = source_info(j).await?;
         ensure!(bytes > 0, "SQL staging file is empty");
@@ -947,7 +1012,12 @@ async fn upload(
         )?;
         j.uploaded = true;
         store(j)?;
-        Ok(BackupStats {bytes:j.bytes,stored_bytes:j.bytes,uploaded_bytes:j.bytes,..Default::default()})
+        Ok(BackupStats {
+            bytes: j.bytes,
+            stored_bytes: j.bytes,
+            uploaded_bytes: j.bytes,
+            ..Default::default()
+        })
     }
 }
 async fn finish(j: &Journal) -> anyhow::Result<()> {
@@ -1001,10 +1071,16 @@ async fn one(
     let _guard = gate.lock().await;
     if let Some(mut journal) = load::<Journal>(&journal_path(&connection.id, database))? {
         ensure!(journal.version==1&&journal.job_id==job,"An unresolved backup for this database belongs to another job; retry that job before creating more backups");
-        validate_refresh_source(connection,&journal.source)?;
-        journal.run_id=crate::backup::running_snapshot().iter().find(|r|r.job_id==job).map(|r|r.run_id.clone());store(&journal)?;
+        validate_refresh_source(connection, &journal.source)?;
+        journal.run_id = crate::backup::running_snapshot()
+            .iter()
+            .find(|r| r.job_id == job)
+            .map(|r| r.run_id.clone());
+        store(&journal)?;
         let mut failed_without_completion = false;
-        if journal.meta.is_none() && (journal.known_failed||connection.recovery_policy.retry_full_after_failure) {
+        if journal.meta.is_none()
+            && (journal.known_failed || connection.recovery_policy.retry_full_after_failure)
+        {
             let target = recovery_target(connection, &journal.source);
             let mut client = connect_target(connection, password, &target).await?;
             let (meta, active) = read_meta(&mut client, &journal).await?;
@@ -1013,8 +1089,14 @@ async fn one(
                 journal.meta = Some(meta);
                 store(&journal)?;
             } else {
-                let (again,active)=read_meta(&mut client,&journal).await?;ensure!(!active,"The previous SQL operation became active");
-                if let Some(meta)=again{journal.meta=Some(meta);store(&journal)?;}else{failed_without_completion = true;}
+                let (again, active) = read_meta(&mut client, &journal).await?;
+                ensure!(!active, "The previous SQL operation became active");
+                if let Some(meta) = again {
+                    journal.meta = Some(meta);
+                    store(&journal)?;
+                } else {
+                    failed_without_completion = true;
+                }
             }
         }
         if failed_without_completion {
@@ -1220,11 +1302,26 @@ async fn create_and_upload(
         sha256: String::new(),
         uploaded: false,
         known_failed: false,
-        run_id:crate::backup::running_snapshot().iter().find(|r|r.job_id==job).map(|r|r.run_id.clone()),cancelled:false,origin:"staging".into(),
+        run_id: crate::backup::running_snapshot()
+            .iter()
+            .find(|r| r.job_id == job)
+            .map(|r| r.run_id.clone()),
+        cancelled: false,
+        origin: "staging".into(),
     };
     let command_timeout = super::settings::timeout(connection.backup_timeout_seconds)?;
     store(&journal)?;
-    crate::backup::report_sql_phase(events,job,database,"backup",format!("SQL staging {:?} backup of [{database}] on {} (operation {})",kind,journal.source.server,journal.operation)).await;
+    crate::backup::report_sql_phase(
+        events,
+        job,
+        database,
+        "backup",
+        format!(
+            "SQL staging {:?} backup of [{database}] on {} (operation {})",
+            kind, journal.source.server, journal.operation
+        ),
+    )
+    .await;
     tokio::select! {r=issue(connection,password,&mut journal,&mut client,command_timeout,events)=>r?,_=cancel.cancelled()=>anyhow::bail!("SQL operation cancelled; its journal was preserved for reconciliation before any further backup")};
 
     let stats = upload(&mut journal, crypt, compress, events, cancel).await?;
@@ -1258,7 +1355,24 @@ pub async fn backup_job(
         if cancel.is_cancelled() {
             anyhow::bail!("Cancelled; completed pending backups are preserved");
         }
-        let attempt=||async {one(&connection,password.as_deref(),database,plan,run,server,backup_id,job,folder,crypt.clone(),compress,events,cancel).await};
+        let attempt = || async {
+            one(
+                &connection,
+                password.as_deref(),
+                database,
+                plan,
+                run,
+                server,
+                backup_id,
+                job,
+                folder,
+                crypt.clone(),
+                compress,
+                events,
+                cancel,
+            )
+            .await
+        };
         let result=crate::jobpause::pauses().database(job,database,async {
             match attempt().await {
                 Ok(stats)=>Ok(Some(stats)),
@@ -1270,8 +1384,7 @@ pub async fn backup_job(
                 Err(error)=>Err(error),
             }
         }).await;
-        match result
-        {
+        match result {
             Ok(Some(stats)) => {
                 completed += 1;
                 total.chunks += stats.chunks;
@@ -1281,9 +1394,11 @@ pub async fn backup_job(
                 total.uploaded_bytes += stats.uploaded_bytes;
                 total.stored_bytes += stats.stored_bytes;
             }
-            Ok(None)=>{},
+            Ok(None) => {}
             Err(e) => {
-                if crate::jobpause::is_paused(&e){return Err(e);}
+                if crate::jobpause::is_paused(&e) {
+                    return Err(e);
+                }
                 let message = format!("ERROR [{database}]: {e:#}");
                 let _ = events
                     .send(Reply::Log {

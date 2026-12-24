@@ -485,15 +485,32 @@ fn install_directory() -> anyhow::Result<PathBuf> {
     }
     Ok(directory)
 }
-fn describe_blockers(active:&[pbsgui_ipc::RunningJob],restore:bool)->Vec<String> {
-    let mut reasons:Vec<String>=active.iter().map(|run|format!("{} is running: {}",run.name.as_deref().unwrap_or(&run.job_id),run.message)).collect();
-    if restore {reasons.push("an application configuration restore is staged; restart the engine to apply it".into());}
+fn describe_blockers(active: &[pbsgui_ipc::RunningJob], restore: bool) -> Vec<String> {
+    let mut reasons: Vec<String> = active
+        .iter()
+        .map(|run| {
+            format!(
+                "{} is running: {}",
+                run.name.as_deref().unwrap_or(&run.job_id),
+                run.message
+            )
+        })
+        .collect();
+    if restore {
+        reasons.push(
+            "an application configuration restore is staged; restart the engine to apply it".into(),
+        );
+    }
     reasons
 }
-fn installation_blockers()->Vec<String> {
-    {let mut active=crate::backup::running_snapshot();active.extend(crate::tasks::running());describe_blockers(&active,crate::configuration::restore_pending())}
+fn installation_blockers() -> Vec<String> {
+    {
+        let mut active = crate::backup::running_snapshot();
+        active.extend(crate::tasks::running());
+        describe_blockers(&active, crate::configuration::restore_pending())
+    }
 }
-fn describe_pending_recovery(pending:&[Value])->Vec<String> {
+fn describe_pending_recovery(pending: &[Value]) -> Vec<String> {
     pending.iter().map(|operation|format!("SQL backup {} (job {}, operation {}) awaits {}. Staged files and recovery records are preserved across updates; resume the job afterward.",operation["database"].as_str().unwrap_or("unknown"),operation["job_id"].as_str().unwrap_or("unknown"),operation["operation"].as_str().unwrap_or("unknown"),if operation["completed"]==true {"upload/confirmation"}else{"SQL completion verification"})).collect()
 }
 
@@ -525,8 +542,12 @@ async fn install_inner(
             "Update deferred: installation settings or maintenance window changed"
         );
     }
-    let blockers=installation_blockers();
-    ensure!(blockers.is_empty(),"Update deferred: {}. Wait for active operations to finish before installing.",blockers.join("; "));
+    let blockers = installation_blockers();
+    ensure!(
+        blockers.is_empty(),
+        "Update deferred: {}. Wait for active operations to finish before installing.",
+        blockers.join("; ")
+    );
     let install_directory = install_directory()?;
     let release = state
         .available
@@ -653,14 +674,20 @@ pub fn status() -> anyhow::Result<Value> {
         state.downloaded_sha256 = None;
     }
     let support = install_directory();
-    let blockers=installation_blockers();
+    let blockers = installation_blockers();
     // Pending journals are recovery data, not active work. Inspection errors are
     // informational too; installing never rewrites or removes recovery data.
     let recovery_notes=crate::sql::native::pending().map(|pending|describe_pending_recovery(&pending))
         .unwrap_or_else(|error|vec![format!("Could not inspect pending SQL recovery: {error:#}. Recovery files are preserved; review them after updating.")]);
-    let message=if blockers.is_empty()&&!state.installing&&state.message.starts_with("Update deferred:")&&state.message.contains("SQL") {
+    let message = if blockers.is_empty()
+        && !state.installing
+        && state.message.starts_with("Update deferred:")
+        && state.message.contains("SQL")
+    {
         "Pending SQL recovery does not block installation while idle. Staged files and recovery records are preserved."
-    } else {&state.message};
+    } else {
+        &state.message
+    };
     Ok(
         json!({"repository":format!("https://github.com/{}",settings.repository),"current_version":current(),"current_changelog":version(current()).map(|v|format!("https://github.com/{}/releases/tag/v{v}",settings.repository)),"settings":settings,
         "server_time":Timestamp::now().to_zoned_datetime(TimeZone::system()).to_string(),"available":state.available,

@@ -66,4 +66,31 @@ fn first_run_has_elapsed_feedback_without_fabricating_an_estimate() {
     assert!(view["timing"]["average_seconds"].is_null());
 }
 
-#[test]fn phase_estimates_compare_only_the_same_phase_in_successful_matching_runs(){let mut good=record("prior","sql_full","same",100,true,true);good.timing.as_mut().unwrap().phases=vec![pbsgui_ipc::JobPhaseTiming{key:"db:backup".into(),name:"Backup".into(),seconds:70},pbsgui_ipc::JobPhaseTiming{key:"db:upload".into(),name:"Upload".into(),seconds:20}];let mut failed=good.clone();failed.timing.as_mut().unwrap().success=false;failed.timing.as_mut().unwrap().phases[0].seconds=900;let mut view=json!({"run_id":"current","started":100,"running":true,"backup_kind":"sql_full","workload_key":"same","phase":{"key":"db:backup","started":110,"index":2,"total":5}});enrich(&mut view,&[good,failed],150);assert_eq!(view["timing"]["average_seconds"],100);assert_eq!(view["phase"]["average_seconds"],70);assert_eq!(view["phase"]["elapsed_seconds"],40);assert_eq!(view["phase"]["estimate_samples"],1);view["phase"]["key"]="new-phase".into();enrich(&mut view,&[],150);assert!(view["phase"]["average_seconds"].is_null());}
+#[test]
+fn phase_estimates_compare_only_the_same_phase_in_successful_matching_runs() {
+    let mut good = record("prior", "sql_full", "same", 100, true, true);
+    good.timing.as_mut().unwrap().phases = vec![
+        pbsgui_ipc::JobPhaseTiming {
+            key: "db:backup".into(),
+            name: "Backup".into(),
+            seconds: 70,
+        },
+        pbsgui_ipc::JobPhaseTiming {
+            key: "db:upload".into(),
+            name: "Upload".into(),
+            seconds: 20,
+        },
+    ];
+    let mut failed = good.clone();
+    failed.timing.as_mut().unwrap().success = false;
+    failed.timing.as_mut().unwrap().phases[0].seconds = 900;
+    let mut view = json!({"run_id":"current","started":100,"running":true,"backup_kind":"sql_full","workload_key":"same","phase":{"key":"db:backup","started":110,"index":2,"total":5}});
+    enrich(&mut view, &[good, failed], 150);
+    assert_eq!(view["timing"]["average_seconds"], 100);
+    assert_eq!(view["phase"]["average_seconds"], 70);
+    assert_eq!(view["phase"]["elapsed_seconds"], 40);
+    assert_eq!(view["phase"]["estimate_samples"], 1);
+    view["phase"]["key"] = "new-phase".into();
+    enrich(&mut view, &[], 150);
+    assert!(view["phase"]["average_seconds"].is_null());
+}

@@ -146,14 +146,18 @@ fn service_enrollment_requires_admin_while_config_can_manage_setup_and_readonly_
     assert!(allowed(UserRole::Config, &configure));
     assert!(!allowed(UserRole::ReadOnly, &configure));
     assert!(allowed(UserRole::ReadOnly, &status));
-    let update=Request::UpdateRelayAgent{name:"db01".into()};
-    assert!(allowed(UserRole::Admin,&update));
-    assert!(!allowed(UserRole::Config,&update));
-    assert!(!allowed(UserRole::ReadOnly,&update));
-    let status= Request::GetRemoteServiceInstall{id:"fixture".into()};
-    assert!(allowed(UserRole::Admin,&status));
-    assert!(!allowed(UserRole::Config,&status));
-    assert!(!allowed(UserRole::ReadOnly,&status));
+    let update = Request::UpdateRelayAgent {
+        name: "db01".into(),
+    };
+    assert!(allowed(UserRole::Admin, &update));
+    assert!(!allowed(UserRole::Config, &update));
+    assert!(!allowed(UserRole::ReadOnly, &update));
+    let status = Request::GetRemoteServiceInstall {
+        id: "fixture".into(),
+    };
+    assert!(allowed(UserRole::Admin, &status));
+    assert!(!allowed(UserRole::Config, &status));
+    assert!(!allowed(UserRole::ReadOnly, &status));
 }
 use tokio::io::{AsyncBufReadExt, BufReader};
 struct Fixture {
@@ -502,32 +506,85 @@ fn integration_management_requires_configuration_and_user_access_requires_admin(
     assert!(!super::allowed(UserRole::ReadOnly, &request));
 }
 
-
 #[test]
 fn metadata_repair_is_admin_only_but_run_output_is_readable() {
-    let repair=Request::RepairSqlMetadata {refresh_pending:false,connection_id:"saved".into(),provision:None,preview_token:None,confirmed:false};
-    assert!(allowed(UserRole::Admin,&repair));assert!(!allowed(UserRole::Config,&repair));assert!(!allowed(UserRole::ReadOnly,&repair));
-    assert!(allowed(UserRole::ReadOnly,&Request::GetJobRunLog {job_id:"job".into(),run_id:None,after:0}));
+    let repair = Request::RepairSqlMetadata {
+        refresh_pending: false,
+        connection_id: "saved".into(),
+        provision: None,
+        preview_token: None,
+        confirmed: false,
+    };
+    assert!(allowed(UserRole::Admin, &repair));
+    assert!(!allowed(UserRole::Config, &repair));
+    assert!(!allowed(UserRole::ReadOnly, &repair));
+    assert!(allowed(
+        UserRole::ReadOnly,
+        &Request::GetJobRunLog {
+            job_id: "job".into(),
+            run_id: None,
+            after: 0
+        }
+    ));
 }
 
 #[test]
 fn interrupted_sql_reconciliation_is_admin_only() {
- let request=Request::ReconcileSqlPending {connection_id:"connection".into(),operation:uuid::Uuid::new_v4().to_string(),provision:None,preview_token:None,confirmed:false};
- assert!(allowed(UserRole::Admin,&request));assert!(!allowed(UserRole::Config,&request));assert!(!allowed(UserRole::ReadOnly,&request));
+    let request = Request::ReconcileSqlPending {
+        connection_id: "connection".into(),
+        operation: uuid::Uuid::new_v4().to_string(),
+        provision: None,
+        preview_token: None,
+        confirmed: false,
+    };
+    assert!(allowed(UserRole::Admin, &request));
+    assert!(!allowed(UserRole::Config, &request));
+    assert!(!allowed(UserRole::ReadOnly, &request));
 }
 
 #[test]
-fn resetting_job_backups_is_admin_only() {let request=Request::ResetJobBackups{job_id:"job".into(),preview_token:None,confirmation:None};assert!(allowed(UserRole::Admin,&request));assert!(!allowed(UserRole::Config,&request));assert!(!allowed(UserRole::ReadOnly,&request));}
+fn resetting_job_backups_is_admin_only() {
+    let request = Request::ResetJobBackups {
+        job_id: "job".into(),
+        preview_token: None,
+        confirmation: None,
+    };
+    assert!(allowed(UserRole::Admin, &request));
+    assert!(!allowed(UserRole::Config, &request));
+    assert!(!allowed(UserRole::ReadOnly, &request));
+}
 
 #[test]
 fn logging_preferences_forwarding_and_purge_are_admin_only() {
- for request in [Request::GetLogging,Request::SaveLogging{settings:serde_json::json!({})},Request::TestSyslog{settings:serde_json::json!({})},Request::CleanupLogs{job_id:None,purge_all:true,confirmation:Some("CONFIRM".into())}] {
-  assert!(allowed(UserRole::Admin,&request));assert!(!allowed(UserRole::Config,&request));assert!(!allowed(UserRole::ReadOnly,&request));
- }
+    for request in [
+        Request::GetLogging,
+        Request::SaveLogging {
+            settings: serde_json::json!({}),
+        },
+        Request::TestSyslog {
+            settings: serde_json::json!({}),
+        },
+        Request::CleanupLogs {
+            job_id: None,
+            purge_all: true,
+            confirmation: Some("CONFIRM".into()),
+        },
+    ] {
+        assert!(allowed(UserRole::Admin, &request));
+        assert!(!allowed(UserRole::Config, &request));
+        assert!(!allowed(UserRole::ReadOnly, &request));
+    }
 }
 
 #[test]
-fn pause_and_resume_require_admin_but_pause_status_is_readable(){
- for request in [Request::PauseJob{id:"job".into()},Request::ResumeJob{id:"job".into()}]{assert!(allowed(UserRole::Admin,&request));assert!(!allowed(UserRole::Config,&request));assert!(!allowed(UserRole::ReadOnly,&request));}
- assert!(allowed(UserRole::ReadOnly,&Request::GetJobPauses));
+fn pause_and_resume_require_admin_but_pause_status_is_readable() {
+    for request in [
+        Request::PauseJob { id: "job".into() },
+        Request::ResumeJob { id: "job".into() },
+    ] {
+        assert!(allowed(UserRole::Admin, &request));
+        assert!(!allowed(UserRole::Config, &request));
+        assert!(!allowed(UserRole::ReadOnly, &request));
+    }
+    assert!(allowed(UserRole::ReadOnly, &Request::GetJobPauses));
 }

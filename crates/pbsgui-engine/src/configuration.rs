@@ -32,7 +32,9 @@ pub fn writes_configuration(request: &pbsgui_ipc::Request) -> bool {
             | RepairSqlMetadata { .. }
             | ReconcileSqlPending { .. }
             | ResetJobBackups { .. }
-            | SaveLogging { .. } | PauseJob{..} | ResumeJob{..}
+            | SaveLogging { .. }
+            | PauseJob { .. }
+            | ResumeJob { .. }
             | JoinProxmox { .. }
             | TrustProxmoxCertificate { .. }
             | SetProxmoxRole { .. }

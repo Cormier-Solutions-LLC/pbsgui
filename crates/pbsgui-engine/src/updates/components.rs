@@ -105,7 +105,7 @@ async fn extract_cli(package: &Path, temporary: &Path) -> anyhow::Result<Vec<u8>
     command
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
         .env("PBSGUI_CLI_PACKAGE", package)
-        .env("PBSGUI_CLI_OUTPUT", &temporary)
+        .env("PBSGUI_CLI_OUTPUT", temporary)
         .kill_on_drop(true);
     #[cfg(windows)]
     command.creation_flags(0x08000000);
@@ -115,11 +115,11 @@ async fn extract_cli(package: &Path, temporary: &Path) -> anyhow::Result<Vec<u8>
         _ => false,
     };
     if !valid {
-        let _ = std::fs::remove_file(&temporary);
+        let _ = std::fs::remove_file(temporary);
         anyhow::bail!("Could not extract the matching CLI executable; no installed files changed")
     }
-    let content = std::fs::read(&temporary)?;
-    let _ = std::fs::remove_file(&temporary);
+    let content = std::fs::read(temporary)?;
+    let _ = std::fs::remove_file(temporary);
     ensure!(
         content.len() <= 64 * 1024 * 1024 && content.starts_with(b"MZ"),
         "Invalid Windows CLI executable"
@@ -151,19 +151,19 @@ fn install_file(source: &Path, target: &Path, expected: &str) -> anyhow::Result<
     let mut file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
-        .open(&target)?;
+        .open(target)?;
     let result = (|| -> anyhow::Result<()> {
         std::io::copy(&mut std::fs::File::open(source)?, &mut file)?;
         file.sync_all()?;
         ensure!(
-            file_hash(&target)? == expected,
+            file_hash(target)? == expected,
             "Installed CLI verification failed"
         );
         Ok(())
     })();
     drop(file);
     if let Err(error) = result {
-        let _ = std::fs::remove_file(&target);
+        let _ = std::fs::remove_file(target);
         return Err(error);
     }
     Ok(())

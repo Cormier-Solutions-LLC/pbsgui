@@ -257,7 +257,19 @@ pub use windows_impl::{
 
 #[cfg(not(windows))]
 #[allow(clippy::too_many_arguments)]
-pub async fn restore_planned(_: &pbsgui_ipc::SqlConnection,_:Option<&str>,_:&str,_:Vec<(bool,SessionParams,String)>,_:Option<CryptConfig>,_:&[crate::sql::backupmeta::SqlBackupFile],_:Option<i64>,_:&tokio::sync::mpsc::Sender<pbsgui_ipc::Reply>,_:&str)->anyhow::Result<()> {anyhow::bail!("VDI restore requires a Windows SQL host or compatible relay")}
+pub async fn restore_planned(
+    _: &pbsgui_ipc::SqlConnection,
+    _: Option<&str>,
+    _: &str,
+    _: Vec<(bool, SessionParams, String)>,
+    _: Option<CryptConfig>,
+    _: &[crate::sql::backupmeta::SqlBackupFile],
+    _: Option<i64>,
+    _: &tokio::sync::mpsc::Sender<pbsgui_ipc::Reply>,
+    _: &str,
+) -> anyhow::Result<()> {
+    anyhow::bail!("VDI restore requires a Windows SQL host or compatible relay")
+}
 
 #[cfg(windows)]
 mod windows_impl {
@@ -640,13 +652,31 @@ mod windows_impl {
     where
         F: FnOnce(&str) -> String,
     {
-        restore_one_streamed_with_timeout(client,instance,relay_agent,pbs,archive,crypt,Some(std::time::Duration::from_secs(30)),make_sql).await
+        restore_one_streamed_with_timeout(
+            client,
+            instance,
+            relay_agent,
+            pbs,
+            archive,
+            crypt,
+            Some(std::time::Duration::from_secs(30)),
+            make_sql,
+        )
+        .await
     }
     #[allow(clippy::too_many_arguments)]
     async fn restore_one_streamed_with_timeout<F>(
-        client:&mut SqlClient,instance:Option<String>,relay_agent:Option<&str>,pbs:&SessionParams,
-        archive:&str,crypt:Option<&CryptConfig>,command_timeout:Option<std::time::Duration>,make_sql:F,
-    )->anyhow::Result<()> where F:FnOnce(&str)->String,
+        client: &mut SqlClient,
+        instance: Option<String>,
+        relay_agent: Option<&str>,
+        pbs: &SessionParams,
+        archive: &str,
+        crypt: Option<&CryptConfig>,
+        command_timeout: Option<std::time::Duration>,
+        make_sql: F,
+    ) -> anyhow::Result<()>
+    where
+        F: FnOnce(&str) -> String,
     {
         let set_name = format!("pbsgui-{}", Uuid::new_v4());
 
@@ -733,15 +763,18 @@ mod windows_impl {
         // Issue the RESTORE; it reads from the device, which the download feeds.
         let sql = make_sql(&set_name);
         let restore_result: anyhow::Result<()> = async {
-            client.simple_query_with_timeout(sql,command_timeout).await?;
+            client
+                .simple_query_with_timeout(sql, command_timeout)
+                .await?;
             Ok(())
         }
         .await;
 
-        if let Err(error)=restore_result {
+        if let Err(error) = restore_result {
             download.abort();
-            let _=tokio::time::timeout(std::time::Duration::from_secs(30),device).await;
-            return Err(error.context("The RESTORE statement failed; source and device cleanup was requested"));
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(30), device).await;
+            return Err(error
+                .context("The RESTORE statement failed; source and device cleanup was requested"));
         }
         let download_result = download.await;
         let device_result = device.await;
@@ -902,16 +935,56 @@ mod windows_impl {
     /// Read the backup's file list via `RESTORE FILELISTONLY` over VDI.
     #[allow(clippy::too_many_arguments)]
     pub async fn restore_planned(
-        connection:&pbsgui_ipc::SqlConnection,password:Option<&str>,target_database:&str,
-        steps:Vec<(bool,SessionParams,String)>,crypt:Option<CryptConfig>,files:&[crate::sql::backupmeta::SqlBackupFile],
-        target_unix:Option<i64>,events:&tokio::sync::mpsc::Sender<pbsgui_ipc::Reply>,task:&str,
-    )->anyhow::Result<()> {
-        anyhow::ensure!(!steps.is_empty()&&!steps[0].0,"A reviewed full backup is required before log replay");
-        let mut client=probe::connect(&connection.server,connection.port,&connection.auth,password,connection.trust_server_certificate.as_ref()).await?;
-        let target=crate::sql::provision::ident(target_database);
-        let moves=files.iter().map(|f|format!(", MOVE {} TO {}",crate::sql::provision::literal(&f.logical),crate::sql::provision::literal(&f.physical))).collect::<String>();
-        let stopat=if let Some(unix)=target_unix{let offset=client.simple_query("SELECT DATEDIFF(MINUTE,GETUTCDATE(),GETDATE())").await?.into_row().await?.and_then(|r|r.get::<i32,_>(0)).context("SQL server time offset is unavailable")?;Some(jiff::Timestamp::from_second(unix+i64::from(offset)*60)?.strftime("%Y-%m-%dT%H:%M:%S").to_string())}else{None};
-        let timeout=crate::sql::settings::timeout(connection.backup_timeout_seconds)?;
+        connection: &pbsgui_ipc::SqlConnection,
+        password: Option<&str>,
+        target_database: &str,
+        steps: Vec<(bool, SessionParams, String)>,
+        crypt: Option<CryptConfig>,
+        files: &[crate::sql::backupmeta::SqlBackupFile],
+        target_unix: Option<i64>,
+        events: &tokio::sync::mpsc::Sender<pbsgui_ipc::Reply>,
+        task: &str,
+    ) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            !steps.is_empty() && !steps[0].0,
+            "A reviewed full backup is required before log replay"
+        );
+        let mut client = probe::connect(
+            &connection.server,
+            connection.port,
+            &connection.auth,
+            password,
+            connection.trust_server_certificate.as_ref(),
+        )
+        .await?;
+        let target = crate::sql::provision::ident(target_database);
+        let moves = files
+            .iter()
+            .map(|f| {
+                format!(
+                    ", MOVE {} TO {}",
+                    crate::sql::provision::literal(&f.logical),
+                    crate::sql::provision::literal(&f.physical)
+                )
+            })
+            .collect::<String>();
+        let stopat = if let Some(unix) = target_unix {
+            let offset = client
+                .simple_query("SELECT DATEDIFF(MINUTE,GETUTCDATE(),GETDATE())")
+                .await?
+                .into_row()
+                .await?
+                .and_then(|r| r.get::<i32, _>(0))
+                .context("SQL server time offset is unavailable")?;
+            Some(
+                jiff::Timestamp::from_second(unix + i64::from(offset) * 60)?
+                    .strftime("%Y-%m-%dT%H:%M:%S")
+                    .to_string(),
+            )
+        } else {
+            None
+        };
+        let timeout = crate::sql::settings::timeout(connection.backup_timeout_seconds)?;
         let result=async {
             for (index,(is_log,pbs,archive)) in steps.iter().enumerate(){
                 let key=format!("restore_{index}");let label=if index==0{"Restoring the full backup".to_owned()}else{format!("Replaying transaction log {index}/{}",steps.len()-1)};
@@ -924,7 +997,9 @@ mod windows_impl {
             }
             if stopat.is_some(){client.simple_query_with_timeout(format!("RESTORE DATABASE {target} WITH RECOVERY,RESTRICTED_USER"),timeout).await?;}
             Ok::<_,anyhow::Error>(())
-        }.await;client.clear_info_handler();result
+        }.await;
+        client.clear_info_handler();
+        result
     }
 
     /// Read the backup's file list via `RESTORE FILELISTONLY` over VDI.
