@@ -5,17 +5,12 @@ This fork adds a standalone web interface, a complete terminal interface and
 repeatable operational validation for headless Windows Server Core use.
 
 **These changes are on [{{branch}}]({{repo}}/tree/{{branch}})** and the fork's
-`main` branch. [Cormier Core 15]({{repo}}/releases/tag/v0.0.1)
-repairs installer extraction and local administration, persists Proxmox trust
-updates, and adds encrypted application configuration backup/recovery. It includes
-Core 14 SQL provisioning and replica prompts.
-It includes Core 13's Proxmox VE sign-in, access-group membership, role mappings
-and one-use local admin recovery, Core 12's separate SQL-host backup service package,
-management from PBSGui and same-port HTTP-to-HTTPS redirects, plus Core 11's
-firewall ownership protection and the earlier guided PBS setup, local sign-in
-roles, native SQL backup staging and minimum-credential setup tools.
-Use a release package or workflow artifact that matches the source revision you
-intend to test; installers include the full fork version in their filenames.
+`main` branch. [Release candidates]({{repo}}/releases) use 0.4.0-cs.rc.N.
+The current interface shares tabbed Settings and modal setup in desktop and web,
+including listener, firewall and certificate controls. Notifications, provider
+integrations, application configuration backups, automatic updates and user grids
+are managed in Settings. SQL setup offers VDI with optional SQL staging fallback.
+Use the package matching the source revision you intend to install.
 
 | Guide | Contents |
 | --- | --- |

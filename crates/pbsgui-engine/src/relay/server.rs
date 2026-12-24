@@ -293,7 +293,6 @@ impl RelayServer {
     /// over its byte stream (feed it to the PBS uploader). The caller issues
     /// the BACKUP statement itself once this returns; `set_name` is the VDI
     /// device set the statement must name.
-    #[cfg(test)]
     pub async fn backup_stream(
         &self,
         agent: &str,
@@ -495,6 +494,20 @@ pub struct RelayRead {
     verdict: Option<bool>,
 }
 
+impl RelayRead {
+    pub(crate) fn from_device(
+        rx: mpsc::Receiver<Vec<u8>>,
+        done: std::sync::mpsc::Receiver<bool>,
+    ) -> Self {
+        Self {
+            rx,
+            done,
+            buf: Vec::new(),
+            pos: 0,
+            verdict: None,
+        }
+    }
+}
 impl Read for RelayRead {
     fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
         while self.pos >= self.buf.len() {

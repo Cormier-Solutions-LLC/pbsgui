@@ -75,6 +75,7 @@ main.content { flex: 1; overflow: auto; width: 100%; max-width: 1600px; margin-i
 .cui-editor-card button { margin-top: auto; }
 .job-actions { flex-wrap: wrap; }
 .cui-wizard-progress { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 20px; }
+#sqlw-progress { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
 .cui-wizard-progress button { white-space: normal; }
 .cui-wizard-progress [aria-current="step"] { border-color: var(--accent); color: var(--accent); }
 .cui-wizard-actions { position: sticky; bottom: -20px; padding: 16px 0; margin-bottom: -20px; background: var(--panel); border-top: 1px solid var(--border); }

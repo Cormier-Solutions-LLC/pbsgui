@@ -409,11 +409,32 @@ pub enum SqlAuth {
     AzureAd { username: String },
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SqlBackupMethod {
+    #[default]
+    #[serde(alias = "native")]
+    Staging,
+    Vdi,
+}
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+impl SqlBackupMethod {
+    pub fn is_staging(&self) -> bool {
+        matches!(self, Self::Staging)
+    }
+}
+
 /// A saved SQL Server connection (managed in the SQL Servers tab). Any password
 /// is stored separately under `sql:<id>` in the credential store; `Integrated`
 /// auth needs none.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SqlConnection {
+    #[serde(default, skip_serializing_if = "SqlBackupMethod::is_staging")]
+    pub backup_method: SqlBackupMethod,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub fallback_to_staging: bool,
     /// None inherits the global SQL backup timeout; zero disables the bound.
     #[serde(default)]
     pub backup_timeout_seconds: Option<u32>,

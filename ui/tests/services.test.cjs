@@ -27,7 +27,7 @@ test("enrollment produces a private download without exposing the credential in 
  assert.equal(f.blobs.length,1);assert.match(await f.blobs[0].text(),/PRIVATE-FIXTURE-TOKEN/);
  assert.doesNotMatch(f.el("services-status").textContent,/PRIVATE-FIXTURE-TOKEN/);
  assert.equal(f.el("services-download").children[0].download,"db01-enrollment.json");
- assert.match(f.el("services-installer").href,/pbsgui-service_0\.4\.0-cormier-core\.12_x64-setup\.exe$/);
+ assert.match(f.el("services-installer").href,/pbsgui-service_0\.4\.0-cs.rc\.12_x64-setup\.exe$/);
 });
 test("read-only can view service identities while Config saves only selected discovered writers",async()=>{
  for(const role of ["read_only","config"]){

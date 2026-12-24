@@ -36,6 +36,8 @@ jobs:
         run: |
           $short=$env:GITHUB_SHA.Substring(0,7)
           $base=(Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $numeric=($base -split '-')[0]
+          '{"version":"' + $numeric + '"}' | Out-File -FilePath build-version.json -Encoding ascii
           "PBSGUI_BUILD=$base-headless.$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT-g$short" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "PBSGUI_VERSION=$base" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Lint engine and interfaces
@@ -69,7 +71,7 @@ jobs:
           foreach ($binary in @('pbsgui-engine', 'pbsgui-web', 'pbsgui-config', 'pbsgui-cli')) {
             Copy-Item "target/release/$binary.exe" "src-tauri/binaries/$binary-x86_64-pc-windows-msvc.exe"
           }
-          ./.github/tools/node_modules/.bin/tauri build --config src-tauri/engine-sidecar.conf.json --config src-tauri/webview-online.conf.json
+          ./.github/tools/node_modules/.bin/tauri build --config src-tauri/engine-sidecar.conf.json --config build-version.json --config src-tauri/webview-online.conf.json
           if ($LASTEXITCODE -ne 0) { throw 'Selectable installer build failed.' }
           ./scripts/Test-NsisPayload.ps1
           $short=$env:GITHUB_SHA.Substring(0,7)
