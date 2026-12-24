@@ -274,6 +274,10 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
         Request::AuthStatus
         | Request::GetUpdates
         | Request::SaveUpdateSettings { .. }
+        | Request::GetCliComponent
+        | Request::PrepareCliComponent
+        | Request::InstallCliComponent
+        | Request::DownloadAndInstallUpdate
         | Request::GetEngineControl
         | Request::RestartEngine { .. }
         | Request::CheckUpdates
@@ -312,6 +316,15 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
             let _ = responder.send(&Reply::Pong).await;
         }
 
+        Request::GetJobHistory { job_id } => {
+            let reply = store
+                .history(&job_id)
+                .map(|runs| Reply::JobHistory { runs })
+                .unwrap_or_else(|e| Reply::Error {
+                    message: format!("{e:#}"),
+                });
+            let _ = responder.send(&reply).await;
+        }
         Request::ListJobs => {
             let reply = match store.load_error() {
                 Some(e) => Reply::Error {
@@ -2223,6 +2236,7 @@ async fn run_job(store: Arc<JobStore>, id: String, mut responder: Responder) {
         }
     };
     let _ = store.record_run(&id, unix_now(), status);
+    crate::updates::jobs_completed();
     // Refresh the metrics textfile (no-op unless textfile mode is on).
     metrics::write_textfile(&store);
     let _ = responder.send(&Reply::Finished { success, message }).await;

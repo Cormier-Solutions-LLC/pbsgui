@@ -421,6 +421,10 @@ impl Auth {
             None
         };
         let reply = match request {
+            Request::GetCliComponent => crate::updates::components::status().map(|view|Reply::EngineControl{view}),
+            Request::PrepareCliComponent => crate::updates::components::prepare().await.map(|view|Reply::EngineControl{view}),
+            Request::InstallCliComponent => crate::updates::components::install().await.map(|view|Reply::EngineControl{view}),
+            Request::DownloadAndInstallUpdate => crate::updates::action("download_install").await.map(|view|Reply::Updates{view}),
             Request::GetEngineControl => Ok(Reply::EngineControl {view:crate::engine_control::status()}),
             Request::RestartEngine {confirmed} => crate::engine_control::restart(confirmed).await.map(|view|Reply::EngineControl{view}),
             Request::GetUpdates => crate::updates::status().map(|view| Reply::Updates { view }),
@@ -522,6 +526,10 @@ fn allowed(role: UserRole, request: &Request) -> bool {
             | Request::InstallUpdate
             | Request::SaveTlsSettings { .. }
             | Request::SaveSqlBackupSettings { .. }
+            | Request::DownloadAndInstallUpdate
+            | Request::GetCliComponent
+            | Request::PrepareCliComponent
+            | Request::InstallCliComponent
             | Request::RestartEngine { .. }
             | Request::GetProxmoxAuth
             | Request::PreviewProxmoxCertificate { .. }
@@ -556,6 +564,7 @@ fn allowed(role: UserRole, request: &Request) -> bool {
             | Request::AuthLogout
             | Request::ChangePassword { .. }
             | Request::ListJobs
+            | Request::GetJobHistory { .. }
             | Request::ListRunning
             | Request::ListSnapshots { .. }
             | Request::ListFiles { .. }

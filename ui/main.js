@@ -290,7 +290,7 @@ async function loadJobs() {
       '<div class="job-card-main">' +
       '<div class="job-card-top">' +
       '<span class="status-dot"></span>' +
-      `<span class="job-name">${escapeHtml(job.name)}</span>` +
+      `<button class="job-name job-details-trigger" type="button" aria-label="View ${escapeHtml(job.name)} details and history">${escapeHtml(job.name)}</button>` +
       `<span class="chip chip-${cls}">${chip}</span>` +
       '<span class="spacer"></span>' +
       jobBadges(job) +
@@ -322,6 +322,7 @@ async function loadJobs() {
       mkbtn("Edit", "", () => openEditor(job)),
       mkbtn("Delete", "", () => deleteJob(job)),
     );
+    card.addEventListener("click",event=>{if(!event.target.closest(".job-actions"))window.JobDetails?.open(job);});
     list.append(card);
 
     // Lazily fill the size-over-time sparkline so the list paints immediately.
@@ -841,7 +842,9 @@ async function openEditor(job) {
   fillTimedSchedule(s, "f-daily-time", "f-weekdays", "f-mday");
   updateScheduleFields();
   showWizStep(0);
-  showView("editor");
+  showView("jobs");
+  el("editor").classList.remove("hidden");
+  window.FormDialogs?.open("editor");
 }
 
 function gatherSchedule() {
@@ -946,7 +949,7 @@ async function saveJob() {
   } else if (!job.destination.path) {
     return alert("Folder path is required");
   }
-  if (["files","configuration"].includes(job.source.type) && job.destination.type === "folder") {
+  if (job.source.type === "files" && job.destination.type === "folder") {
     return alert("Backing up files to a folder is not supported yet; choose PBS.");
   }
   try {
@@ -2538,7 +2541,8 @@ async function saveNotifications(e) {
   } catch (err) {
     return alert("save failed: " + err);
   }
-  loadNotifications();
+  await loadNotifications();
+  window.SettingsEditors?.saved("notify-form");
 }
 
 async function testNotificationChannel(channel) {
@@ -2586,7 +2590,8 @@ async function saveMetrics(e) {
   } catch (err) {
     return alert("save failed: " + err);
   }
-  loadMetrics();
+  await loadMetrics();
+  window.SettingsEditors?.saved("metrics-form");
 }
 
 function renderSqlInstanceCard(inst, card) {
@@ -2772,6 +2777,9 @@ function renderWebSettings(view) {
     : "Saved settings match the running interface. Restarting also revokes existing browser sessions.";
   if (!view.can_restart) el("settings-pending").textContent += " This embedded host must be restarted locally.";
   if (view.last_restart_error) settingsStatus(view.last_restart_error, "error");
+  window.SettingsEditors?.pending(view.restart_required);
+  window.SettingsEditors?.loaded("settings-form");
+  window.SettingsEditors?.loaded("settings-certificates-panel");
   settingsControls();
 }
 
@@ -2788,7 +2796,7 @@ async function loadWebSettings() {
   await settingsWork(async () => {
     settingsStatus("Loading settings...");
     renderWebSettings(await window.pbsgui.webSettings.get());
-    if (!webSettingsSnapshot.last_restart_error) settingsStatus("Settings loaded.");
+    if (!webSettingsSnapshot.last_restart_error) settingsStatus("");
   });
 }
 
@@ -2808,6 +2816,7 @@ async function saveWebSettings(event) {
     });
     renderWebSettings(view);
     settingsStatus("Settings saved. Restart the web interface to apply them.", "ok");
+    window.SettingsEditors?.saved("settings-form");
   });
 }
 
@@ -2827,6 +2836,7 @@ async function installWebCertificate(event) {
       });
       renderWebSettings(view);
       settingsStatus("Certificate installed. TLS enforcement is unchanged. Restart to use it.", "ok");
+      window.SettingsEditors?.saved("settings-certificates-panel");
     } finally {
       el("settings-cert-file").value = "";
       el("settings-key-file").value = "";
@@ -2839,6 +2849,7 @@ async function selectMachineCertificate() {
   await settingsWork(async () => {
     renderWebSettings(await window.pbsgui.webSettings.useMachineCertificate(webSettingsSnapshot.revision));
     settingsStatus("Automatic machine certificate selected. TLS enforcement is unchanged. Restart to apply.", "ok");
+    window.SettingsEditors?.saved("settings-certificates-panel");
   });
 }
 
@@ -2953,16 +2964,23 @@ window.addEventListener("DOMContentLoaded", async () => {
     loadNotifications();
     loadMetrics();
   };
+  el("tab-settings").classList.remove("hidden");
+  el("tab-settings").onclick = () => { showView("settings"); if(window.pbsgui.webSettings)loadWebSettings(); };
   if (window.pbsgui.webSettings) {
-    el("tab-settings").classList.remove("hidden");
-    el("tab-settings").onclick = () => { showView("settings"); loadWebSettings(); };
     el("settings-form").onsubmit = saveWebSettings;
     el("settings-cert-form").onsubmit = installWebCertificate;
-    el("settings-machine").onclick = selectMachineCertificate;
+    el("settings-machine-form").onsubmit = event=>{event.preventDefault();selectMachineCertificate();};
     el("settings-restart").onclick = restartWebSettings;
     el("settings-test").onclick = testWebSettings;
     el("settings-firewall-copy").onclick = copyWebFirewallCommand;
     el("settings-firewall-enable").onclick = enableWebFirewall;
+  }
+  if(!window.pbsgui.webSettings){
+    const nativeSettings=()=>{el("settings-form").classList.add("hidden");el("settings-firewall-panel").classList.add("hidden");el("settings-certificates-panel").classList.toggle("hidden",window.pbsgui.user?.role!=="admin");};
+    el("settings-cert-summary").textContent="Outbound TLS policy for connections made by the shared engine.";
+    nativeSettings();window.addEventListener("pbsgui-signed-in",nativeSettings);
+    el("settings-restart").classList.add("hidden");
+    el("settings-deployment").textContent="Application settings apply to the shared engine. Web listener, HTTPS-server certificate and firewall controls are managed through the web interface.";
   }
   el("discover-sql").onclick = discoverSql;
   el("add-sql-conn").onclick = () => openSqlConnForm(null, null);

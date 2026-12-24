@@ -1320,3 +1320,33 @@ button.running {
 @media (max-width: 700px) { .pbs-setup-grid { grid-template-columns: 1fr; } }
 .app-locked > .topbar, .app-locked > .content { visibility: hidden; }
 #app-users-list { max-height: 260px; overflow-y: auto; }
+
+/* Settings editors use the same tabs, footer and full-width application notices. */
+.cui-form-dialog.settings-editor[open] { grid-template-rows: auto minmax(0,1fr) auto; }
+.settings-tab-strip { display:flex; flex:1; gap:8px; min-width:0; overflow-x:auto; }
+.settings-tab-strip [role="tab"] { background:transparent; border-color:transparent; white-space:nowrap; }
+.settings-tab-strip [aria-selected="true"] { color:var(--accent); border-bottom-color:var(--accent); }
+.settings-editor-footer { display:flex; justify-content:flex-end; gap:10px; padding:14px 20px; border-top:1px solid var(--border); background:var(--panel); }
+.settings-original-save { display:none !important; }
+.settings-tab-pane > h3:first-child { margin-top:0; }
+.settings-status:empty { display:none; }
+.sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.app-banner { flex-shrink:0; width:100%; padding:12px 20px; border-block:1px solid; overflow-wrap:anywhere; }
+.app-banner.warning { color:var(--warn); background:color-mix(in srgb,var(--warn) 15%,var(--bg)); border-color:var(--warn); }
+.app-banner.success { color:var(--ok); background:color-mix(in srgb,var(--ok) 15%,var(--bg)); border-color:var(--ok); }
+.app-banner a { color:inherit; font-weight:600; }
+.app-banner button { margin-left:16px; }
+.app-locked > .app-banner { display:none; }
+.account-menu { position:relative; }
+.account-menu summary { cursor:pointer; padding:8px 12px; }
+.account-menu-items { position:absolute; right:0; top:100%; display:flex; flex-direction:column; align-items:stretch; gap:8px; min-width:220px; z-index:60; padding:12px; border:1px solid var(--border); border-radius:8px; background:var(--panel); box-shadow:0 6px 20px #0005; }
+.account-menu-items > span { padding:6px 10px; }
+
+.job-details-trigger { padding:0; border:0; background:none; color:inherit; text-align:left; font:inherit; cursor:pointer; }
+#job-history-rows { overflow-x:auto; }
+#job-history-rows table { width:100%; border-collapse:collapse; }
+#job-history-rows th, #job-history-rows td { text-align:left; padding:10px; border-bottom:1px solid var(--border); overflow-wrap:anywhere; }
+#job-details-summary dl { display:grid; grid-template-columns:minmax(100px,1fr) 3fr; gap:12px; }
+#job-details-summary dd { margin:0; overflow-wrap:anywhere; }
+
+.users-settings-content > h2, #editor > h2, #job-details > h2 { display:none; }

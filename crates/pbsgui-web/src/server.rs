@@ -165,6 +165,33 @@ fn configured_router(config: Config, settings: Option<crate::settings::Context>)
         )
         .route("/api/info", get(info))
         .route(
+            "/job-details.js",
+            get(|| async {
+                asset(
+                    "text/javascript; charset=utf-8",
+                    include_str!("../../../ui/job-details.js"),
+                )
+            }),
+        )
+        .route(
+            "/settings-editors.js",
+            get(|| async {
+                asset(
+                    "text/javascript; charset=utf-8",
+                    include_str!("../../../ui/settings-editors.js"),
+                )
+            }),
+        )
+        .route(
+            "/cli-component.js",
+            get(|| async {
+                asset(
+                    "text/javascript; charset=utf-8",
+                    include_str!("../../../ui/cli-component.js"),
+                )
+            }),
+        )
+        .route(
             "/runtime-settings.js",
             get(|| async {
                 asset(
@@ -212,6 +239,7 @@ fn configured_router(config: Config, settings: Option<crate::settings::Context>)
             "/api/settings/certificate/machine",
             post(crate::settings::machine_certificate),
         )
+        .route("/api/settings/cli/download", get(download_cli))
         .route("/api/settings/restart", post(crate::settings::restart))
         .route("/api/settings/test", post(crate::settings::test))
         .route("/api/settings/firewall", post(crate::settings::firewall))
@@ -568,6 +596,76 @@ async fn ready(State(app): State<App>) -> Response {
     }
 }
 
+async fn download_cli(State(app): State<App>, headers: HeaderMap) -> Response {
+    use sha2::{Digest, Sha256};
+    if !current_user(&app, &headers)
+        .await
+        .is_ok_and(|user| user.role == pbsgui_ipc::UserRole::Admin)
+    {
+        return error(
+            StatusCode::FORBIDDEN,
+            "Admin role required to download the CLI",
+        );
+    }
+    let Some(token) = engine_token(&app, &headers) else {
+        return error(StatusCode::UNAUTHORIZED, "Sign in");
+    };
+    let view = match engine_query(
+        &app,
+        EngineRequest::Authenticated {
+            token,
+            request: Box::new(EngineRequest::GetCliComponent),
+        },
+    )
+    .await
+    {
+        Ok(Reply::EngineControl { view }) => view,
+        _ => {
+            return error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Prepare the matching CLI download first",
+            )
+        }
+    };
+    let path = pbsgui_core::config::config_dir().join("updates/cli/pbsgui-cli.exe");
+    let data = match tokio::fs::metadata(&path).await {
+        Ok(meta) if meta.len() <= 64 * 1024 * 1024 => match tokio::fs::read(&path).await {
+            Ok(data) => data,
+            Err(_) => {
+                return error(
+                    StatusCode::NOT_FOUND,
+                    "Prepare the matching CLI download first",
+                )
+            }
+        },
+        _ => {
+            return error(
+                StatusCode::NOT_FOUND,
+                "Prepare the matching CLI download first",
+            )
+        }
+    };
+    if view["prepared"] != true
+        || view["download_sha256"].as_str() != Some(format!("{:x}", Sha256::digest(&data)).as_str())
+    {
+        return error(
+            StatusCode::CONFLICT,
+            "CLI download changed; prepare it again",
+        );
+    }
+    (
+        [
+            (header::CONTENT_TYPE, "application/octet-stream"),
+            (
+                header::CONTENT_DISPOSITION,
+                "attachment; filename=\"pbsgui-cli.exe\"",
+            ),
+        ],
+        data,
+    )
+        .into_response()
+}
+
 async fn engine_request(
     State(app): State<App>,
     headers: HeaderMap,
@@ -581,6 +679,7 @@ async fn engine_request(
                 | EngineRequest::InspectConfigurationBackup { .. }
                 | EngineRequest::RestoreConfiguration { .. }
                 | EngineRequest::SaveConfigurationJob { .. }
+                | EngineRequest::SaveConfigurationSchedule { .. }
                 | EngineRequest::EnrollBackupService { .. }
                 | EngineRequest::JoinProxmox { .. }
                 | EngineRequest::SqlProvisionApply { .. }

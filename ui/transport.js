@@ -7,7 +7,7 @@
   class Channel { onmessage = () => {}; }
   const STREAMING = new Set(["run_job", "restore", "restore_sql", "restore_sql_to_file"]);
   const COMMANDS = new Set([
-    "list_jobs", "save_job", "delete_job", "run_job", "cancel_job", "list_running",
+    "list_jobs", "get_job_history", "save_job", "delete_job", "run_job", "cancel_job", "list_running",
     "list_snapshots", "list_files", "restore", "discover_sql", "probe_sql", "check_sql", "preview_sql_certificate",
     "list_sql_snapshots", "get_sql_restore_window", "restore_sql", "restore_sql_to_file",
     "list_sql_connections", "save_sql_connection", "delete_sql_connection", "list_relay_agents",
@@ -20,7 +20,7 @@
     "sql_provision_preview", "sql_provision_apply", "check_sql_backup", "list_sql_pending",
     "backup_configuration", "inspect_configuration_backup", "restore_configuration", "save_configuration_job",
     "get_tls_settings", "save_tls_settings",
-    "get_sql_backup_settings", "save_sql_backup_settings", "get_engine_control", "restart_engine", "get_configuration_schedule", "save_configuration_schedule",
+    "get_sql_backup_settings", "save_sql_backup_settings", "get_engine_control", "restart_engine", "get_cli_component", "prepare_cli_component", "install_cli_component", "download_and_install_update", "get_configuration_schedule", "save_configuration_schedule",
     "get_updates", "save_update_settings", "check_updates", "download_update", "install_update",
   ]);
   let loginPending;
@@ -67,7 +67,7 @@
     document.getElementById("app-key-label").classList.toggle("hidden",!unlocking);
     document.getElementById("app-account-fields").classList.toggle("hidden",unlocking);
     document.getElementById("app-confirm-label").classList.toggle("hidden",initialized);
-    document.getElementById("app-login-help").textContent=mfaChallenge?"Enter your Proxmox MFA response, for example totp:123456 or recovery:CODE. For security-key realms, use a fully authenticated Proxmox session ticket.":provider?.enabled?"Sign in through Proxmox VE. Membership in PBS-SQL-Backup is required. Local administrator accepts its saved password or a CLI-generated one-use token. OpenID and security-key users can use a fully authenticated Proxmox ticket as the password.":unlocking?"Enter the initial access key from pbsgui-config, or generate a one-use admin token locally to begin Proxmox setup.":!initialized?"Create the master administrator. A username and password are required before application access.":"Sign in with your application username and password, or a CLI-generated admin token.";
+    document.getElementById("app-login-help").textContent=mfaChallenge?"Enter your Proxmox MFA response, for example totp:123456 or recovery:CODE. For security-key realms, use a fully authenticated Proxmox session ticket.":provider?.enabled?"Sign in through Proxmox VE. Membership in PBS-SQL-Backup or PBS-SQL-Backup-Admin is required. Local administrator accepts its saved password or a CLI-generated one-use token. OpenID and security-key users can use a fully authenticated Proxmox ticket as the password.":unlocking?"Enter the initial access key from pbsgui-config, or generate a one-use admin token locally to begin Proxmox setup.":!initialized?"Create the master administrator. A username and password are required before application access.":"Sign in with your application username and password, or a CLI-generated admin token.";
     document.getElementById("app-password-label").textContent=mfaChallenge?"MFA response":provider?.enabled?"Password, Proxmox ticket, or local admin token":"Password or admin token";
     document.getElementById("app-realm-label").classList.toggle("hidden",!provider?.enabled);
     const selectedRealm=document.getElementById("app-realm").value;
@@ -133,6 +133,7 @@
     switch (reply.reply) {
       case "pong": return "connected";
       case "jobs": case "running": return reply.jobs;
+      case "job_history": return reply.runs;
       case "saved": return reply.id;
       case "deleted": return null;
       case "snapshots": return reply.snapshots;

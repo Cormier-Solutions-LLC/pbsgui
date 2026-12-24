@@ -176,6 +176,11 @@ pub struct Job {
     #[serde(default = "default_true")]
     pub compress: bool,
 }
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JobRunRecord {
+    pub finished: i64,
+    pub status: String,
+}
 
 /// A backup encryption key, for display and import. `key` is the raw key the
 /// user copies into a password manager; `fingerprint` identifies which key a
@@ -561,6 +566,7 @@ pub struct UpdateSettings {
     pub include_prereleases: bool,
     pub auto_download: bool,
     pub auto_install: bool,
+    pub auto_install_when_idle: bool,
     pub schedule: UpdateSchedule,
     pub install_window_minutes: u32,
 }
@@ -573,6 +579,7 @@ impl Default for UpdateSettings {
             include_prereleases: true,
             auto_download: false,
             auto_install: false,
+            auto_install_when_idle: false,
             schedule: UpdateSchedule::default(),
             install_window_minutes: 120,
         }
@@ -818,6 +825,9 @@ pub enum Request {
     Ping,
     /// List all saved jobs (without secrets).
     ListJobs,
+    GetJobHistory {
+        job_id: String,
+    },
     /// Create or update a job (matched by id). Secrets live with the connections
     /// the job references, not the job.
     SaveJob {
@@ -1055,6 +1065,10 @@ pub enum Request {
     GetMetrics,
     GetTlsSettings,
     GetEngineControl,
+    GetCliComponent,
+    PrepareCliComponent,
+    InstallCliComponent,
+    DownloadAndInstallUpdate,
     GetConfigurationSchedule,
     SaveConfigurationSchedule {
         job: Job,
@@ -1216,6 +1230,9 @@ pub enum Reply {
     EngineControl {
         view: serde_json::Value,
     },
+    JobHistory {
+        runs: Vec<JobRunRecord>,
+    },
     SqlBackupSettings {
         backup_timeout_seconds: u32,
     },
@@ -1265,6 +1282,7 @@ impl Reply {
             Reply::SqlProvisionPreview { .. }
                 | Reply::TlsSettings { .. }
                 | Reply::EngineControl { .. }
+                | Reply::JobHistory { .. }
                 | Reply::SqlBackupSettings { .. }
                 | Reply::Updates { .. }
                 | Reply::SqlProvisioned { .. }
