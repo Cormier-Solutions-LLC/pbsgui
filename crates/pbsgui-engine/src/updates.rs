@@ -24,6 +24,7 @@ pub fn jobs_completed() {
 }
 pub mod components;
 pub mod relays;
+pub mod remote;
 
 #[derive(Clone, Serialize, Deserialize)]
 struct Release {

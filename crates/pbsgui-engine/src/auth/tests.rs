@@ -150,6 +150,10 @@ fn service_enrollment_requires_admin_while_config_can_manage_setup_and_readonly_
     assert!(allowed(UserRole::Admin,&update));
     assert!(!allowed(UserRole::Config,&update));
     assert!(!allowed(UserRole::ReadOnly,&update));
+    let status= Request::GetRemoteServiceInstall{id:"fixture".into()};
+    assert!(allowed(UserRole::Admin,&status));
+    assert!(!allowed(UserRole::Config,&status));
+    assert!(!allowed(UserRole::ReadOnly,&status));
 }
 use tokio::io::{AsyncBufReadExt, BufReader};
 struct Fixture {

@@ -779,6 +779,26 @@ impl std::fmt::Debug for DestCredentials {
     }
 }
 
+/// One-time Windows credentials are redacted by DestCredentials and never saved.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RemoteServiceTarget {
+    pub server: String,
+    pub credentials: DestCredentials,
+    pub kerberos: bool,
+    pub port: u16,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RemoteServiceOptions {
+    pub name: String,
+    pub controller: String,
+    pub install_directory: String,
+    pub staging_directory: String,
+    pub add_to_path: bool,
+    pub writer_identities: Vec<String>,
+}
+
 // These messages are sent once per connection, so the size is not a concern.
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1259,6 +1279,18 @@ pub enum Request {
     ListRelayAgents,
     GetBackupServiceSetup,
     UpdateRelayAgent { name: String },
+    PreviewRemoteService {
+        target: RemoteServiceTarget,
+        options: Option<RemoteServiceOptions>,
+        previous_preview: Option<String>,
+    },
+    InstallRemoteService {
+        target: RemoteServiceTarget,
+        options: RemoteServiceOptions,
+        preview_token: String,
+        confirmed: bool,
+    },
+    GetRemoteServiceInstall { id: String },
     EnrollBackupService {
         name: String,
         controller: String,

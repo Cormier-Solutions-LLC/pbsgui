@@ -180,6 +180,7 @@ fn configured_router(config: Config, settings: Option<crate::settings::Context>)
                 )
             }),
         )
+        .route("/remote-service.js",get(||async{asset("text/javascript; charset=utf-8",include_str!("../../../ui/remote-service.js"))}))
         .route("/api/info", get(info))
         .route("/job-run-log.js", get(||async {asset("text/javascript; charset=utf-8",include_str!("../../../ui/job-run-log.js"))}))
         .route(
@@ -279,6 +280,7 @@ fn configured_router(config: Config, settings: Option<crate::settings::Context>)
             get(|| async { Json(json!({"status": "ok"})) }),
         )
         .route("/health/ready", get(ready))
+        .route("/health/startup", get(startup))
         .fallback(|| async { StatusCode::NOT_FOUND })
         .layer(DefaultBodyLimit::max(1024 * 1024))
         .layer(middleware::from_fn_with_state(app.clone(), protect))
@@ -636,6 +638,10 @@ async fn ping(app: &App) -> bool {
     matches!(result, Ok(Ok(()))) && pong
 }
 
+async fn startup(State(app): State<App>) -> Json<serde_json::Value> {
+    Json(json!({"version":env!("CARGO_PKG_VERSION"),"engine_ready":ping(&app).await}))
+}
+
 async fn ready(State(app): State<App>) -> Response {
     if ping(&app).await {
         Json(json!({"status":"ready"})).into_response()
@@ -752,6 +758,7 @@ async fn engine_request(
                 | EngineRequest::SaveConfigurationJob { .. }
                 | EngineRequest::SaveConfigurationSchedule { .. }
                 | EngineRequest::EnrollBackupService { .. }
+                | EngineRequest::PreviewRemoteService { .. } | EngineRequest::InstallRemoteService { .. }
                 | EngineRequest::JoinProxmox { .. }
                 | EngineRequest::SqlProvisionApply { .. }
                 | EngineRequest::RepairSqlMetadata { .. }

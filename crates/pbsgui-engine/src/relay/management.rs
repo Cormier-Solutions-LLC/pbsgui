@@ -36,7 +36,7 @@ impl Enrollment {
         Ok(())
     }
 }
-fn validate_name(name: &str) -> anyhow::Result<()> {
+pub(crate) fn validate_name(name: &str) -> anyhow::Result<()> {
     ensure!(
         !name.is_empty()
             && name.len() <= 64
@@ -45,7 +45,7 @@ fn validate_name(name: &str) -> anyhow::Result<()> {
     );
     Ok(())
 }
-fn validate_controller(address: &str) -> anyhow::Result<u16> {
+pub(crate) fn validate_controller(address: &str) -> anyhow::Result<u16> {
     ensure!(
         address.len() <= 255
             && !address.chars().any(char::is_whitespace)
@@ -110,19 +110,13 @@ fn view() -> anyhow::Result<Value> {
         json!({"bind":f.bind,"port":f.port,"enabled":f.enabled,"listening":server::global().is_some(),"agents":setup::agent_infos(),"build":option_env!("PBSGUI_BUILD").unwrap_or("development")}),
     )
 }
-pub async fn handle(request: Request) -> anyhow::Result<Value> {
-    match request {
-        Request::GetBackupServiceSetup => view(),
-        Request::UpdateRelayAgent { name } => {
-            let name = registered_name(&name)?;
-            crate::updates::relays::enqueue(&name)?;
-            Ok(json!({"message":"Relay update queued. It will begin when jobs and transfers are idle; staged backups and enrollment are preserved.","setup":view()?}))
-        }
-        Request::EnrollBackupService {
-            name,
-            controller,
-            confirmed,
-        } => {
+pub(crate) fn check_enrollment(name:&str,controller:&str)->anyhow::Result<()> {
+    validate_name(name)?;let port=validate_controller(controller)?;let f=file()?;
+    ensure!(!f.agents.iter().any(|n|n.eq_ignore_ascii_case(name)),"This relay name is already enrolled; choose an unused name");
+    ensure!(!setup::server_file_path().exists() || (f.enabled&&f.port==port),"Use the enabled controller relay port {}",f.port);
+    Ok(())
+}
+pub(crate) async fn enroll(name:String,controller:String,confirmed:bool)->anyhow::Result<Value> {
             ensure!(confirmed, "Review and confirm this service enrollment");
             validate_name(&name)?;
             let port = validate_controller(&controller)?;
@@ -176,6 +170,25 @@ pub async fn handle(request: Request) -> anyhow::Result<Value> {
                 token,
             };
             Ok(json!({"enrollment":enrollment,"setup":view()?}))
+}
+
+pub async fn handle(request: Request) -> anyhow::Result<Value> {
+    match request {
+        Request::GetBackupServiceSetup => view(),
+        Request::PreviewRemoteService {target,options,previous_preview} => crate::updates::remote::preview(target,options,previous_preview).await,
+        Request::InstallRemoteService {target,options,preview_token,confirmed} => crate::updates::remote::start(target,options,preview_token,confirmed).await,
+        Request::GetRemoteServiceInstall {id} => crate::updates::remote::status(&id),
+        Request::UpdateRelayAgent { name } => {
+            let name = registered_name(&name)?;
+            crate::updates::relays::enqueue(&name)?;
+            Ok(json!({"message":"Relay update queued. It will begin when jobs and transfers are idle; staged backups and enrollment are preserved.","setup":view()?}))
+        }
+        Request::EnrollBackupService {
+            name,
+            controller,
+            confirmed,
+        } => {
+            enroll(name, controller, confirmed).await
         }
         Request::RemoveBackupService { name } => {
             validate_name(&name)?;
