@@ -114,7 +114,7 @@ fn installer_only_releases_require_a_valid_github_digest_and_support_legacy_arch
         .push(installer.clone());
     let settings = UpdateSettings::default();
     let selected = choose_release(&json!([metadata.clone()]), &settings, "0.0.1").unwrap();
-    assert!(selected.asset.ends_with(".zip"));
+    assert_eq!(selected.asset, "pbsgui_0.0.1_x64-setup-online.exe");
     assert!(package_path(&selected).is_ok());
     metadata["assets"] = json!([installer]);
     let selected = choose_release(&json!([metadata.clone()]), &settings, "0.0.1").unwrap();
@@ -142,6 +142,60 @@ fn installer_only_releases_require_a_valid_github_digest_and_support_legacy_arch
         ..selected
     };
     assert!(package_path(&invalid).is_err());
+}
+#[test]
+fn installer_selection_tracks_the_release_version_and_ignores_service_installers() {
+    for number in [34, 35] {
+        let tag = format!("v0.4.0-cs.rc.{number}");
+        let metadata = json!({"tag_name":tag,"draft":false,"prerelease":true,"assets":[
+            {"name":format!("pbsgui-service_0.4.0-cs.rc.{number}_x64-setup.exe"),"state":"uploaded","size":100,"digest":format!("sha256:{}", "a".repeat(64))},
+            {"name":format!("pbsgui_0.4.0-cs.rc.{number}_x64-setup-online.exe"),"state":"uploaded","size":123,"digest":format!("sha256:{}", "b".repeat(64))}
+        ]});
+        let chosen = choose_release(
+            &json!([metadata]),
+            &UpdateSettings::default(),
+            "0.0.1",
+        )
+        .unwrap();
+        assert_eq!(chosen.tag, tag);
+        assert_eq!(
+            chosen.asset,
+            format!("pbsgui_0.4.0-cs.rc.{number}_x64-setup-online.exe")
+        );
+    }
+}
+#[test]
+fn changing_selected_asset_or_digest_invalidates_cached_download_even_for_the_same_tag() {
+    let legacy = Release {
+        tag: "v0.0.1".into(),
+        prerelease: true,
+        asset: "pbsgui-windows-v0.0.1-windows-x64.zip".into(),
+        size: 100,
+        digest: None,
+    };
+    let mut state = State {
+        available: Some(legacy.clone()),
+        downloaded_sha256: Some("a".repeat(64)),
+        ..Default::default()
+    };
+    let installer = Release {
+        asset: online_asset(&legacy.tag),
+        digest: Some(format!("sha256:{}", "b".repeat(64))),
+        ..legacy
+    };
+    select_available(&mut state, Some(installer.clone()));
+    assert!(state.downloaded_sha256.is_none());
+    state.downloaded_sha256 = Some("b".repeat(64));
+    select_available(&mut state, Some(installer.clone()));
+    assert!(state.downloaded_sha256.is_some());
+    select_available(
+        &mut state,
+        Some(Release {
+            digest: Some(format!("sha256:{}", "c".repeat(64))),
+            ..installer
+        }),
+    );
+    assert!(state.downloaded_sha256.is_none());
 }
 #[test]
 fn discovery_uses_numeric_versions_and_only_completed_assets_in_the_selected_channel() {

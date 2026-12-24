@@ -40,7 +40,7 @@ jobs:
       - name: clippy (whole workspace, including the Tauri app)
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: test
-        run: cargo test --workspace
+        run: cargo test --workspace --locked
       - name: Native SQL command timeout regression
         run: cargo test --manifest-path vendor/tiberius/Cargo.toml --lib command_timeout_tests --no-default-features --features native-tls,tds73,winauth --target-dir target
 
