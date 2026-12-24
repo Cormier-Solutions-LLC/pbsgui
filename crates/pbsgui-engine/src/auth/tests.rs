@@ -278,6 +278,7 @@ async fn roles_are_enforced_on_raw_ipc_and_password_changes_revoke_sessions() {
                     username: name.into(),
                     role,
                     enabled: true,
+                    email: None,
                     password: Some("operator fixture password".into())
                 }
             )

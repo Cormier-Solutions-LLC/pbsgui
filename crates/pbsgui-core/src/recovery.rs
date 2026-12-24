@@ -150,6 +150,7 @@ pub fn console_login_using(
             enabled: true,
             master: true,
             revision: 1,
+            email: None,
         });
     }
     let user = store.verify(username, password)?;

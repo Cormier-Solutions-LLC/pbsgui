@@ -22,12 +22,14 @@
   el("app-user-source").value=editingSource;el("app-user-source").disabled=!!user;el("app-user-source-label").classList.toggle("hidden",!proxmox);
   el("app-edit-title").textContent=user?`Edit ${user.username}`:"Add user";
   el("app-edit-user").value=user?.username||"";el("app-edit-user").readOnly=!!user;
+  el("app-edit-email").value=user?.email||"";
   el("app-edit-role").value=user?.role||(proxmox?"read_only":"read_only");el("app-edit-enabled").checked=user?.enabled!==false;el("app-edit-password").value="";el("app-edit-status").textContent="";
   sourceFields();window.FormDialogs?.open("app-users-form");
  }
  function sourceFields(){
   editingSource=el("app-user-source").value;const external=editingSource==="proxmox";
   el("app-edit-password").closest("label").classList.toggle("hidden",external);
+  el("app-edit-email-label").classList.toggle("hidden",external);
   el("app-edit-help").textContent=external?"Use an existing user@realm in PBS-SQL-Backup or PBS-SQL-Backup-Admin. Enable/disable controls PBSGui access only. Manage identity passwords and group membership in Proxmox.":proxmox?"Local recovery accounts must be Admin while Proxmox sign-in is configured. The master administrator cannot be disabled.":"Create an application account, select a role and set a password. Disable keeps the account and prevents sign-in.";
   el("app-edit-role").disabled=proxmox&&!external;if(proxmox&&!external)el("app-edit-role").value="admin";
  }
@@ -42,7 +44,7 @@
   el("app-users-modal").addEventListener("pbsgui-form-opened",async()=>{try{await users();}catch(error){el("app-users-status").textContent=String(error);}});
   el("app-users-close").onclick=()=>window.FormDialogs?.close("app-users-modal");
   el("app-users-add").onclick=()=>editor();el("app-user-source").onchange=sourceFields;el("app-edit-cancel").onclick=()=>window.FormDialogs.close("app-users-form");
-  el("app-users-form").onsubmit=async event=>{event.preventDefault();try{const external=editingSource==="proxmox";await window.pbsgui.invoke(external?"set_proxmox_access":"save_user",{username:el("app-edit-user").value,role:el("app-edit-role").value,enabled:el("app-edit-enabled").checked,password:el("app-edit-password").value||null});el("app-edit-password").value="";window.FormDialogs.close("app-users-form");if(external){await window.pbsgui.signOut();return;}await users();window.FormDialogs.open("app-users-modal");el("app-users-status").textContent="User saved. Existing sessions for that user were revoked.";}catch(error){el("app-edit-password").value="";el("app-edit-status").textContent=String(error);}};
+  el("app-users-form").onsubmit=async event=>{event.preventDefault();try{const external=editingSource==="proxmox";await window.pbsgui.invoke(external?"set_proxmox_access":"save_user",{username:el("app-edit-user").value,role:el("app-edit-role").value,enabled:el("app-edit-enabled").checked,password:el("app-edit-password").value||null,...(external?{}:{email:el("app-edit-email").value.trim()})});el("app-edit-password").value="";window.FormDialogs.close("app-users-form");if(external){await window.pbsgui.signOut();return;}await users();window.FormDialogs.open("app-users-modal");el("app-users-status").textContent="User saved. Existing sessions for that user were revoked.";}catch(error){el("app-edit-password").value="";el("app-edit-status").textContent=String(error);}};
   el("proxmox-endpoint").oninput=()=>{pin=null;joinChallenge=null;el("proxmox-trust").checked=false;el("proxmox-root-password").value="";el("proxmox-certificate").textContent="";};
   el("proxmox-preview").onclick=async()=>{try{pin=null;el("proxmox-trust").checked=false;const endpoint=el("proxmox-endpoint").value.trim();const certificate=await window.pbsgui.invoke("preview_proxmox_certificate",{endpoint});pin={endpoint,sha256:certificate.sha256};el("proxmox-certificate").textContent=JSON.stringify(certificate,null,2);}catch(error){el("proxmox-join-status").textContent=String(error);}};
   el("proxmox-save-trust").onclick=async()=>{try{if(!window.pbsgui.ignoreCertificateErrors&&(!pin||pin.endpoint!==el("proxmox-endpoint").value.trim()||!el("proxmox-trust").checked))throw new Error("Preview, verify and accept the Proxmox certificate first.");el("proxmox-join-status").textContent=await window.pbsgui.invoke("trust_proxmox_certificate",{endpoint:el("proxmox-endpoint").value.trim(),sha256:pin?.sha256||"",confirmed:true});window.SettingsEditors?.saved("app-users-modal");}catch(error){el("proxmox-join-status").textContent=String(error);}};

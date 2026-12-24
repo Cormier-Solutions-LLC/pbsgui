@@ -94,3 +94,24 @@ fn damaged_store_cannot_be_silently_reinitialized() {
     assert!(store.setup_key().is_err());
     assert_eq!(std::fs::read_to_string(path).unwrap(), "not json");
 }
+
+#[test]
+fn recovery_addresses_are_optional_unique_and_password_reset_is_revision_bound() {
+    let (_dir, store, key) = fixture();
+    let original = store.bootstrap(&key,"master","master fixture password").unwrap();
+    assert_eq!(original.email,None);
+    let user = store.save_with_email("master",Role::Admin,true,None,Some("owner@example.invalid")).unwrap();
+    assert!(user.revision > original.revision);
+    let binding = store.recovery_binding("master").unwrap();
+    assert!(store.save_with_email("other",Role::ReadOnly,true,Some("other fixture password"),Some("OWNER@example.invalid")).is_err());
+    assert!(store.save_with_email("master",Role::Admin,true,None,Some("owner@example.invalid\r\nBcc: elsewhere@example.invalid")).is_err());
+    store.save("master",Role::Admin,true,None).unwrap();
+    assert_eq!(store.user("master").unwrap().email.as_deref(),Some("owner@example.invalid"));
+    assert!(store.reset_password("master",&binding,"replacement fixture password").is_err());
+    let binding = store.recovery_binding("master").unwrap();
+    store.reset_password("master",&binding,"replacement fixture password").unwrap();
+    assert!(store.verify("master","master fixture password").is_err());
+    assert!(store.verify("master","replacement fixture password").is_ok());
+    let cleared = store.save_with_email("master",Role::Admin,true,None,Some("")).unwrap();
+    assert_eq!(cleared.email,None);
+}

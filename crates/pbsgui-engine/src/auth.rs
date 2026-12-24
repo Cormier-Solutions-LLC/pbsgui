@@ -1,4 +1,5 @@
 //! Every application data request, including raw local IPC, passes this boundary.
+mod email;
 use anyhow::{ensure, Context};
 use pbsgui_core::accounts::{digest, random_secret, Store};
 use pbsgui_ipc::{LocalUser, Reply, Request, Responder, UserRole};
@@ -31,6 +32,8 @@ pub struct Auth {
     recovery: pbsgui_core::recovery::Recovery,
     state: Mutex<State>,
     hash_slots: Arc<tokio::sync::Semaphore>,
+    email_links: Mutex<email::EmailLinks>,
+    email_slots: Arc<tokio::sync::Semaphore>,
 }
 impl Auth {
     fn provider(&self) -> anyhow::Result<Option<crate::proxmox_auth::Policy>> {
@@ -58,6 +61,8 @@ impl Auth {
                 window: Instant::now(),
             }),
             hash_slots: Arc::new(tokio::sync::Semaphore::new(4)),
+            email_links: Mutex::new(email::EmailLinks::default()),
+            email_slots: Arc::new(tokio::sync::Semaphore::new(2)),
         })
     }
     async fn credentials(&self, request: Request) -> anyhow::Result<Reply> {
@@ -78,6 +83,12 @@ impl Auth {
             .clone()
             .try_acquire_owned()
             .context("Sign-in is busy; try again")?;
+        if let Request::AuthEmailFinish { token, password } = request {
+            let _activity = crate::updates::ACTIVITY.read().await;
+            ensure!(!crate::updates::installing() && !crate::engine_control::restarting(), "Application maintenance is in progress; reconnect shortly");
+            let _configuration = crate::configuration::GATE.write().await;
+            return self.email_finish(token, password).await;
+        }
         if let Request::AuthLogin { username, password } = &request {
             if !username.contains('@') {
                 if username == "admin" && self.recovery.exists() {
@@ -89,6 +100,7 @@ impl Auth {
                                 enabled: true,
                                 master: true,
                                 revision: 1,
+                                email: None,
                             },
                             Identity::Recovery(generation),
                         );
@@ -278,6 +290,7 @@ impl Auth {
                     enabled: true,
                     master: true,
                     revision: 1,
+                    email: None,
                 });
             }
             Identity::Proxmox { revision, ticket } => {
@@ -341,12 +354,17 @@ impl Auth {
                     &mut responder,
                     crate::proxmox_auth::public()
                         .await
-                        .map(|view| Reply::ProxmoxAuth { view }),
+                        .map(|mut view| { view["email_recovery"] = self.email_available().into(); Reply::ProxmoxAuth { view } }),
                 )
                 .await;
                 return;
             }
-            request @ (Request::AuthLogin { .. }
+            Request::AuthEmailStart { username, reset_password } => {
+                send(&mut responder, self.email_start(&username, reset_password)).await;
+                return;
+            }
+            request @ (Request::AuthEmailFinish { .. }
+            | Request::AuthLogin { .. }
             | Request::AuthOpenIdStart { .. }
             | Request::AuthOpenIdFinish { .. }
             | Request::AuthProxmox { .. }
@@ -449,11 +467,12 @@ impl Auth {
                 role,
                 enabled,
                 password,
+                email,
             } => {
                 let accounts = self.store.clone();
                 tokio::task::spawn_blocking(move || {
                     accounts
-                        .save(&username, role, enabled, password.as_deref())
+                        .save_with_email(&username, role, enabled, password.as_deref(), email.as_deref())
                         .map(|user| Reply::AuthUser { user })
                 })
                 .await
@@ -501,6 +520,8 @@ fn allowed(role: UserRole, request: &Request) -> bool {
     if matches!(
         request,
         Request::Authenticated { .. }
+            | Request::AuthEmailStart { .. }
+            | Request::AuthEmailFinish { .. }
             | Request::AuthProvider
             | Request::AuthOpenIdStart { .. }
             | Request::AuthOpenIdFinish { .. }
