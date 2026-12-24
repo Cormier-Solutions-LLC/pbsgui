@@ -24,8 +24,11 @@ function Get-PBSGuiInstallPlan {
     if (-not [IO.Path]::IsPathRooted($InstallDirectory)) { throw 'Installation directory must be an absolute path.' }
     $selected=if ($Components -eq 'All') {
         # Headless packages omit Desktop; Server Core cannot run it even in a unified package.
-        $compatible=@('Web','Cli')
+        $compatible=@()
         if ((Test-Path -LiteralPath (Join-Path $PayloadDirectory 'pbsgui.exe') -PathType Leaf) -and -not (Test-PBSGuiServerCore)) { $compatible=@('Desktop')+$compatible }
+        if ((Test-Path -LiteralPath (Join-Path $PayloadDirectory 'pbsgui-web.exe') -PathType Leaf) -and (Test-Path -LiteralPath (Join-Path $PayloadDirectory 'pbsgui-config.exe') -PathType Leaf)) { $compatible+='Web' }
+        if (Test-Path -LiteralPath (Join-Path $PayloadDirectory 'pbsgui-cli.exe') -PathType Leaf) { $compatible+='Cli' }
+        if (-not $compatible.Count) { throw 'This package contains no compatible management interfaces. Use the backup-service installer for a SQL-host-only deployment.' }
         $compatible
     } else { @($Components) }
     if ($Components -eq 'Existing') {
