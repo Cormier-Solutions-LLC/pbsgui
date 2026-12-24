@@ -60,6 +60,9 @@ pub struct ApiClient {
 }
 
 impl ApiClient {
+    /// Capacity visible to the existing token; this never changes its permissions.
+    pub async fn datastore_status(&self,store:&str)->Result<serde_json::Value>{self.get_data(&format!("/api2/json/admin/datastore/{}/status",enc(store))).await}
+
     /// Datastores visible to this token, including namespace-scoped backup rights.
     pub async fn list_datastores(&self) -> Result<Vec<String>> {
         let data = self.get_data("/api2/json/admin/datastore").await?;

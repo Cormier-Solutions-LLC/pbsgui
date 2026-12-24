@@ -572,6 +572,7 @@ fn allowed(role: UserRole, request: &Request) -> bool {
             | Request::DeleteUser { .. }
             | Request::RunJob { .. }
             | Request::CancelJob { .. }
+            | Request::CancelJobWithOptions { .. }
             | Request::PauseJob { .. } | Request::ResumeJob { .. }
             | Request::Restore { .. }
             | Request::RestoreSql { .. }
@@ -595,6 +596,7 @@ fn allowed(role: UserRole, request: &Request) -> bool {
             | Request::ListJobs
             | Request::GetJobHistory { .. }
             | Request::GetJobRunLog { .. }
+            | Request::GetReports {..} | Request::GetStorageReport
             | Request::GetComponentVersions
             | Request::GetJobPauses
             | Request::ListRunning

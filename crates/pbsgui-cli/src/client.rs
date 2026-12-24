@@ -42,7 +42,7 @@ pub fn output(reply: &Reply, json: bool, reveal: bool, writer: &mut impl Write) 
             Reply::Saved { id } => writeln!(writer, "Saved {}", safe(id))?,
             Reply::Deleted => writeln!(writer, "Deleted")?,
             Reply::Accepted { job_id, .. } => writeln!(writer, "Started {}", safe(job_id))?,
-            Reply::Progress { fraction, message } => {
+            Reply::Progress { fraction, message } | Reply::Heartbeat { fraction, message } => {
                 writeln!(writer, "{:>3.0}% {}", fraction * 100.0, safe(message))?
             }
             Reply::Log { line } => writeln!(writer, "{}", safe(line))?,
