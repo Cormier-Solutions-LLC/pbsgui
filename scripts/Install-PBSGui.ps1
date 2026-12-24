@@ -9,6 +9,7 @@ param(
     [switch]$OpenFirewall,
     [switch]$EnableWinRM,
     [string]$EnrollmentFile,
+    [string]$EnrollmentSha256,
     [string]$ServiceStagingDirectory,
     [string]$FirewallRemoteAddress='LocalSubnet',
     [switch]$ConfigureWebOnly,
@@ -85,5 +86,5 @@ try {
     }
     $plan=Get-PBSGuiInstallPlan -PayloadDirectory $PSScriptRoot -InstallDirectory $InstallDirectory -Components $Components
     if ($PlanOnly) { $plan; return }
-    Install-PBSGuiComponents -Plan $plan -NonInteractive:$NonInteractive -AddToPath:$AddToPath -OpenFirewall:$OpenFirewall -FirewallRemoteAddress $FirewallRemoteAddress -EnableWinRM:$EnableWinRM -EnrollmentFile $EnrollmentFile -ServiceStagingDirectory $ServiceStagingDirectory
+    Install-PBSGuiComponents -Plan $plan -NonInteractive:$NonInteractive -AddToPath:$AddToPath -OpenFirewall:$OpenFirewall -FirewallRemoteAddress $FirewallRemoteAddress -EnableWinRM:$EnableWinRM -EnrollmentFile $EnrollmentFile -EnrollmentSha256 $EnrollmentSha256 -ServiceStagingDirectory $ServiceStagingDirectory
 } catch { Write-Error $_; exit 1 }

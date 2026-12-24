@@ -1605,42 +1605,52 @@ function toLocalInput(d) {
 // optionally, a different SQL Server instance (a saved connection). Resolves to
 // { targetDatabase, targetConnectionId } (targetConnectionId "" = same instance)
 // or null if cancelled.
+let restoreTargetGeneration = 0, pendingRestoreTarget = null;
+function cancelRestoreTarget() {
+  restoreTargetGeneration++;
+  pendingRestoreTarget?.();
+}
 async function promptRestoreTarget(database, defaultName) {
+  cancelRestoreTarget();
+  const generation = restoreTargetGeneration, user = window.pbsgui.user;
   let conns = [];
-  try {
-    conns = await invoke("list_sql_connections");
-  } catch (err) {
-    /* engine offline: leave the list with just "same instance" */
-  }
+  try { conns = await invoke("list_sql_connections"); }
+  catch { /* Keep the original job instance available when discovery fails. */ }
+  if (generation !== restoreTargetGeneration || user !== window.pbsgui.user) return null;
   const sel = el("rtarget-server");
-  sel.innerHTML = '<option value="">Same instance (from the backup job)</option>';
+  sel.replaceChildren();
+  const original = document.createElement("option");
+  original.value = ""; original.textContent = "Same instance (from the backup job)";
+  sel.appendChild(original);
   for (const c of conns) {
-    const opt = document.createElement("option");
-    opt.value = c.id;
-    opt.textContent = `${c.name} (${c.server})`;
-    sel.appendChild(opt);
+    const opt = document.createElement("option"); opt.value = c.id;
+    opt.textContent = `${c.name} (${c.server})`; sel.appendChild(opt);
   }
-  sel.value = "";
-  el("rtarget-name").value = defaultName;
-  const modal = el("rtarget-modal");
-  modal.classList.remove("hidden");
-  return new Promise((resolve) => {
-    el("rtarget-user").value=""; el("rtarget-pass").value="";
-    const done = (result) => {
-      modal.classList.add("hidden");
-      el("rtarget-pass").value="";
-      el("rtarget-ok").onclick = null;
-      el("rtarget-cancel").onclick = null;
-      resolve(result);
+  sel.value = ""; el("rtarget-name").value = defaultName;
+  el("rtarget-user").value = ""; el("rtarget-pass").value = ""; el("rtarget-status").textContent = "";
+  const form = el("rtarget-modal");
+  return new Promise(resolve => {
+    let finished = false;
+    const done = result => {
+      if (finished) return;
+      finished = true; pendingRestoreTarget = null;
+      form.onsubmit = null; el("rtarget-cancel").onclick = null;
+      el("rtarget-user").value = ""; el("rtarget-pass").value = "";
+      window.FormDialogs?.close("rtarget-modal"); resolve(result);
     };
-    el("rtarget-ok").onclick = () => {
+    pendingRestoreTarget = () => done(null);
+    form.onsubmit = event => {
+      event.preventDefault();
       const targetDatabase = el("rtarget-name").value.trim();
-      if (!targetDatabase) return alert("Enter a database name to restore as.");
-      const username=el("rtarget-user").value.trim(), password=el("rtarget-pass").value;
-      if(!username || !password) return alert("Enter separate temporary SQL restore administrator credentials.");
-      done({ targetDatabase, targetConnectionId: sel.value, restoreCredentials:{auth:{kind:el("rtarget-auth").value,username},password} });
+      const username = el("rtarget-user").value.trim(), password = el("rtarget-pass").value;
+      if (!targetDatabase || !username || !password) {
+        el("rtarget-status").textContent = "Enter the target database and separate temporary restore administrator credentials.";
+        form.reportValidity(); return;
+      }
+      done({targetDatabase, targetConnectionId: sel.value, restoreCredentials: {auth: {kind: el("rtarget-auth").value, username}, password}});
     };
     el("rtarget-cancel").onclick = () => done(null);
+    if (!window.FormDialogs?.open("rtarget-modal")) done(null);
   });
 }
 

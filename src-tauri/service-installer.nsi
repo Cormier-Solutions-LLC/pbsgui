@@ -28,8 +28,12 @@ Var Extra
 Var BrowseButton
 Var Wipe
 Var WipeCheckbox
+Var CertificateReview
+Var EnrollmentDigest
+Var CertificateCheckbox
 !insertmacro MUI_PAGE_WELCOME
 Page custom ChooseEnrollment LeaveEnrollment
+Page custom ReviewCertificate LeaveCertificate
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_TEXT "The backup service is installed. Complete enrollment and staging configuration from PBSGui Backup Services. No local web, desktop, CLI application or WebView2 was installed."
@@ -84,6 +88,43 @@ FunctionEnd
 Function LeaveEnrollment
  ${NSD_GetText} $EnrollmentInput $Enrollment
  ${NSD_GetText} $StagingInput $Staging
+ StrCpy $EnrollmentDigest ""
+ ${If} $Enrollment != ""
+  InitPluginsDir
+  SetOutPath "$PLUGINSDIR\payload"
+  File "${PAYLOAD}\pbsgui-engine.exe"
+  nsExec::ExecToStack '"$PLUGINSDIR\payload\pbsgui-engine.exe" service-enrollment --enrollment "$Enrollment"'
+  Pop $0
+  Pop $CertificateReview
+  ${If} $0 != 0
+   MessageBox MB_ICONSTOP "Cannot review this enrollment file. No service was installed.$\r$\n$\r$\n$CertificateReview"
+   Abort
+  ${EndIf}
+  StrCpy $EnrollmentDigest $CertificateReview 64
+  StrCpy $CertificateReview $CertificateReview "" 66
+ ${EndIf}
+FunctionEnd
+Function ReviewCertificate
+ ${If} $Enrollment == ""
+  Abort
+ ${EndIf}
+ !insertmacro MUI_HEADER_TEXT "Trust the controller certificate" "Review this identity against PBSGui on the controller before pairing."
+ nsDialogs::Create 1018
+ Pop $0
+ ${NSD_CreateLabel} 0 0 100% 85u "$CertificateReview"
+ Pop $0
+ ${NSD_CreateLabel} 0 88u 100% 32u "A self-signed certificate can be trusted by its fingerprint. The service will still reject any certificate that does not match this exact fingerprint."
+ Pop $0
+ ${NSD_CreateCheckbox} 0 126u 100% 28u "I accept this controller certificate, including if it is self-signed."
+ Pop $CertificateCheckbox
+ nsDialogs::Show
+FunctionEnd
+Function LeaveCertificate
+ ${NSD_GetState} $CertificateCheckbox $0
+ ${If} $0 != ${BST_CHECKED}
+  MessageBox MB_ICONEXCLAMATION "Review and accept the controller certificate before continuing."
+  Abort
+ ${EndIf}
 FunctionEnd
 Section Install
  InitPluginsDir
@@ -98,6 +139,9 @@ Section Install
  StrCpy $Extra ""
  ${If} $Enrollment != ""
   StrCpy $Extra '$Extra -EnrollmentFile "$Enrollment"'
+ ${EndIf}
+ ${If} $EnrollmentDigest != ""
+  StrCpy $Extra '$Extra -EnrollmentSha256 "$EnrollmentDigest"'
  ${EndIf}
  ${If} $Staging != ""
   StrCpy $Extra '$Extra -ServiceStagingDirectory "$Staging"'

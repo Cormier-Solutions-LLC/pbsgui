@@ -155,13 +155,17 @@ function Assert-PBSGuiDesktopClosed {
     }
 }
 function Install-PBSGuiComponents {
-    param($Plan,[switch]$NonInteractive,[switch]$AddToPath,[switch]$OpenFirewall,[string]$FirewallRemoteAddress='LocalSubnet',[switch]$EnableWinRM,[string]$EnrollmentFile,[string]$ServiceStagingDirectory)
+    param($Plan,[switch]$NonInteractive,[switch]$AddToPath,[switch]$OpenFirewall,[string]$FirewallRemoteAddress='LocalSubnet',[switch]$EnableWinRM,[string]$EnrollmentFile,[string]$EnrollmentSha256,[string]$ServiceStagingDirectory)
     Assert-PBSGuiAdministrator
     $serviceOnly='Service' -in $Plan.Components
     if (-not $serviceOnly -and ($EnrollmentFile -or $ServiceStagingDirectory)) { throw 'Enrollment and service staging options require -Components Service.' }
     if (-not $serviceOnly -and (Test-Path -LiteralPath (Join-Path $env:ProgramData 'pbsgui/managed-service.json'))) { throw 'This is a service-only SQL host. Install PBSGui management on another computer, or explicitly uninstall/wipe this role before converting it.' }
     $serviceSetup=@('service-setup')
     if ($EnrollmentFile) { $serviceSetup+=@('--enrollment',[IO.Path]::GetFullPath($EnrollmentFile)) }
+    if ($EnrollmentSha256) {
+        if (-not $EnrollmentFile -or $EnrollmentSha256 -notmatch '^[a-fA-F0-9]{64}$') { throw 'A valid certificate review requires an enrollment file and its SHA-256 digest.' }
+        $serviceSetup+=@('--enrollment-sha256',$EnrollmentSha256)
+    }
     if ($ServiceStagingDirectory) { $serviceSetup+=@('--staging-directory',$ServiceStagingDirectory) }
     if ($serviceOnly) { Invoke-PBSGuiBinary (Join-Path $Plan.PayloadDirectory 'pbsgui-engine.exe') $serviceSetup }
     if ('Desktop' -in $Plan.Components) {
