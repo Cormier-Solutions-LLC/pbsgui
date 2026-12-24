@@ -118,6 +118,12 @@ impl Logs {
         let _=self.checkpoint(id);
     }
     pub fn recovery_full(&self,job:&str){for run in self.runs.lock().unwrap().values_mut().filter(|r|r.job_id==job&&r.finished.is_none()){run.backup_kind="sql_recovery_full".into();}}
+    pub fn begin_for_task(&self,group:&str,id:&str,started:i64,kind:&str,workload:&str,phases:&[(&str,&str)]) {
+        self.begin(group,id,started);
+        if let Some(run)=self.runs.lock().unwrap().get_mut(id){run.backup_kind=kind.into();run.workload_key=workload.into();run.phase_plan=phases.iter().map(|(key,name)|pbsgui_ipc::JobPhaseTiming{key:(*key).into(),name:(*name).into(),seconds:0}).collect();}
+        let _=self.checkpoint(id);
+    }
+    pub fn task_phases(&self,id:&str,phases:Vec<pbsgui_ipc::JobPhaseTiming>){if let Some(run)=self.runs.lock().unwrap().get_mut(id){run.phase_plan=phases;}let _=self.checkpoint(id);}
     pub fn committed(&self,job:&str,stats:&pbs_client::BackupStats) {for run in self.runs.lock().unwrap().values_mut().filter(|run|run.job_id==job&&run.finished.is_none()){run.backup_committed=true;if run.sizes.is_none(){run.sizes=Some(pbsgui_ipc::JobRunSizes{bytes:stats.bytes,uploaded_bytes:stats.uploaded_bytes,stored_bytes:stats.stored_bytes,destination_kind:run.destination_kind.clone(),..Default::default()});}}}
     pub fn database_committed(&self,job:&str,database:&str,stats:&pbs_client::BackupStats){for run in self.runs.lock().unwrap().values_mut().filter(|r|r.job_id==job&&r.finished.is_none()){
         let key=format!("{:x}",Sha256::digest(database.as_bytes()));if !run.size_databases.insert(key){continue;}let size=run.sizes.get_or_insert_with(||pbsgui_ipc::JobRunSizes{destination_kind:run.destination_kind.clone(),..Default::default()});size.bytes=size.bytes.saturating_add(stats.bytes);size.uploaded_bytes=size.uploaded_bytes.saturating_add(stats.uploaded_bytes);size.stored_bytes=size.stored_bytes.saturating_add(stats.stored_bytes);size.committed_databases=size.committed_databases.saturating_add(1);

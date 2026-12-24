@@ -176,6 +176,7 @@ fn included(name: &str) -> bool {
             | "updates-state.json"
             | "web-host-runtime.json"
             | "job-history"
+            | "task-history.json"
             | "job-logs"
             | "job-pauses"
             | "job-resets"

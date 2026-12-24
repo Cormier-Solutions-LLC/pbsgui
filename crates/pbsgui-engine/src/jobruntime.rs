@@ -91,7 +91,7 @@ pub fn enrich(view: &mut Value, history: &[JobRunRecord], now: i64) {
         .filter_map(|r| r.timing.as_ref())
         .filter(|t| {
             t.success
-                && t.backup_committed
+                && (t.backup_committed || matches!(kind.as_str(),"sql_restore"|"file_restore"|"sql_export"|"remote_install"|"relay_update"))
                 && t.duration_seconds > 0
                 && t.backup_kind == kind
                 && t.workload_key == key
