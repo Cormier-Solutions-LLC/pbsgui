@@ -25,6 +25,7 @@ mod jobhistory;
 mod joblog;
 mod logging;
 mod jobruntime;
+mod jobpause;
 mod jobstore;
 mod jobreset;
 mod metrics;

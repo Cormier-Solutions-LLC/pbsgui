@@ -21,3 +21,5 @@
 - [SQL credentials and native staging](SQL-Credentials)
 
 - [Job logging and runtime estimates]({{repo}}/blob/{{branch}}/docs/LOGGING.md)
+
+- [Pause jobs for updates]({{repo}}/blob/{{branch}}/docs/JOB-PAUSE.md)

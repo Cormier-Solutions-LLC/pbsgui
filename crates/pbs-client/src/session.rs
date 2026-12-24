@@ -923,7 +923,7 @@ pub async fn backup_fixed_image(
 }
 
 /// Outcome of a deduplicated dynamic backup.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct BackupStats {
     /// Total chunks in the archive.
     pub chunks: u64,

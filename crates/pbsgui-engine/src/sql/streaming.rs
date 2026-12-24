@@ -177,7 +177,7 @@ where
 {
     match vdi.await {
         Ok(result) => Ok(result),
-        Err(error) if enabled && !cancel.is_cancelled() => {
+        Err(error) if enabled && !cancel.is_cancelled() && !crate::jobpause::is_paused(&error) => {
             let (message, stats, _) = staging(format!("{error:#}")).await?;
             ensure!(
                 stats.is_some(),
@@ -252,6 +252,7 @@ pub async fn backup_job(
         },true,cancel).await;
         match result {
             Ok((message, stats, warn)) => {
+                if warn{crate::jobpause::pauses().note_warning(job)?;}
                 messages.push(message);
                 warning |= warn;
                 if let Some(s) = stats {
@@ -265,6 +266,7 @@ pub async fn backup_job(
                 }
             }
             Err(e) => {
+                if crate::jobpause::is_paused(&e){return Err(e);}
                 let message = format!("ERROR [{database}]: {e:#}");
                 let _ = events
                     .send(Reply::Log {
@@ -343,7 +345,7 @@ async fn vdi_job(
     let mut failures = Vec::new();
     for database in databases {
         ensure!(!cancel.is_cancelled(), "Cancelled");
-        let result = async {
+        let result = crate::jobpause::pauses().database(job,database,async {
             let mut client = probe::connect(
                 &connection.server,
                 connection.port,
@@ -465,8 +467,7 @@ async fn vdi_job(
                 crate::sqlsched::record_full(job, crate::config::unix_now());
             }
             Ok(Some(stats))
-        }
-        .await;
+        }).await;
         match result {
             Ok(Some(s)) => {
                 completed += 1;
@@ -479,6 +480,7 @@ async fn vdi_job(
             }
             Ok(None) => skipped.push(database.clone()),
             Err(e) => {
+                if crate::jobpause::is_paused(&e){return Err(e);}
                 let message = format!("ERROR [{database}]: {e:#}");
                 let _ = events
                     .send(Reply::Log {
