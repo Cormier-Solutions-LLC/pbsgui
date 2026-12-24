@@ -18,4 +18,5 @@ pub mod provision;
 pub mod provision_cli;
 pub mod settings;
 pub mod ssrp;
+pub mod streaming;
 pub mod vdi;

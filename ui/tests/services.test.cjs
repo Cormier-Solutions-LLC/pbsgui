@@ -27,7 +27,7 @@ test("enrollment produces a private download without exposing the credential in 
  assert.equal(f.blobs.length,1);assert.match(await f.blobs[0].text(),/PRIVATE-FIXTURE-TOKEN/);
  assert.doesNotMatch(f.el("services-status").textContent,/PRIVATE-FIXTURE-TOKEN/);
  assert.equal(f.el("services-download").children[0].download,"db01-enrollment.json");
- assert.match(f.el("services-installer").href,/pbsgui-service_0\.4\.0-cormier-core\.12_x64-setup\.exe$/);
+ assert.match(f.el("services-installer").href,/pbsgui-service_0\.4\.0-rc\.12_x64-setup\.exe$/);
 });
 test("read-only can view service identities while Config saves only selected discovered writers",async()=>{
  for(const role of ["read_only","config"]){
@@ -48,4 +48,13 @@ test("a changed sign-in cannot receive a late enrollment download",async()=>{
  f.context.window.pbsgui.user={role:"read_only"};f.events["pbsgui-signed-in"]();
  finish({enrollment:{agent_name:"db01",token:"PRIVATE-FIXTURE-TOKEN"},setup:f.setup});await pending;
  assert.equal(f.blobs.length,0);
+});
+
+test("service installer links support stable and upstream prerelease versions",async()=>{
+ for(const version of ["0.4.0","0.4.0-rc.12"]){
+  const f=fixture();f.setup.build=version+" (fixture)";
+  f.el("services-confirm").checked=true;f.el("services-name").value="db01";f.el("services-address").value="manager:8317";
+  await f.el("services-enroll").onsubmit({preventDefault(){}});
+  assert.ok(f.el("services-installer").href.endsWith("pbsgui-service_"+version+"_x64-setup.exe"));
+ }
 });

@@ -20,7 +20,7 @@
     if(!$("services-address").value&&window.pbsgui.web&&hostname&&!['localhost','127.0.0.1','::1'].includes(hostname))$("services-address").value=`${hostname.includes(":")?`[${hostname}]`:hostname}:${view.port}`;
     const version=String(view.build||"").split(" ")[0];
     const link=$("services-installer");
-    if(/^\d+\.\d+\.\d+-cormier-core\.\d+$/.test(version)){
+    if(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?(?:\+[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$/.test(version)){
       link.href=`https://github.com/sol1/pbsgui/releases/download/v${version}/pbsgui-service_${version}_x64-setup.exe`;
       link.classList.remove("hidden");
     }

@@ -32,7 +32,7 @@ are development builds rather than a published production release.
 ## Prerequisites
 
 For packaged releases, use the [fork releases]({{repo}}/releases) and check the
-full `cormier-core.N` filename. `pbsgui-config show` and web Settings identify the
+full `cs.rc.N` filename. `pbsgui-config show` and web Settings identify the
 running deployment and commit. Windows numeric product metadata alone is 0.4.0.
 
 - Windows x64. The intended server targets include Windows Server 2019/2022/2025

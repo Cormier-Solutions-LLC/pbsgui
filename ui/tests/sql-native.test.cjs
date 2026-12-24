@@ -17,6 +17,15 @@ test("browser provisioning refuses HTTP before sending temporary credentials",as
  const app=page(undefined,false);await app.el("sqln-preview").onclick();assert.equal(app.calls.length,0);assert.match(app.output(),/Enable TLS/);
 });
 
+test("new connections default to VDI and opt-in fallback retains staging scope",()=>{
+ const app=page();app.context.window.SqlNative.open(null);
+ let value=app.context.window.SqlNative.fields();assert.equal(value.backup_method,'vdi');assert.equal(value.fallback_to_staging,false);assert.equal(value.staging,null);
+ app.el('sqln-fallback').checked=true;app.el('sqln-fallback').onchange();app.el('sqln-sqlpath').value='C:\\SQLStaging';app.el('sqln-readpath').value='C:\\SQLStaging';app.el('sqln-databases').value='Orders';
+ value=app.context.window.SqlNative.fields();assert.equal(value.backup_method,'vdi');assert.equal(value.fallback_to_staging,true);assert.equal(value.staging.databases[0],'Orders');
+ app.context.window.SqlNative.open({...app.connection,backup_method:'vdi',fallback_to_staging:true});assert.equal(app.el('sqln-vdi').checked,true);assert.equal(app.el('sqln-fallback').checked,true);
+ app.context.window.SqlNative.open(app.connection);assert.equal(app.context.window.SqlNative.fields().backup_method,'staging');
+});
+
 test("numbered setup guide is shown by default and raw preview requires See JSON",async()=>{
  const app=page(async()=>({can_apply:false,databases:[],targets:[{server:'DB01',login_exists:true}]}));
  const guide=app.el('sqln-guide');assert.equal(guide.children[0].children.length,5);

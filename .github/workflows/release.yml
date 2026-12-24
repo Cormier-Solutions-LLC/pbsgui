@@ -139,6 +139,7 @@ jobs:
           # The installer/product version must be a plain numeric semver, so drop
           # any prerelease suffix (0.3.0-rc.1 -> 0.3.0) for what Tauri/NSIS stamp.
           # The full tag still names the GitHub Release and the in-app build string.
+          ./scripts/Set-ReleaseVersion.ps1 -Version $fullver
           $numver = ($fullver -split '-')[0]
           $short = (git rev-parse --short=7 HEAD).Trim()
           if ($LASTEXITCODE -ne 0) { throw 'Cannot identify the checked-out release commit.' }

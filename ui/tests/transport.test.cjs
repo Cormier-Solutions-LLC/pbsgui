@@ -141,3 +141,8 @@ test("expired settings saves are not replayed after a login prompt", async () =>
   await assert.rejects(api.webSettings.save({ revision: "one" }), /expired/);
   assert.equal(api.calls.length, 2);
 });
+
+test("Self Hosted header shows only the release package version",async()=>{
+ const api=await browser([new Response(JSON.stringify({version:"0.4.0-rc.20",build:"0.4.0-rc.20 (abc1234)"}))]);
+ assert.equal(await api.invoke("build_info"),"Self Hosted / 0.4.0-rc.20");
+});

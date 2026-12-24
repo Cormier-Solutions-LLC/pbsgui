@@ -7,11 +7,13 @@
   let replicas = [], preview = null, revision = 0, savedId = null, lastView = {}, stale = false;
   const section = document.createElement("fieldset");
   section.id = "sql-native";
-  section.innerHTML = `<legend>Native SQL backup setup</legend>
-    <p id="sqlw-native-intro">Backups use a protected staging folder. For agent-free Always On, SQL replicas write to a UNC share on this engine host. Replica endpoints belong to this connection.</p>
-    <label id="sqlw-enabled"><input id="sqln-enabled" type="checkbox"> Configure native backup staging</label>
+  section.innerHTML = `<legend>SQL backup method and setup</legend>
+    <section id="sqlw-options">
+    <div id="sqlw-native-intro"><p>Choose how SQL Server sends backup data to PBSGui.</p><dl><dt>VDI — default</dt><dd>Streams SQL Server backup data through PBSGui or a selected Windows SQL-host service to PBS or a folder. No SQL staging file is needed. Requires Windows VDI on the SQL host and an existing SQL sysadmin connection; PBSGui never grants sysadmin.</dd><dt>SQL staging</dt><dd>SQL Server writes .bak/.trn files to a protected folder. PBSGui uploads or copies them, keeping completed files until the destination confirms success. Supports scoped backup permissions and remote UNC access, or local staging through a SQL-host service. Requires backup disk space.</dd></dl></div>
+    <fieldset id="sqlw-enabled"><legend>Backup method</legend><label class="check"><input id="sqln-vdi" name="sql-backup-method" type="radio" value="vdi" checked> VDI (default)</label><div id="sqln-fallback-panel"><label class="check"><input id="sqln-fallback" type="checkbox"> Use SQL Staging if VDI fails</label><p>Configure SQL staging in the next step. If VDI fails, PBSGui retries that database using SQL staging. Cancellation stops the job. After a failed VDI log stream, staging takes a new full backup to establish a recoverable chain.</p></div><label class="check"><input id="sqln-enabled" name="sql-backup-method" type="radio" value="staging"> SQL Staging</label></fieldset>
+    </section>
     <div id="sqln-fields" class="hidden">
-      <section id="sqlw-staging">
+      <section id="sqlw-staging"><h3>Staging</h3>
       <label>SQL-visible staging folder<input id="sqln-sqlpath" placeholder="\\\\DB01\\PBSGuiSqlStaging$"></label>
       <label>Engine-readable local folder<input id="sqln-readpath" placeholder="C:\\PBSGuiSqlStaging"></label>
       <label>Windows accounts allowed to write staging files (one per line)<textarea id="sqln-writers" placeholder="DOMAIN\\SqlServiceAccount"></textarea></label>
@@ -99,17 +101,18 @@
     if (!username || !password) throw new Error("Enter temporary provisioning credentials. They will not be saved.");
     return {auth:{kind,username},password};
   }
+  function needsStaging(){return $("sqln-enabled").checked||$("sqln-fallback").checked;}
   function fields() {
-    const staging = $("sqln-enabled").checked ? {
+    const staging = needsStaging() ? {
       sql_path:$("sqln-sqlpath").value.trim(), read_path:$("sqln-readpath").value.trim(),
       databases:lines("sqln-databases"), log_backups:$("sqln-log").checked,
       follow_primary:$("sqln-follow").checked, writer_identities:lines("sqln-writers"),
     } : null;
-    return {staging,replicas:replicas.map(({server,port,trust_server_certificate,relay_agent}) => ({server,port,trust_server_certificate,relay_agent:relay_agent||null}))};
+    return {backup_method:$("sqln-vdi").checked?"vdi":"staging",fallback_to_staging:$("sqln-vdi").checked&&$("sqln-fallback").checked,staging,replicas:replicas.map(({server,port,trust_server_certificate,relay_agent}) => ({server,port,trust_server_certificate,relay_agent:relay_agent||null}))};
   }
   function plan(discover = false) {
     const connection = gatherSqlConnForm(true).connection;
-    if (!connection.staging) throw new Error("Enable native staging and enter both paths first.");
+    if (!connection.staging) throw new Error("Enable SQL staging and enter both paths first.");
     const windows = $("sqln-runtime").value === "windows_account";
     return {connection,repair_metadata:$("sqln-repair").checked,login_name:$("sqln-login").value.trim() || "pbsBackupUser",databases:discover?[]:connection.staging.databases,
       log_backups:connection.staging.log_backups,windows_account:windows?$("sqln-windows").value.trim():null,
@@ -180,7 +183,8 @@
   }
   section.addEventListener("input", event=>{if(event.target.id!=="sqln-confirm")invalidate();});
   for(const id of ["sqlc-server","sqlc-port","sqlc-name","sqlc-trust"])$(id).addEventListener("input",invalidate);
-  $("sqln-enabled").onchange=()=>$("sqln-fields").classList.toggle("hidden",!$("sqln-enabled").checked);
+  const methodChanged=()=>{if($("sqln-enabled").checked)$("sqln-fallback").checked=false;$("sqln-fallback-panel").classList.toggle("hidden",!$("sqln-vdi").checked);$("sqln-fields").classList.toggle("hidden",!needsStaging());invalidate();window.SqlConnectionWizard?.optionsChanged();};
+  $("sqln-enabled").onchange=methodChanged;$("sqln-vdi").onchange=methodChanged;$("sqln-fallback").onchange=methodChanged;
   $("sqln-runtime").onchange=()=>$("sqln-runtime-label").classList.toggle("hidden",$("sqln-runtime").value!=="windows_account");
   $("sqln-admin-kind").onchange=()=>$("sqln-admin-label").classList.toggle("hidden",$("sqln-admin-kind").value==="integrated");
   $("sqln-admin-kind").onchange();
@@ -205,18 +209,18 @@
   $("sqln-readiness").onclick=()=>work(async()=>{if(!savedId)throw new Error("Save this connection first.");output(await invoke("check_sql_backup",{connectionId:savedId,databases:lines("sqln-databases")}));});
   $("sqln-pending").onclick=()=>work(async()=>output(await invoke("list_sql_pending")));
   window.SqlNative={fields,clear,open(connection){clear();savedId=connection?.id||null;const stage=connection?.staging;
-    $("sqln-enabled").checked=!!stage;$("sqln-fields").classList.toggle("hidden",!stage);
+    const useStaging=!!connection&&connection.backup_method!=="vdi";$("sqln-enabled").checked=useStaging;$("sqln-vdi").checked=!useStaging;$("sqln-fallback").checked=!!connection?.fallback_to_staging;$("sqln-fallback-panel").classList.toggle("hidden",useStaging);$("sqln-fields").classList.toggle("hidden",!needsStaging());
     for(const [id,key] of [["sqln-sqlpath","sql_path"],["sqln-readpath","read_path"]])$(id).value=stage?.[key]||"";
     $("sqln-writers").value=(stage?.writer_identities||[]).join("\n");$("sqln-databases").value=(stage?.databases||[]).join("\n");
     $("sqln-log").checked=!!stage?.log_backups;$("sqln-follow").checked=stage?.follow_primary??true;
     replicas=structuredClone(connection?.replicas||[]);lastView={};stale=false;$("sqln-json-toggle").ariaExpanded="false";$("sqln-json-toggle").textContent="See JSON";$("sqln-output").classList.add("hidden");renderReplicas();output("");$("sqln-dbchoices").replaceChildren();
-    if(!stage&&connection?.relay_agent){const opened=revision;
+    if(!stage&&connection?.relay_agent&&needsStaging()){const opened=revision;
       invoke("get_backup_service_config",{name:connection.relay_agent}).then(setup=>{
         if(revision!==opened||$("sqln-sqlpath").value||$("sqln-readpath").value)return;
-        $("sqln-enabled").checked=true;$("sqln-fields").classList.remove("hidden");
+        if(!window.SqlConnectionWizard)$("sqln-fields").classList.remove("hidden");
         $("sqln-sqlpath").value=setup.staging_root;$("sqln-readpath").value=setup.staging_root;
         $("sqln-writers").value=(setup.writer_identities||[]).join("\n");
-        output("Using the approved SQL-host service staging folder. Select databases below. Existing agent-free/UNC settings are never overwritten.");
+        output("Using the approved SQL-host service staging folder. Select databases below. Existing agent-free/UNC settings are never overwritten.");window.SqlConnectionWizard?.refresh();
       }).catch(()=>{});
     }
   }};
