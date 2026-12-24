@@ -16,5 +16,6 @@ pub mod plan;
 pub mod probe;
 pub mod provision;
 pub mod provision_cli;
+pub mod settings;
 pub mod ssrp;
 pub mod vdi;

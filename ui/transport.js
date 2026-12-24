@@ -20,6 +20,7 @@
     "sql_provision_preview", "sql_provision_apply", "check_sql_backup", "list_sql_pending",
     "backup_configuration", "inspect_configuration_backup", "restore_configuration", "save_configuration_job",
     "get_tls_settings", "save_tls_settings",
+    "get_sql_backup_settings", "save_sql_backup_settings", "get_engine_control", "restart_engine", "get_configuration_schedule", "save_configuration_schedule",
     "get_updates", "save_update_settings", "check_updates", "download_update", "install_update",
   ]);
   let loginPending;
@@ -147,7 +148,8 @@
       case "auth_user": return reply.user;
       case "proxmox_auth": return reply.view;
       case "configuration_backup": return reply.view;
-      case "tls_settings": return reply;
+      case "tls_settings": case "sql_backup_settings": return reply;
+      case "engine_control": return reply.view;
       case "updates": return reply.view;
       case "sql_provision_preview": return reply.view;
       case "sql_provisioned": return reply;
@@ -175,7 +177,7 @@
 
   async function invoke(command, args = {}) {
     if(!native && command==="join_proxmox" && location.protocol!=="https:")throw new Error("Proxmox setup requires HTTPS. Enable TLS with pbsgui-config before entering root credentials.");
-    if(!native && ["backup_configuration","inspect_configuration_backup","restore_configuration","save_configuration_job"].includes(command) && location.protocol!=="https:")throw new Error("Configuration recovery passwords require HTTPS. Enable TLS or use the local CLI.");
+    if(!native && ["backup_configuration","inspect_configuration_backup","restore_configuration","save_configuration_job","save_configuration_schedule"].includes(command) && location.protocol!=="https:")throw new Error("Configuration recovery passwords require HTTPS. Enable TLS or use the local CLI.");
     await ready;
     if (loginPending) await loginPending;
     if (native) {

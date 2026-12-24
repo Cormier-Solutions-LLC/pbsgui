@@ -410,3 +410,17 @@ fn update_installation_and_policy_changes_require_admin() {
     }
     assert!(super::allowed(UserRole::ReadOnly, &Request::GetUpdates));
 }
+
+#[test]
+fn runtime_controls_preserve_admin_boundaries() {
+    for request in [
+        Request::RestartEngine { confirmed: true },
+        Request::SaveSqlBackupSettings {
+            backup_timeout_seconds: 0,
+        },
+    ] {
+        assert!(super::allowed(pbsgui_ipc::UserRole::Admin, &request));
+        assert!(!super::allowed(pbsgui_ipc::UserRole::Config, &request));
+        assert!(!super::allowed(pbsgui_ipc::UserRole::ReadOnly, &request));
+    }
+}

@@ -347,6 +347,8 @@
             <span class="help muted">Leave empty for 1433. A named instance usually listens on its
               own port, shown by Discover.</span>
           </label>
+          <label>Backup command timeout (seconds)<input id="sqlc-backup-timeout" type="number" min="0" max="4294967295" step="1" placeholder="Inherit global setting"></label>
+          <p>Leave blank to inherit the global SQL backup setting; 0 waits without a time limit. This controls waits between backup results. Metadata queries keep their normal limit.</p>
           <label>Authentication
             <select id="sqlc-auth">
               <option value="integrated">Service account (Windows, as the pbsgui service)</option>
@@ -779,6 +781,7 @@
   <script src="configuration.js"></script>
   <script src="tls-settings.js"></script>
   <script src="updates.js"></script>
+  <script src="runtime-settings.js"></script>
     <script src="main.js"></script>
     <script src="sql-connection-wizard.js"></script>
     <script src="pbs-connection-wizard.js"></script>

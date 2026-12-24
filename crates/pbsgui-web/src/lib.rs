@@ -41,6 +41,13 @@ struct Cli {
 enum Command {
     /// Generate a single-use local admin token, valid for ten minutes. Run elevated.
     AdminToken,
+    /// Restart the backup engine and reconnect its dependent web service. Run elevated.
+    RestartEngine {
+        #[arg(long)]
+        yes: bool,
+        #[arg(long, hide = true)]
+        expected_engine_pid: Option<u32>,
+    },
     /// Create or reset a permanent local administrator. Requires local Windows administration.
     LocalAdmin,
     /// Validate local service configuration without opening application data or changing services.
@@ -155,6 +162,29 @@ pub async fn cli(config_console: bool) -> anyhow::Result<()> {
     } else {
         Command::Serve
     });
+    if let Command::RestartEngine {
+        yes,
+        expected_engine_pid,
+    } = &command
+    {
+        pbsgui_core::recovery::require_os_admin()?;
+        anyhow::ensure!(
+            *yes || prompt("Restart backup engine and its web interface? yes/no", "no")? == "yes",
+            "Restart cancelled"
+        );
+        if expected_engine_pid.is_some() {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+        }
+        let result = pbsgui_core::engine_control::restart(*expected_engine_pid);
+        let record = serde_json::json!({"completed_at":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs(),"success":result.is_ok(),"message":result.as_ref().err().map(|e|format!("{e:#}")).unwrap_or_else(||"Engine service restarted".into())});
+        pbsgui_core::signed::write_atomic(
+            &pbsgui_core::config::config_dir().join("engine-restart-status.json"),
+            &pbsgui_core::signed::serialize(&record)?,
+        )?;
+        result?;
+        println!("Engine service restarted. Reconnect to the web interface.");
+        return Ok(());
+    }
     if matches!(&command, Command::AdminToken) {
         println!(
             "Local admin token (one use, expires in 10 minutes):\n{}",
@@ -234,7 +264,7 @@ pub async fn cli(config_console: bool) -> anyhow::Result<()> {
         eprintln!("Signed in: {} ({:?})", user.username, user.role);
     }
     match command {
-        Command::AdminToken | Command::LocalAdmin => unreachable!(),
+        Command::AdminToken | Command::LocalAdmin | Command::RestartEngine { .. } => unreachable!(),
         Command::CheckConfig => {
             Config::load(&path)?.validate()?;
             println!("Local service configuration is valid.");
@@ -541,11 +571,19 @@ async fn configure(path: &std::path::Path) -> anyhow::Result<()> {
         print_key(&key);
     }
     loop {
-        println!("\n1 Show settings\n2 Configure listener, TLS enforcement and sessions\n3 Rotate access key\n4 Enable / disable web interface\n5 Install web service\n6 Start web service\n7 Stop web service\n8 Restart web service\n9 Service status\n10 Remove web service\n11 Install certificate\n12 Use automatic machine certificate\n13 Test running web interface\n14 Test configuration and port availability before startup\n15 Show certificate fingerprint\n16 Show configured-port firewall command\n17 Try to enable configured port (Domain/Private)\n0 Exit");
+        println!("\n1 Show settings\n2 Configure listener, TLS enforcement and sessions\n3 Rotate access key\n4 Enable / disable web interface\n5 Install web service\n6 Start web service\n7 Stop web service\n8 Restart web service\n9 Service status\n10 Remove web service\n11 Install certificate\n12 Use automatic machine certificate\n13 Test running web interface\n14 Test configuration and port availability before startup\n15 Show certificate fingerprint\n16 Show configured-port firewall command\n17 Try to enable configured port (Domain/Private)\n18 Restart backup engine and reconnect web interface\n0 Exit");
         let choice = prompt("Choice", "0")?;
         let result: anyhow::Result<()> = async {
             match choice.as_str() {
                 "0" => return Ok(()),
+                "18" => {
+                    anyhow::ensure!(
+                        prompt("Restart engine and web interface? yes/no", "no")? == "yes",
+                        "Restart cancelled"
+                    );
+                    pbsgui_core::engine_control::restart(None)?;
+                    println!("Engine restarted");
+                }
                 "1" => show(&Config::load(path)?),
                 "2" => {
                     let mut c = Config::load(path)?;

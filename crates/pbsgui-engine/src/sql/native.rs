@@ -158,6 +158,10 @@ pub(crate) fn recovery_compatible(old: &SqlConnection, new: &SqlConnection) -> b
         value
             .as_object_mut()
             .unwrap()
+            .remove("backup_timeout_seconds");
+        value
+            .as_object_mut()
+            .unwrap()
             .remove("trust_server_certificate");
         for replica in value["replicas"].as_array_mut().unwrap() {
             replica
@@ -646,6 +650,7 @@ async fn issue(
     password: Option<&str>,
     j: &mut Journal,
     client: &mut SqlClient,
+    command_timeout: Option<std::time::Duration>,
 ) -> anyhow::Result<()> {
     let what = if j.kind == SqlBackupType::Log {
         "LOG"
@@ -657,7 +662,7 @@ async fn issue(
     // BACKUP can be silent for much longer than the driver's 30-second default.
     // Scope the override to this command; metadata queries keep their bounds.
     // Cancellation drops this client and preserves the journal for reconciliation.
-    let result = client.simple_query_with_timeout(sql, None).await;
+    let result = client.simple_query_with_timeout(sql, command_timeout).await;
     if let Err(error) = result {
         j.known_failed = matches!(&error, tiberius::error::Error::Server(_));
         store(j)?;
@@ -1158,9 +1163,10 @@ async fn create_and_upload(
         uploaded: false,
         known_failed: false,
     };
+    let command_timeout = super::settings::timeout(connection.backup_timeout_seconds)?;
     store(&journal)?;
     let _=events.send(Reply::Log{line:format!("Native {:?} backup of [{database}] on {} (operation {}); completed files remain staged until destination commit",kind,journal.source.server,journal.operation)}).await;
-    tokio::select! {r=issue(connection,password,&mut journal,&mut client)=>r?,_=cancel.cancelled()=>anyhow::bail!("SQL operation cancelled; its journal was preserved for reconciliation before any further backup")};
+    tokio::select! {r=issue(connection,password,&mut journal,&mut client,command_timeout)=>r?,_=cancel.cancelled()=>anyhow::bail!("SQL operation cancelled; its journal was preserved for reconciliation before any further backup")};
     let stats = upload(&mut journal, crypt, compress, events, cancel).await?;
     finish(&journal).await?;
     Ok(stats)
