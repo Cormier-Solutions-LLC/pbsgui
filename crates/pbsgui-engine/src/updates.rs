@@ -269,21 +269,23 @@ fn choose_release(releases: &Value, settings: &UpdateSettings, installed: &str) 
             let assets = release["assets"].as_array()?;
             let online = online_asset(tag);
             let legacy = format!("pbsgui-windows-{tag}-windows-x64.zip");
+            // Preserve the existing path for repositories with complete ZIP releases.
+            // Online-only releases opt into the extraction-capable installer format.
             let file = assets
                 .iter()
                 .find(|a| {
-                    a["name"] == online
+                    a["name"] == legacy
                         && a["state"] == "uploaded"
-                        && a["digest"].as_str().and_then(github_digest).is_some()
+                        && assets.iter().any(|sum| {
+                            sum["name"] == format!("{legacy}.sha256") && sum["state"] == "uploaded"
+                        })
                 })
                 .or_else(|| {
-                    let file = assets
-                        .iter()
-                        .find(|a| a["name"] == legacy && a["state"] == "uploaded")?;
                     assets.iter().find(|a| {
-                        a["name"] == format!("{legacy}.sha256") && a["state"] == "uploaded"
-                    })?;
-                    Some(file)
+                        a["name"] == online
+                            && a["state"] == "uploaded"
+                            && a["digest"].as_str().and_then(github_digest).is_some()
+                    })
                 })?;
             let asset = file["name"].as_str()?.to_owned();
             let size = file["size"].as_u64()?;

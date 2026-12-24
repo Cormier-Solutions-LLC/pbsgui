@@ -114,10 +114,12 @@ fn installer_only_releases_require_a_valid_github_digest_and_support_legacy_arch
         .push(installer.clone());
     let settings = UpdateSettings::default();
     let selected = choose_release(&json!([metadata.clone()]), &settings, "0.4.0-cs.rc.31").unwrap();
-    assert_eq!(selected.asset, online_asset(tag));
+    assert!(selected.asset.ends_with(".zip"));
     assert!(package_path(&selected).is_ok());
     metadata["assets"] = json!([installer]);
-    assert!(choose_release(&json!([metadata.clone()]), &settings, "0.4.0-cs.rc.31").is_some());
+    let selected = choose_release(&json!([metadata.clone()]), &settings, "0.4.0-cs.rc.31").unwrap();
+    assert_eq!(selected.asset, online_asset(tag));
+    assert!(package_path(&selected).is_ok());
     for bad in [
         "",
         "sha256:bad",
