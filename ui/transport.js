@@ -7,7 +7,7 @@
   class Channel { onmessage = () => {}; }
   const STREAMING = new Set(["run_job", "restore", "restore_sql", "restore_sql_to_file"]);
   const COMMANDS = new Set([
-    "get_component_versions", "get_job_pauses", "pause_job", "resume_job", "get_logging", "save_logging", "test_syslog", "cleanup_logs", "list_jobs", "reset_job_backups", "get_job_history", "get_job_run_log", "save_job", "delete_job", "run_job", "cancel_job", "list_running",
+    "get_reports", "get_storage_report", "get_component_versions", "get_job_pauses", "pause_job", "resume_job", "get_logging", "save_logging", "test_syslog", "cleanup_logs", "list_jobs", "reset_job_backups", "get_job_history", "get_job_run_log", "save_job", "delete_job", "run_job", "cancel_job", "cancel_job_with_options", "list_running",
     "list_snapshots", "list_files", "restore", "discover_sql", "probe_sql", "check_sql", "preview_sql_certificate",
     "list_sql_snapshots", "get_sql_restore_window", "restore_sql", "restore_sql_to_file",
     "list_sql_connections", "save_sql_connection", "delete_sql_connection", "list_relay_agents",
@@ -137,7 +137,7 @@
       case "job_history": return reply.runs;
       case "job_run_log": return reply.view;
       case "job_reset": return reply.view;
-      case "logging": return reply.view;
+      case "logging": case "reports": return reply.view;
       case "job_pauses": return reply.view;
       case "component_versions": return reply.view;
       case "saved": return reply.id;
@@ -228,7 +228,7 @@
           if (!line.trim()) continue;
           last = JSON.parse(line);
           if (STREAMING.has(command)) args.onEvent?.onmessage(last);
-          if (["accepted", "progress", "log"].includes(last.reply)) continue;
+          if (["accepted", "progress", "heartbeat", "log"].includes(last.reply)) continue;
           terminal = true;
           if (last.reply === "error") throw new Error(last.message);
         }

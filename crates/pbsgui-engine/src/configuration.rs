@@ -15,6 +15,7 @@ pub fn writes_configuration(request: &pbsgui_ipc::Request) -> bool {
     matches!(
         request,
         SaveJob { .. }
+            | CancelJobWithOptions { .. }
             | DeleteJob { .. }
             | SaveSqlConnection { .. }
             | DeleteSqlConnection { .. }
@@ -167,7 +168,9 @@ fn included(name: &str) -> bool {
     let first = name.split('/').next().unwrap_or("");
     !matches!(
         first,
-        "pending-sql"
+        "staging-maintenance"
+            | "deleted-jobs"
+            | "pending-sql"
             | "updates"
             | "updates-state.json"
             | "web-host-runtime.json"

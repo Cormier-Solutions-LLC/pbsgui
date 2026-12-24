@@ -59,6 +59,7 @@ async fn demo_handler(request: Request, mut responder: Responder) {
         | Request::RepairSqlMetadata { .. }
         | Request::ReconcileSqlPending { .. }
         | Request::ResetJobBackups { .. }
+        | Request::GetReports{..} | Request::GetStorageReport
         | Request::GetComponentVersions | Request::GetJobPauses | Request::PauseJob{..} | Request::ResumeJob{..}
         | Request::GetLogging | Request::SaveLogging{..} | Request::TestSyslog{..} | Request::CleanupLogs{..}
         | Request::CheckSqlBackup { .. }
@@ -96,7 +97,7 @@ async fn demo_handler(request: Request, mut responder: Responder) {
                 })
                 .await;
         }
-        Request::CancelJob { .. } => {
+        Request::CancelJob { .. } | Request::CancelJobWithOptions { .. } => {
             let _ = responder
                 .send(&Reply::Finished {
                     success: false,
