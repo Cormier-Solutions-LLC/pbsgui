@@ -104,6 +104,42 @@ fn release(tag: &str, prerelease: bool, complete: bool) -> Value {
     json!({"tag_name":tag,"draft":false,"prerelease":prerelease,"assets":assets})
 }
 #[test]
+fn installer_only_releases_require_a_valid_github_digest_and_support_legacy_archives() {
+    let tag = "v0.4.0-rc.32";
+    let mut metadata = release(tag, true, true);
+    let installer = json!({"name":online_asset(tag),"state":"uploaded","size":123,"digest":format!("sha256:{}", "a".repeat(64))});
+    metadata["assets"]
+        .as_array_mut()
+        .unwrap()
+        .push(installer.clone());
+    let settings = UpdateSettings::default();
+    let selected = choose_release(&json!([metadata.clone()]), &settings, "0.4.0-rc.31").unwrap();
+    assert!(selected.asset.ends_with(".zip"));
+    assert!(package_path(&selected).is_ok());
+    metadata["assets"] = json!([installer]);
+    let selected = choose_release(&json!([metadata.clone()]), &settings, "0.4.0-rc.31").unwrap();
+    assert_eq!(selected.asset, online_asset(tag));
+    assert!(package_path(&selected).is_ok());
+    for bad in [
+        "",
+        "sha256:bad",
+        "sha256:../../payload",
+        "sha512:unsupported",
+    ] {
+        metadata["assets"][0]["digest"] = json!(bad);
+        assert!(choose_release(&json!([metadata.clone()]), &settings, "0.4.0-rc.31").is_none());
+    }
+    let legacy =
+        choose_release(&json!([release(tag, true, true)]), &settings, "0.4.0-rc.31").unwrap();
+    assert!(legacy.asset.ends_with(".zip"));
+    assert!(package_path(&legacy).is_ok());
+    let invalid = Release {
+        asset: "other.exe".into(),
+        ..selected
+    };
+    assert!(package_path(&invalid).is_err());
+}
+#[test]
 fn discovery_uses_numeric_versions_and_only_completed_assets_in_the_selected_channel() {
     let settings = UpdateSettings::default();
     let releases = json!([

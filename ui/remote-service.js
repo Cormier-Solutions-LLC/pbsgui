@@ -27,7 +27,7 @@
    </section>
    <section id="remote-step-2" class="hidden"><h3>3. Confirm and install</h3><div id="remote-summary"></div>
     <label id="remote-confirm-label" class="check"><input id="remote-confirm" type="checkbox"> Install the reviewed backup service and configure only the selected staging accounts.</label>
-    <p id="remote-progress" role="status" aria-live="polite"></p><p>The installer transfers a checksum-verified package matching this controller, enrolls the service, then checks its connection. No SQL login, backup job, certificate trust or firewall setting is changed. Installation continues if this dialog is closed.</p>
+    <p id="remote-progress" role="status" aria-live="polite"></p><p>The installer transfers a checksum-verified package matching this controller, enrolls the service, then checks its connection. No SQL login, backup job, certificate trust or firewall setting is changed. Installation continues if this dialog is closed. After reloading the page, open Tasks to review its progress.</p>
    </section><p id="remote-error" role="alert"></p>`;
   $('services-view').append(form);
   const record=window.FormDialogs.register(form,{title:'Install a remote backup service',onClose:()=>{$('remote-password').value='';if(!operation){review=null;step=0;}epoch++;}});
@@ -75,7 +75,8 @@
    if(busy||!role()||!review||!$('remote-confirm').checked)return;busy=true;state();error('');const generation=epoch;
    try{
     const value=await invoke('install_remote_service',{target:target(),options:options(),previewToken:review.preview_token,confirmed:true});
-    operation=value;review=null;try{sessionStorage.setItem('pbsgui-remote-install',value.id);}catch{}
+    // Keep the response in memory only; durable progress remains available in Tasks.
+    operation=value;review=null;
     $('remote-progress').textContent=value.message;if(!timer)timer=setInterval(poll,2000);if(generation===epoch)state();
    }catch(e){if(generation===epoch)error(`${String(e)}. Recheck target status before retrying; the installation is never replayed automatically.`);review=null;}
    finally{$('remote-password').value='';busy=false;state();}
@@ -90,10 +91,10 @@
   for(let i=0;i<3;i++)$('remote-indicator-'+i).onclick=()=>{if(!busy&&!operation&&i<=step){step=i;$('remote-confirm').checked=false;state();}};
   $('remote-close').onclick=()=>window.FormDialogs.close(form.id);$('remote-transport').onchange=()=>{$('remote-port').value=$('remote-transport').value==='kerberos'?'5985':'5986';review=null;};
   for(const id of ['remote-server','remote-user','remote-password','remote-port'])$(id).oninput=()=>{review=null;};
-  $('remote-another').onclick=()=>{operation=null;review=null;step=0;sessionStorage.removeItem('pbsgui-remote-install');$('remote-password').value='';$('remote-confirm').checked=false;state();};
+  $('remote-another').onclick=()=>{operation=null;review=null;step=0;$('remote-password').value='';$('remote-confirm').checked=false;state();};
   form.onsubmit=e=>{e.preventDefault();if(step<2)next();else install();};
   const permission=()=>{$('services-remote').classList.toggle('hidden',!role());};
-  window.pbsgui.ready.then(()=>{permission();try{const id=sessionStorage.getItem('pbsgui-remote-install');if(id&&role()){operation={id,done:false,message:'Checking previous installation status…'};timer=setInterval(poll,2000);poll();}}catch{}});
+  window.pbsgui.ready.then(()=>{permission();});
   window.addEventListener('pbsgui-signed-in',()=>{epoch++;$('remote-password').value='';review=null;permission();if(!role())window.FormDialogs.close(form.id);});
   state();
  });

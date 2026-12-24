@@ -1,6 +1,6 @@
 #requires -Version 5.1
 [CmdletBinding()]
-param([Parameter(Mandatory)][ValidatePattern('^[a-zA-Z0-9._-]+$')][string]$Version,[switch]$SkipBuild,[switch]$SkipInstaller,[string]$MakeNsis,[string]$BinaryDirectory)
+param([Parameter(Mandatory)][ValidatePattern('^[a-zA-Z0-9._-]+$')][string]$Version,[switch]$SkipBuild,[switch]$SkipInstaller,[switch]$SkipArchive,[string]$MakeNsis,[string]$BinaryDirectory)
 $ErrorActionPreference='Stop'
 $repo=Split-Path $PSScriptRoot -Parent
 Push-Location $repo
@@ -26,10 +26,12 @@ try {
     Copy-Item -LiteralPath (Join-Path $BinaryDirectory 'pbsgui-engine.exe') -Destination $stage
     foreach($file in @('Install-PBSGui.ps1','PBSGui.Installer.psm1','Manage-PBSGui.ps1','PBSGui.Maintenance.psm1')){Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $stage}
     Copy-Item -LiteralPath docs/SERVICE.md,LICENSE -Destination $stage
+    if(-not $SkipArchive){
     $archive=Join-Path $repo "dist/$name.zip"
     Compress-Archive -Path "$stage/*" -DestinationPath $archive
     $sha=(Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
     "$sha  $name.zip" | Set-Content -LiteralPath "$archive.sha256" -Encoding ascii
+    }
     if(-not $SkipInstaller){
         if(-not $MakeNsis){
             $command=Get-Command makensis.exe -ErrorAction SilentlyContinue
@@ -47,5 +49,5 @@ try {
         if($LASTEXITCODE -ne 0){throw 'Service-only NSIS installer failed'}
         if($env:SIGNING_ENABLED -eq 'true'){& $signScript $output;if($LASTEXITCODE -ne 0){throw 'Service installer signing failed'}}
     }
-    Write-Output $archive
+    if($SkipArchive){Write-Output $output}else{Write-Output $archive}
 } finally {Pop-Location}
