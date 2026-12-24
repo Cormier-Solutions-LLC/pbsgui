@@ -55,3 +55,16 @@ encryption and key-storage libraries. Verify tampering, incorrect recovery crede
 reinstall and migration behavior. Do not claim protection from administrators who
 control the process or operating system. This PR records that follow-up scope; it
 does not change the configuration storage format.
+
+## RC32 follow-up
+
+The three remaining findings are addressed without changing TLS compatibility:
+#124 replaces the fixed recovery fixture password with a new random password
+per test; #123 removes the username from the console sign-in diagnostic; #116
+keeps remote-install responses in memory instead of browser session storage.
+Live dialog polling continues. After a page reload, installation progress and
+results remain available through the authenticated Tasks history.
+
+The existing explicitly enabled TLS bypass remains an accepted compatibility
+risk. Installer-only release downloads require a valid GitHub SHA-256 digest;
+extraction refuses mismatched bytes and executables without the safe-mode marker.

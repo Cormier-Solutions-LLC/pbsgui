@@ -69,7 +69,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./scripts/build-server-core.ps1 -SkipBuild -Version $env:GITHUB_SHA
-      - name: Build selectable Windows installer and unified ZIP
+      - name: Build selectable Windows installer
         if: runner.os == 'Windows'
         shell: pwsh
         env:
@@ -86,8 +86,10 @@ jobs:
           $short=$env:GITHUB_SHA.Substring(0,7)
           $base=(Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
           ./scripts/Export-WindowsInstaller.ps1 -Version "$base-headless.$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT-g$short" -Variant Online
-          ./scripts/build-server-core.ps1 -SkipBuild -IncludeDesktop -Version $env:GITHUB_SHA
-          ./scripts/build-service.ps1 -SkipBuild -Version "$base-headless.$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT-g$short"
+          if ($true) {
+            ./scripts/build-server-core.ps1 -SkipBuild -IncludeDesktop -Version $env:GITHUB_SHA
+          }
+          ./scripts/build-service.ps1 -SkipBuild  -Version "$base-headless.$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT-g$short"
       - name: Test native Windows package lifecycle and HTTPS
         if: runner.os == 'Windows'
         shell: pwsh
@@ -96,6 +98,13 @@ jobs:
             pwsh -NoProfile -File ./scripts/Test-Operational.ps1 -Profile Package -PackagePath $package.FullName -OutputDirectory "artifacts/operational/$($package.BaseName)"
             if ($LASTEXITCODE -ne 0) { throw 'Package verification failed.' }
           }
+      - name: Test fork installer payloads and native lifecycle
+        if: runner.os == 'Windows' && github.repository == 'sol1/pbsgui'
+        shell: pwsh
+        run: |
+          $short=$env:GITHUB_SHA.Substring(0,7)
+          $base=(Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          ./scripts/Test-CsRelease.ps1 -Version "$base-headless.$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT-g$short"
       - name: Upload operational reports
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

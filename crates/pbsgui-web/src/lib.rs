@@ -348,7 +348,7 @@ pub async fn cli(config_console: bool) -> anyhow::Result<()> {
                 },
             "Config or Admin role required; service and access-key changes require Admin"
         );
-        eprintln!("Signed in: {} ({:?})", user.username, user.role);
+        eprintln!("Signed in ({:?})", user.role);
     }
     match command {
         Command::AdminToken

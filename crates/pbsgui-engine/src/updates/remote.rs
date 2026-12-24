@@ -289,11 +289,8 @@ async fn package() -> anyhow::Result<(PathBuf, String, String)> {
         ..Default::default()
     };
     download_inner(&settings, &mut state).await?;
-    Ok((
-        package_path(state.available.as_ref().unwrap())?,
-        state.downloaded_sha256.unwrap(),
-        tag.trim_start_matches('v').into(),
-    ))
+    let (package, sha) = transport_package(&state).await?;
+    Ok((package, sha, tag.trim_start_matches('v').into()))
 }
 pub async fn start(
     target: RemoteServiceTarget,

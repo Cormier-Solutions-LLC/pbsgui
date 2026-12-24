@@ -105,7 +105,7 @@ pub fn enqueue(name: &str) -> anyhow::Result<()> {
     entry.attempted = 0;
     Ok(())
 }
-/// Download only the exact controller release; reuse the verified ZIP installer
+/// Download only the exact controller release and reuse the verified payload
 /// and rollback helper. No jobs, staging files or enrollment records are removed.
 pub async fn install(source: &str, tag: &str) -> anyhow::Result<Value> {
     ensure!(
