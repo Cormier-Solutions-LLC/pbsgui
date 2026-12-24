@@ -29,7 +29,7 @@ edition = "2021"
 license = "GPL-3.0-or-later"
 authors = ["Sol1 <https://sol1.com.au>"]
 repository = "https://github.com/sol1/pbsgui"
-rust-version = "1.82"
+rust-version = "1.92"
 
 [patch.crates-io]
 winauth = { path = "vendor/winauth" }
