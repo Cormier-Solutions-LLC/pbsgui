@@ -60,6 +60,40 @@ pub struct ApiClient {
 }
 
 impl ApiClient {
+    /// Datastores visible to this token, including namespace-scoped backup rights.
+    pub async fn list_datastores(&self) -> Result<Vec<String>> {
+        let data = self.get_data("/api2/json/admin/datastore").await?;
+        let rows = data
+            .as_array()
+            .ok_or_else(|| PbsError::Protocol("PBS returned an invalid datastore list".into()))?;
+        let mut names: Vec<String> = rows
+            .iter()
+            .filter_map(|row| row.get("store").and_then(|v| v.as_str()).map(str::to_owned))
+            .collect();
+        names.sort();
+        names.dedup();
+        Ok(names)
+    }
+
+    /// Namespaces for which the token has backup, audit or modify privileges.
+    pub async fn list_namespaces(&self, datastore: &str) -> Result<Vec<String>> {
+        let data = self
+            .get_data(&format!(
+                "/api2/json/admin/datastore/{}/namespace?max-depth=7",
+                enc(datastore)
+            ))
+            .await?;
+        let rows = data
+            .as_array()
+            .ok_or_else(|| PbsError::Protocol("PBS returned an invalid namespace list".into()))?;
+        let mut names: Vec<String> = rows
+            .iter()
+            .filter_map(|row| row.get("ns").and_then(|v| v.as_str()).map(str::to_owned))
+            .collect();
+        names.sort();
+        names.dedup();
+        Ok(names)
+    }
     /// Build from a parsed repository plus the token secret and pinned fingerprint.
     pub fn from_repository(
         repo: &Repository,
