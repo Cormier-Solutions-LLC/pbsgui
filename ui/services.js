@@ -44,6 +44,10 @@
         update.disabled=!agent.connected||!agent.update_capable||String(agent.version||"").split(" ")[0]===version;
         update.title=agent.update_capable?"Update to the controller version when idle":"Install the current service-only package locally once to enable remote updates";
         row.append(update);
+        const push=button("Push upgrade",()=>window.RemoteServiceWizard?.upgrade(agent));
+        push.disabled=!agent.connected||!agent.managed||String(agent.version||"").split(" ")[0]===version;
+        push.title="Upgrade an existing relay, including older agents, using one-time Windows administrator credentials over WinRM";
+        row.append(push);
       }
       if(role()==="admin")row.append(button("Unlink",async()=>{
         if(!window.confirm(`Revoke ${agent.name}'s controller access? This does not uninstall its service or delete staged backups.`))return;

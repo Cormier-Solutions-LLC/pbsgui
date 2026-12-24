@@ -28,3 +28,11 @@ test('remote credentials cannot be submitted by non-admins or through HTTP',asyn
 test('closing an unsubmitted wizard clears its temporary password',async()=>{
  const p=await page();p.open();credentials(p);p.el('remote-close').onclick();assert.equal(p.el('remote-password').value,'');assert.equal(p.calls.length,0);
 });
+
+test('push upgrade reviews an existing relay without changing its enrollment or staging options',async()=>{
+ const p=await page();p.context.window.RemoteServiceWizard.upgrade({name:'DB01',host:'db01.example.test',managed:true,connected:true,version:'0.0.1'});credentials(p);
+ await p.el('remote-next').onclick();assert.equal(p.calls[0].args.target.upgrade_agent,'DB01');assert.equal(p.el('remote-staging').readOnly,true);assert.equal(p.el('remote-controller').readOnly,true);assert.equal(p.el('remote-staging-access').classList.contains('hidden'),true);
+ p.el('remote-staging').value='D:\\NeverUseThis';p.el('remote-controller').value='do-not-reenroll:8317';
+ await p.el('remote-next').onclick();assert.equal(p.calls[1].args.options.staging_directory,'D:\\PBSGuiSqlStaging');assert.equal(p.calls[1].args.options.controller,'');assert.equal(p.el('remote-install').textContent,'Push upgrade');
+ p.el('remote-confirm').checked=true;await p.el('remote-install').onclick();assert.equal(p.calls.at(-1).args.target.upgrade_agent,'DB01');assert.equal(p.calls.at(-1).args.options.controller,'');assert.deepEqual(Array.from(p.calls.at(-1).args.options.writer_identities),[]);assert.equal(p.el('remote-password').value,'');assert.equal(p.storage.size,0);
+});

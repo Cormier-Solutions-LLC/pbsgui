@@ -59,3 +59,10 @@ test("relay updates are admin actions gated by advertised support",async()=>{
  for(const role of ["config","read_only"]){const limited=fixture(role);await limited.context.window.BackupServices.load();assert.equal(limited.el("services-list").children[0].children.some(b=>b.textContent==="Update relay"),false);}
  const legacy=fixture();await legacy.context.window.BackupServices.load();assert.equal(legacy.el("services-list").children[0].children.find(b=>b.textContent==="Update relay").disabled,true);
 });
+
+test("legacy enrolled relays offer controller push upgrade without agent updater support",async()=>{
+ const f=fixture();let selected;f.context.window.RemoteServiceWizard={upgrade:agent=>selected=agent};
+ f.setup.agents[0].managed=true;f.setup.agents[0].connected=true;f.setup.agents[0].update_capable=false;
+ await f.context.window.BackupServices.load();const push=f.el("services-list").children[0].children.find(b=>b.textContent==="Push upgrade");assert.equal(push.disabled,false);push.onclick();assert.equal(selected.name,"db01");
+ for(const role of ["config","read_only"]){const limited=fixture(role);await limited.context.window.BackupServices.load();assert.equal(limited.el("services-list").children[0].children.some(b=>b.textContent==="Push upgrade"),false);}
+});
