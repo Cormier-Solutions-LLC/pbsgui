@@ -38,11 +38,6 @@ The source/workflow review also changed:
   Authenticode verification before execution.
 - SQL connections require encryption and certificate/host validation; the previous
   unconditional `trust_cert()` bypass was removed.
-- The standalone engine port-access helper requires an explicit automatic action
-  and OS administrator privileges. Command printing is read-only. Automatic setup
-  uses system PowerShell and its trusted NetSecurity module, validates the numeric
-  port, limits changes to a named helper-owned Domain/Private rule and refuses
-  conflicting owner markers. It does not open Public profiles or alter services.
 
 ## SQL certificate requirement
 
@@ -120,6 +115,16 @@ The non-dependency scanner counts above record the earlier full scan at revision
 for the exact source revision and its informational observations.
 
 ## Reproduction and boundaries
+
+Maintenance adds opt-in Windows remoting setup using Windows authentication
+defaults and an app-owned removable firewall rule. Built-in WinRM firewall
+enablement is restored to its previous state after Windows setup. It never
+modifies TrustedHosts, enables Basic/unencrypted authentication or bypasses TLS.
+Full wipe rejects broad/reparse paths, removes PBSGui credential targets under
+the invoking user and SYSTEM, and reports other-user vault limitations. The
+SYSTEM helper uses a protected directory and bounded scheduled task. Destructive
+tests use mocks; elevated Windows CI tests the SYSTEM task transport with a
+numeric fixture, without accessing credential vaults.
 
 From a checkout, with the pinned scanner versions installed:
 
