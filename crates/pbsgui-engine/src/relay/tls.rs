@@ -50,9 +50,7 @@ pub fn server_tls(dir: &Path) -> anyhow::Result<ServerTls> {
     };
 
     let fingerprint = fingerprint_hex(&cert_der);
-    // Deprecated by rustls 0.23.49; see pbs-client session.rs for why ring stays.
-    #[allow(deprecated)]
-    let provider = rustls::crypto::ring::default_provider();
+    let provider = rustls::crypto::aws_lc_rs::default_provider();
     let config = rustls::ServerConfig::builder_with_provider(Arc::new(provider))
         .with_safe_default_protocol_versions()
         .context("relay TLS protocol versions")?
