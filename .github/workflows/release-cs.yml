@@ -287,6 +287,7 @@ jobs:
           retention-days: 3
 
       - name: Upload all files to draft release
+        id: draft
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           name: pbsgui ${{ env.RELEASE_TAG }}
@@ -307,14 +308,18 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          DRAFT_RELEASE_ID: ${{ steps.draft.outputs.id }}
         run: |
-          $release=gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$env:RELEASE_TAG" | ConvertFrom-Json
+          if ($env:DRAFT_RELEASE_ID -notmatch '^[0-9]+$') { throw 'The upload step did not return a valid release ID.' }
+          $endpoint="repos/$($env:GITHUB_REPOSITORY)/releases/$($env:DRAFT_RELEASE_ID)"
+          $release=gh api $endpoint | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the draft release.' }
+          if ($release.tag_name -cne $env:RELEASE_TAG -or -not $release.draft) { throw 'The upload step returned the wrong release or an already published release.' }
           $expected=@("pbsgui_$($env:PBSGUI_INSTALLER_VERSION)_x64-setup-online.exe", "pbsgui-service_$($env:PBSGUI_INSTALLER_VERSION)_x64-setup.exe")
           if ($release.assets.Count -ne 2 -or (Compare-Object $expected @($release.assets.name))) { throw 'Fork release must contain exactly the two EXE installers.' }
           foreach ($asset in $release.assets) {
             $sha=(Get-FileHash -LiteralPath (Join-Path dist $asset.name) -Algorithm SHA256).Hash.ToLowerInvariant()
             if ($asset.state -ne 'uploaded' -or $asset.digest -cne "sha256:$sha") { throw 'Uploaded asset digest does not match the validated local installer.' }
           }
-          gh release edit $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --draft=false
+          gh api --method PATCH $endpoint -F draft=false --silent
           if ($LASTEXITCODE -ne 0) { throw 'Publishing the completed draft release failed; recover packages from the workflow artifact.' }
