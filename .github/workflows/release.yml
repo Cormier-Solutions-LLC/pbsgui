@@ -12,12 +12,24 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Version tag to build and publish
+        required: true
+        type: string
+      source_commit:
+        description: Optional full source commit for a new, unpublished version tag
+        required: false
+        type: string
 
 permissions:
   contents: write # create the release and upload the installer
 
 env:
   CARGO_TERM_COLOR: always
+  RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+  RELEASE_SOURCE: ${{ inputs.source_commit || '' }}
 
 jobs:
   release-windows:
@@ -30,13 +42,27 @@ jobs:
       SM_CLIENT_CERT_PASSWORD: ${{ secrets.SM_CLIENT_CERT_PASSWORD }}
       SM_CODE_SIGNING_CERT_SHA1_HASH: ${{ vars.SM_CODE_SIGNING_CERT_SHA1_HASH }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Validate requested release tag
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ($env:RELEASE_TAG -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+[a-zA-Z0-9._-]*$') { throw 'An existing version tag is required.' }
+          if ($env:RELEASE_SOURCE -and $env:RELEASE_SOURCE -notmatch '^[a-fA-F0-9]{40}$') { throw 'A full source commit is required.' }
+          $existing = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$env:RELEASE_TAG" 2>$null
+          $lookupStatus = $LASTEXITCODE
+          $global:LASTEXITCODE = 0
+          if ($lookupStatus -eq 0 -and ($existing | ConvertFrom-Json).immutable) { throw 'This release is already immutable. Use a new version tag; do not rebuild a locked release.' }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+          ref: ${{ inputs.source_commit || env.RELEASE_TAG }}
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: build-windows
       - name: Install NASM (needed to build ring)
-        uses: ilammy/setup-nasm@72793074d3c8cdda771dba85f6deafe00623038b # v1.5.2
+        uses: ilammy/setup-nasm@72793074d3c8cdda771dba85f6deafe00623038b # v1
       - name: Install Tauri CLI
         shell: pwsh
         run: |
@@ -109,12 +135,15 @@ jobs:
         id: version
         shell: pwsh
         run: |
-          $fullver = $env:GITHUB_REF_NAME.TrimStart('v')
+          $fullver = $env:RELEASE_TAG.TrimStart('v')
           # The installer/product version must be a plain numeric semver, so drop
           # any prerelease suffix (0.3.0-rc.1 -> 0.3.0) for what Tauri/NSIS stamp.
           # The full tag still names the GitHub Release and the in-app build string.
           $numver = ($fullver -split '-')[0]
-          $short = $env:GITHUB_SHA.Substring(0, 7)
+          $short = (git rev-parse --short=7 HEAD).Trim()
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot identify the checked-out release commit.' }
+          $releaseCommit = (git rev-parse HEAD).Trim()
+          "RELEASE_COMMIT=$releaseCommit" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "PBSGUI_VERSION=$numver"          | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "PBSGUI_INSTALLER_VERSION=$fullver" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "PBSGUI_BUILD=$fullver ($short)"  | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
@@ -126,10 +155,12 @@ jobs:
           "prerelease=$pre" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           Write-Host "Version $fullver (numeric $numver, prerelease=$pre)"
 
-      - name: Build engine
+      - name: Build headless applications
+        env:
+          RUSTFLAGS: '-C target-feature=+crt-static'
         run: cargo build --locked -p pbsgui-engine -p pbsgui-web -p pbsgui-cli --release
 
-      - name: Sign engine
+      - name: Sign headless applications
         # Tauri signs the app exe and installer via signCommand, but the sidecar
         # engine exe is signed explicitly here before it is staged.
         if: steps.signing.outputs.enabled == 'true'
@@ -138,10 +169,14 @@ jobs:
         run: |
           foreach ($binary in @('pbsgui-engine', 'pbsgui-web', 'pbsgui-config', 'pbsgui-cli')) {
             ./sign-windows.ps1 "../target/release/$binary.exe"
-            if ($LASTEXITCODE -ne 0) { throw "Sidecar signing failed: $binary" }
+            if ($LASTEXITCODE -ne 0) { throw "Signing $binary failed." }
           }
 
-      - name: Stage engine as a Tauri sidecar
+      - name: Package Server Core web interface
+        shell: pwsh
+        run: ./scripts/build-server-core.ps1 -SkipBuild -Version $env:RELEASE_TAG
+
+      - name: Stage selectable interfaces as Tauri sidecars
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path src-tauri/binaries | Out-Null
@@ -151,6 +186,7 @@ jobs:
 
       - name: Build app and NSIS installers (offline + online)
         env:
+          RUSTFLAGS: '-C target-feature=+crt-static'
           SIGNING_ENABLED: ${{ steps.signing.outputs.enabled }}
         # engine-sidecar.conf.json bundles the engine sidecar; build-version.json
         # stamps the version; a generated signing config (signCommand) is appended
@@ -179,18 +215,59 @@ jobs:
               Set-Content -Path 'src-tauri/signing.gen.conf.json' -Encoding ascii
             $configs += @('--config', 'src-tauri/signing.gen.conf.json')
           }
-          $nsis = 'target/release/bundle/nsis'
           New-Item -ItemType Directory -Force -Path dist | Out-Null
+          # Restored CI caches can contain an installer from a different build version.
+          $bundleRoot = [IO.Path]::GetFullPath((Join-Path $env:GITHUB_WORKSPACE 'target/release/bundle/nsis'))
+          $workspaceRoot = [IO.Path]::GetFullPath($env:GITHUB_WORKSPACE).TrimEnd('\') + '\'
+          if (-not $bundleRoot.StartsWith($workspaceRoot, [StringComparison]::OrdinalIgnoreCase)) { throw 'Invalid cached bundle directory.' }
+          foreach ($oldInstaller in @(Get-ChildItem -LiteralPath $bundleRoot -Filter '*_x64-setup.exe' -File -ErrorAction SilentlyContinue)) {
+            Remove-Item -LiteralPath $oldInstaller.FullName -Force
+          }
           # 1) Full offline installer (bundles WebView2).
           tauri build @configs
-          if ($LASTEXITCODE -ne 0) { throw "Offline installer build failed." }
+          if ($LASTEXITCODE -ne 0) { throw 'Offline installer build failed.' }
           ./scripts/Export-WindowsInstaller.ps1 -Version $env:PBSGUI_INSTALLER_VERSION -Variant Offline
           # 2) Small online installer (downloads WebView2 at install); same name in
           #    the bundle dir, so copy it out with an -online suffix.
           tauri build @configs --config src-tauri/webview-online.conf.json
-          if ($LASTEXITCODE -ne 0) { throw "Online installer build failed." }
+          if ($LASTEXITCODE -ne 0) { throw 'Online installer build failed.' }
           ./scripts/Export-WindowsInstaller.ps1 -Version $env:PBSGUI_INSTALLER_VERSION -Variant Online
+          if ($true) {
+            pwsh -NoProfile -File ./scripts/Test-NsisPayload.ps1
+            if ($LASTEXITCODE -ne 0) { throw 'NSIS payload validation failed.' }
+            pwsh -NoProfile -File ./scripts/Test-Updates.ps1
+            if ($LASTEXITCODE -ne 0) { throw 'Updater staging validation failed.' }
+          }
           Get-ChildItem dist | Select-Object Name, Length
+
+      - name: Package unified Windows ZIP
+        shell: pwsh
+        run: ./scripts/build-server-core.ps1 -SkipBuild -IncludeDesktop -Version $env:RELEASE_TAG
+
+      - name: Build separate SQL-host service installer and ZIP
+        shell: pwsh
+        env:
+          SIGNING_ENABLED: ${{ steps.signing.outputs.enabled }}
+        run: ./scripts/build-service.ps1 -SkipBuild -Version $env:RELEASE_TAG
+
+      - name: Test release package listeners and configuration diagnostics
+        shell: pwsh
+        run: |
+          foreach ($package in Get-ChildItem dist/*.zip) {
+            pwsh -NoProfile -File ./scripts/Test-Operational.ps1 -Profile Package -PackagePath $package.FullName -OutputDirectory "artifacts/operational/$($package.BaseName)"
+            if ($LASTEXITCODE -ne 0) { throw 'Release package verification failed.' }
+          }
+
+      - name: Upload release validation reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-package-validation
+          path: |
+            artifacts/operational/**/results.json
+            artifacts/operational/**/junit.xml
+            artifacts/operational/**/*.log
+          if-no-files-found: warn
 
       - name: Verify the installers are signed
         # Confirm the published artifacts actually carry a valid Authenticode
@@ -203,20 +280,50 @@ jobs:
           $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' |
               Sort-Object FullName -Descending | Select-Object -First 1
           if (-not $signtool) { throw "signtool.exe not found for verification." }
-          foreach ($f in Get-ChildItem dist\*.exe) {
+          $binaries = @(Get-ChildItem dist\*.exe)
+          $binaries += Get-Item target/release/pbsgui-engine.exe, target/release/pbsgui-web.exe, target/release/pbsgui-config.exe, target/release/pbsgui-cli.exe
+          foreach ($f in $binaries) {
               & $signtool.FullName verify /pa /v $f.FullName
               if ($LASTEXITCODE -ne 0) { throw "signature verification failed for $($f.Name)" }
           }
 
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+      - name: Preserve built release packages
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: pbsgui ${{ github.ref_name }}
+          name: windows-release-packages-${{ env.RELEASE_TAG }}
+          path: |
+            dist/*.exe
+            dist/*.zip
+            dist/*.sha256
+          if-no-files-found: warn
+          compression-level: 0
+          retention-days: 3
+
+      - name: Upload all files to draft release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          name: pbsgui ${{ env.RELEASE_TAG }}
+          tag_name: ${{ env.RELEASE_TAG }}
+          target_commitish: ${{ env.RELEASE_COMMIT }}
+          draft: true
           body_path: .github/RELEASE_NOTES.md
           # Append the auto-generated commit/PR list since the previous tag.
           generate_release_notes: true
           # Mark a semver prerelease tag as a pre-release, so it is not flagged
           # "Latest" and the last stable release stays the default download.
           prerelease: ${{ steps.version.outputs.prerelease }}
-          files: dist/*.exe
+          files: |
+            dist/pbsgui_${{ env.PBSGUI_INSTALLER_VERSION }}_x64-setup.exe
+            dist/pbsgui_${{ env.PBSGUI_INSTALLER_VERSION }}_x64-setup-online.exe
+            dist/pbsgui-service_${{ env.PBSGUI_INSTALLER_VERSION }}_x64-setup.exe
+            dist/*.zip
+            dist/*.sha256
           fail_on_unmatched_files: true
+      - name: Publish completed release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release edit $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --draft=false
+          if ($LASTEXITCODE -ne 0) { throw 'Publishing the completed draft release failed; recover packages from the workflow artifact.' }

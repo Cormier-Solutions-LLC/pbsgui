@@ -41,3 +41,5 @@ Run the automated checks for the selected source revision. Qualify live PBS/SQL
 recovery, VSS, service reboot behavior and Always On against the intended
 environment before production use. The test guide makes
 those boundaries explicit.
+
+- [Automatic application updates](Automatic-Updates): GitHub checks, downloads and installation schedules.
