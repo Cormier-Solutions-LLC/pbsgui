@@ -77,6 +77,15 @@ fn configured_router(config: Config, settings: Option<crate::settings::Context>)
             }),
         )
         .route(
+            "/favicon.ico",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "image/x-icon")],
+                    include_bytes!("../../../ui/favicon.ico").as_slice(),
+                )
+            }),
+        )
+        .route(
             "/password.css",
             get(|| async {
                 asset(
