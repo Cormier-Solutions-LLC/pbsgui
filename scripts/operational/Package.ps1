@@ -53,7 +53,7 @@ function Test-OperationalPackage([string]$ArchivePath) {
     $script:OperationalMetadata.package_sha256=$expected.ToLowerInvariant()
     $package = Join-Path $script:OperationalOutput 'package'
     Assert-Operational (-not (Test-Path -LiteralPath $package)) 'Package extraction directory already exists; use a fresh output directory.'
-    $required = @('pbsgui-engine.exe','pbsgui-web.exe','pbsgui-config.exe','pbsgui-cli.exe','Install-ServerCore.ps1','Install-PBSGui.ps1','PBSGui.Installer.psm1','INSTALLATION.md','SECURITY-VALIDATION.md','SERVER-CORE.md','CLI.md','LICENSE')
+    $required = @('pbsgui-engine.exe','pbsgui-web.exe','pbsgui-config.exe','pbsgui-cli.exe','Install-ServerCore.ps1','Install-PBSGui.ps1','PBSGui.Installer.psm1','Manage-PBSGui.ps1','PBSGui.Maintenance.psm1','INSTALLATION.md','SECURITY-VALIDATION.md','SERVER-CORE.md','CLI.md','LICENSE')
     $zip = [IO.Compression.ZipFile]::OpenRead($ArchivePath)
     try {
         $names = @($zip.Entries | ForEach-Object FullName)
@@ -78,9 +78,6 @@ function Test-OperationalPackage([string]$ArchivePath) {
     Remove-Module PBSGui.Installer
     foreach ($name in @('pbsgui-cli.exe','pbsgui-web.exe','pbsgui-config.exe')) { Invoke-OperationalTool (Join-Path $package $name) @('--version') | Out-Null }
     Invoke-OperationalTool (Join-Path $package 'pbsgui-engine.exe') @('version') | Out-Null
-    $firewallCommand=Invoke-OperationalTool (Join-Path $package 'pbsgui-engine.exe') @('port-access','--port','8097','--show-command')
-    Assert-Operational ($firewallCommand.Stdout.StartsWith('# Run in PowerShell as Administrator.')) 'Firewall command output is not a saveable PowerShell script.'
-    Assert-Operational ($firewallCommand.Stdout.Contains('-LocalPort 8097')) 'Firewall helper did not retain the requested port.'
     $configFile = Join-Path $script:OperationalOutput 'web.json'
     $configExe = Join-Path $package 'pbsgui-config.exe'
     $webExe = Join-Path $package 'pbsgui-web.exe'

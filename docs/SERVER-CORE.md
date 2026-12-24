@@ -1,5 +1,9 @@
 # Web interface on Windows Server Core
 
+For local inventory, uninstall/full wipe and optional WinRM setup/diagnostics,
+see [installation and maintenance](INSTALLATION.md#local-maintenance-and-full-wipe).
+These operations run locally without a WinRM connection.
+
 This fork adds a standalone web host and console configuration application. The
 default Cargo build produces the engine, web and full CLI applications; Tauri remains an
 optional desktop client. The headless package needs no desktop shell, WebView2,
@@ -131,21 +135,6 @@ Otherwise add a rule restricted to your administration subnet, for example:
 ```powershell
 New-NetFirewallRule -DisplayName 'PBSGui web management' -Direction Inbound -Protocol TCP -LocalPort 8079 -RemoteAddress 192.168.10.0/24 -Profile Domain,Private -Action Allow
 ```
-
-For an interactive **Try to enable / Show command** choice, use the engine's
-standalone helper. The example permits Domain/Private traffic from any remote
-address; it does not change the listener binding or start services:
-
-```powershell
-.\pbsgui-engine.exe port-access --port 8097
-# Or print only / try automatically:
-.\pbsgui-engine.exe port-access --port 8097 --show-command
-.\pbsgui-engine.exe port-access --port 8097 --try-enable
-```
-
-Automatic changes require elevation. Printed commands need no elevation and can
-be saved for an administrator. See [CLI.md](CLI.md#engine-firewall-helper) for rule
-ownership, persistence, removal and failure behavior.
 
 Open `http://SERVER-IP:8079` or `https://SERVER-IP:8079` according to the configured
 TLS mode and sign in with the generated access key. Browser sessions use HttpOnly, SameSite=Strict cookies
