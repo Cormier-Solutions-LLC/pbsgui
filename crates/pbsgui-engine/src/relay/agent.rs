@@ -241,14 +241,24 @@ async fn connect_and_serve(
             };
             // Reserve the idle agent before spawning update work. Refuse all new work
             // until the installer exits/restarts it; no active transfers are interrupted.
-            let requested = matches!(&msg, ControlMsg::Manage { action: super::proto::ManagedAction::Update { .. }, .. });
+            let requested = matches!(
+                &msg,
+                ControlMsg::Manage {
+                    action: super::proto::ManagedAction::Update { .. },
+                    ..
+                }
+            );
             let session = match &msg {
-                ControlMsg::StartBackup { session_id, .. } | ControlMsg::StartRestore { session_id, .. }
-                | ControlMsg::Stage { session_id, .. } | ControlMsg::Manage { session_id, .. } => Some(session_id.clone()),
+                ControlMsg::StartBackup { session_id, .. }
+                | ControlMsg::StartRestore { session_id, .. }
+                | ControlMsg::Stage { session_id, .. }
+                | ControlMsg::Manage { session_id, .. } => Some(session_id.clone()),
                 _ => None,
             };
             if let Some(id) = session {
-                if crate::updates::relays::busy() || (requested && !sessions.lock().unwrap().is_empty()) {
+                if crate::updates::relays::busy()
+                    || (requested && !sessions.lock().unwrap().is_empty())
+                {
                     let _ = ctl_tx.send(ControlMsg::SessionDone { session_id: id, ok: false, error: Some("Relay update deferred: wait for active work or installation to finish".into()), bytes: 0 }).await;
                     continue;
                 }
@@ -342,7 +352,11 @@ async fn connect_and_serve(
                     if !super::managed_agent::enabled() {
                         anyhow::bail!("This is not a managed service installation");
                     }
-                    let update_guard = if requested { Some(crate::updates::relays::reserve()?) } else { None };
+                    let update_guard = if requested {
+                        Some(crate::updates::relays::reserve()?)
+                    } else {
+                        None
+                    };
                     let cfg = cfg.clone();
                     let ctl = ctl_tx.clone();
                     let running = sessions.clone();

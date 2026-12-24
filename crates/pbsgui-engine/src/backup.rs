@@ -61,12 +61,32 @@ pub(crate) fn progress_reporter(
 /// progress, so a freshly opened GUI sees the current phase (e.g. the long initial
 /// read of a large database) even for a run the scheduler started.
 pub(crate) async fn report_phase(events: &Sender<Reply>, job_id: &str, message: String) {
-    let key=if message.starts_with("scanning "){"scan"}else if message.starts_with("archiving "){"archive"}else{"prepare"};
-    report_stage(events,job_id,key,message).await;
+    let key = if message.starts_with("scanning ") {
+        "scan"
+    } else if message.starts_with("archiving ") {
+        "archive"
+    } else {
+        "prepare"
+    };
+    report_stage(events, job_id, key, message).await;
 }
-pub(crate) async fn report_sql_phase(events:&Sender<Reply>,job:&str,database:&str,stage:&str,message:String){report_stage(events,job,&crate::jobruntime::sql_phase_key(database,stage),message).await;}
-pub(crate) async fn report_stage(events:&Sender<Reply>,job_id:&str,key:&str,message:String){
-    crate::joblog::logs().phase(job_id,key,&message);
+pub(crate) async fn report_sql_phase(
+    events: &Sender<Reply>,
+    job: &str,
+    database: &str,
+    stage: &str,
+    message: String,
+) {
+    report_stage(
+        events,
+        job,
+        &crate::jobruntime::sql_phase_key(database, stage),
+        message,
+    )
+    .await;
+}
+pub(crate) async fn report_stage(events: &Sender<Reply>, job_id: &str, key: &str, message: String) {
+    crate::joblog::logs().phase(job_id, key, &message);
     set_run_status(job_id, 0.0, &message);
     let _ = events
         .send(Reply::Progress {
@@ -177,12 +197,15 @@ pub(crate) fn set_run_status(job_id: &str, fraction: f32, message: &str) {
 }
 
 pub(crate) fn observe_event(job_id: &str, reply: &Reply) {
-    let mut status=run_status().lock().unwrap();
-    if let Some(run)=status.get_mut(job_id) {
+    let mut status = run_status().lock().unwrap();
+    if let Some(run) = status.get_mut(job_id) {
         match reply {
-            Reply::Log {line}=>run.message=line.chars().take(512).collect(),
-            Reply::Progress {fraction,message}|Reply::Heartbeat{fraction,message}=>{run.fraction=*fraction;run.message=message.clone();}
-            _=>{}
+            Reply::Log { line } => run.message = line.chars().take(512).collect(),
+            Reply::Progress { fraction, message } | Reply::Heartbeat { fraction, message } => {
+                run.fraction = *fraction;
+                run.message = message.clone();
+            }
+            _ => {}
         }
     }
 }
@@ -190,7 +213,9 @@ pub(crate) fn observe_event(job_id: &str, reply: &Reply) {
 /// A snapshot of every job with a run in progress (manual or scheduled), with its
 /// latest progress. The GUI polls this so a run still going in the background is
 /// visible the moment the window is opened.
-pub fn is_running(job:&str)->bool {run_status().lock().unwrap().contains_key(job)}
+pub fn is_running(job: &str) -> bool {
+    run_status().lock().unwrap().contains_key(job)
+}
 
 pub fn running_snapshot() -> Vec<RunningJob> {
     run_status()
@@ -198,7 +223,9 @@ pub fn running_snapshot() -> Vec<RunningJob> {
         .unwrap()
         .iter()
         .map(|(id, s)| RunningJob {
-            name:None,timing:None,phase:None,
+            name: None,
+            timing: None,
+            phase: None,
             job_id: id.clone(),
             run_id: s.run_id.clone(),
             started: s.started,
@@ -214,7 +241,7 @@ pub(crate) struct RunGuard(String);
 impl Drop for RunGuard {
     fn drop(&mut self) {
         running_jobs().lock().unwrap().remove(&self.0);
-        if let Some(status)=run_status().lock().unwrap().remove(&self.0) {
+        if let Some(status) = run_status().lock().unwrap().remove(&self.0) {
             crate::joblog::logs().interrupt(&status.run_id);
         }
     }
@@ -224,7 +251,7 @@ impl Drop for RunGuard {
 /// `None` if a run is already in progress for it.
 fn try_claim_run(job_id: &str) -> Option<(RunGuard, CancellationToken)> {
     let mut map = running_jobs().lock().unwrap();
-    if map.contains_key(job_id)||crate::jobmaintenance::deleted(job_id) {
+    if map.contains_key(job_id) || crate::jobmaintenance::deleted(job_id) {
         return None;
     }
     let token = CancellationToken::new();
@@ -240,7 +267,9 @@ fn try_claim_run(job_id: &str) -> Option<(RunGuard, CancellationToken)> {
     );
     Some((RunGuard(job_id.to_string()), token))
 }
-pub(crate) fn claim_maintenance(id:&str)->Option<impl Drop>{try_claim_run(id).map(|(guard,_)|guard)}
+pub(crate) fn claim_maintenance(id: &str) -> Option<impl Drop> {
+    try_claim_run(id).map(|(guard, _)| guard)
+}
 #[cfg(test)]
 pub(crate) fn hold_run_for_test(id: &str) -> impl Drop {
     try_claim_run(id).expect("test run claim").0
@@ -331,8 +360,31 @@ pub async fn run_job_kind(
             "paused: application update installation is in progress",
         ));
     }
-    if crate::jobpause::pauses().requested(&job.id)? {return Ok(RunReport::deferred("paused: this job is paused for update; use Resume to continue"));}
-    if let pbsgui_ipc::JobSource::Sql{connection_id,databases,..}=&job.source {if let Some(connection)=crate::connstore::sql_connections().get(connection_id){if databases.iter().any(|database|crate::handler::restore_wizard::target_busy(&connection.server,connection.port,database)){return Ok(RunReport::deferred("paused: a restore of this SQL database is in progress"));}}}
+    if crate::jobpause::pauses().requested(&job.id)? {
+        return Ok(RunReport::deferred(
+            "paused: this job is paused for update; use Resume to continue",
+        ));
+    }
+    if let pbsgui_ipc::JobSource::Sql {
+        connection_id,
+        databases,
+        ..
+    } = &job.source
+    {
+        if let Some(connection) = crate::connstore::sql_connections().get(connection_id) {
+            if databases.iter().any(|database| {
+                crate::handler::restore_wizard::target_busy(
+                    &connection.server,
+                    connection.port,
+                    database,
+                )
+            }) {
+                return Ok(RunReport::deferred(
+                    "paused: a restore of this SQL database is in progress",
+                ));
+            }
+        }
+    }
     let claim = {
         let _configuration = crate::configuration::GATE.read().await;
         if crate::configuration::restore_pending() {
@@ -357,23 +409,66 @@ pub async fn run_job_kind(
             return Ok(RunReport::deferred("skipped: a run is already in progress"));
         }
     };
-    let (run_id,started)={let status=run_status().lock().unwrap();let run=status.get(&job.id).expect("claimed run");(run.run_id.clone(),run.started)};
-    let sql_run=if crate::jobreset::force_full(&job.id)? {SqlRun::Full}else{sql_run};
-    let sql_run=match crate::jobpause::pauses().begin(job,sql_run,&run_id){Ok(kind)=>kind,Err(error) if crate::jobpause::is_paused(&error)=>return Ok(RunReport::deferred(error.to_string())),Err(error)=>return Err(error)};
-    crate::joblog::logs().begin_for_job(job,sql_run,&run_id,started);
-    let _=events.try_send(Reply::Accepted {job_id:job.id.clone(),run_id:Some(run_id.clone()),started:Some(started)});
-    let (record_tx,record_rx)=tokio::sync::mpsc::channel(64);
-    let stop=CancellationToken::new();let _stop_on_drop=stop.clone().drop_guard();
-    let collector=tokio::spawn(crate::joblog::collect(run_id.clone(),job.id.clone(),record_rx,events,stop.clone()));
-    let outcome=run_claimed(job,sql_run,record_tx,&cancel).await;
-    stop.cancel();let _=collector.await;
-    let (status,success)=match &outcome {Ok(report)=>(report.status(),report.success()),Err(error)=>(format!("{error:#}"),false)};
-    if let Err(error)=crate::jobpause::pauses().finish(job,success,status.starts_with("paused:")){crate::joblog::logs().finish(&run_id,&format!("Pause checkpoint could not be saved: {error:#}"),false);return Err(error);}
-    crate::joblog::logs().finish(&run_id,&status,success);
+    let (run_id, started) = {
+        let status = run_status().lock().unwrap();
+        let run = status.get(&job.id).expect("claimed run");
+        (run.run_id.clone(), run.started)
+    };
+    let sql_run = if crate::jobreset::force_full(&job.id)? {
+        SqlRun::Full
+    } else {
+        sql_run
+    };
+    let sql_run = match crate::jobpause::pauses().begin(job, sql_run, &run_id) {
+        Ok(kind) => kind,
+        Err(error) if crate::jobpause::is_paused(&error) => {
+            return Ok(RunReport::deferred(error.to_string()))
+        }
+        Err(error) => return Err(error),
+    };
+    crate::joblog::logs().begin_for_job(job, sql_run, &run_id, started);
+    let _ = events.try_send(Reply::Accepted {
+        job_id: job.id.clone(),
+        run_id: Some(run_id.clone()),
+        started: Some(started),
+    });
+    let (record_tx, record_rx) = tokio::sync::mpsc::channel(64);
+    let stop = CancellationToken::new();
+    let _stop_on_drop = stop.clone().drop_guard();
+    let collector = tokio::spawn(crate::joblog::collect(
+        run_id.clone(),
+        job.id.clone(),
+        record_rx,
+        events,
+        stop.clone(),
+    ));
+    let outcome = run_claimed(job, sql_run, record_tx, &cancel).await;
+    stop.cancel();
+    let _ = collector.await;
+    let (status, success) = match &outcome {
+        Ok(report) => (report.status(), report.success()),
+        Err(error) => (format!("{error:#}"), false),
+    };
+    if let Err(error) =
+        crate::jobpause::pauses().finish(job, success, status.starts_with("paused:"))
+    {
+        crate::joblog::logs().finish(
+            &run_id,
+            &format!("Pause checkpoint could not be saved: {error:#}"),
+            false,
+        );
+        return Err(error);
+    }
+    crate::joblog::logs().finish(&run_id, &status, success);
     outcome
 }
 
-async fn run_claimed(job:&Job,sql_run:SqlRun,events:Sender<Reply>,cancel:&CancellationToken)->anyhow::Result<RunReport> {
+async fn run_claimed(
+    job: &Job,
+    sql_run: SqlRun,
+    events: Sender<Reply>,
+    cancel: &CancellationToken,
+) -> anyhow::Result<RunReport> {
     let started = std::time::Instant::now();
     metrics::set_running(&job.id, true);
     // A CancelJob cancels the token: dropping the backup future closes the PBS
@@ -383,15 +478,27 @@ async fn run_claimed(job:&Job,sql_run:SqlRun,events:Sender<Reply>,cancel:&Cancel
     // rather than dropped in favour of a cancel that became ready at the same time.
     let mut outcome = tokio::select! {
         biased;
-        r = run_inner(job, sql_run, &events, &cancel) => r,
+        r = run_inner(job, sql_run, &events, cancel) => r,
         _ = cancel.cancelled() => Err(anyhow::anyhow!("cancelled by request")),
     };
 
-    if let Err(error)=&outcome {if crate::jobpause::is_paused(error) {
-        let message=error.to_string();let _=events.send(Reply::Log{line:message.clone()}).await;
-        metrics::record_run(&job.id,metrics::RunResult::Skipped,started.elapsed().as_secs_f64(),None);
-        return Ok(RunReport::plain(message));
-    }}
+    if let Err(error) = &outcome {
+        if crate::jobpause::is_paused(error) {
+            let message = error.to_string();
+            let _ = events
+                .send(Reply::Log {
+                    line: message.clone(),
+                })
+                .await;
+            metrics::record_run(
+                &job.id,
+                metrics::RunResult::Skipped,
+                started.elapsed().as_secs_f64(),
+                None,
+            );
+            return Ok(RunReport::plain(message));
+        }
+    }
 
     // A cancel is user-initiated: report it quietly (no failure notification) but
     // record the attempt so the scheduler does not immediately re-run it. Only when
@@ -420,7 +527,9 @@ async fn run_claimed(job:&Job,sql_run:SqlRun,events:Sender<Reply>,cancel:&Cancel
         return Ok(RunReport::cancelled());
     }
 
-    if let Ok((_,_,warning))=&mut outcome{*warning|=crate::jobpause::pauses().warning(&job.id)?;}
+    if let Ok((_, _, warning)) = &mut outcome {
+        *warning |= crate::jobpause::pauses().warning(&job.id)?;
+    }
 
     // A successful SQL backup anchors/advances the point-in-time chain timers, so
     // a manual run starts the log cadence just like a scheduled one. A FAILED run
@@ -437,10 +546,17 @@ async fn run_claimed(job:&Job,sql_run:SqlRun,events:Sender<Reply>,cancel:&Cancel
         }
     }
 
-    let _=events.send(Reply::Log {line:"Backup attempt finished; notification delivery continues independently.".into()}).await;
-    queue_notification(job,sql_run,&outcome);
+    let _ = events
+        .send(Reply::Log {
+            line: "Backup attempt finished; notification delivery continues independently.".into(),
+        })
+        .await;
+    queue_notification(job, sql_run, &outcome);
 
-    if let Ok((_,Some(stats),_))=&outcome {crate::joblog::logs().committed(&job.id,stats);crate::jobreset::completed(job)?;}
+    if let Ok((_, Some(stats), _)) = &outcome {
+        crate::joblog::logs().committed(&job.id, stats);
+        crate::jobreset::completed(job)?;
+    }
 
     // Feed the metrics exporter: a backup with stats is a success, a stats-less Ok
     // is a skip (no change, or not the preferred replica), an Err is a failure.
@@ -460,14 +576,28 @@ async fn run_claimed(job:&Job,sql_run:SqlRun,events:Sender<Reply>,cancel:&Cancel
     })
 }
 
-fn queue_notification(job:&Job,sql_run:SqlRun,outcome:&anyhow::Result<Outcome>) {
-    static DELIVERIES:tokio::sync::Semaphore=tokio::sync::Semaphore::const_new(16);
-    let Ok(slot)=DELIVERIES.try_acquire() else {tracing::warn!("Notification queue is full; backup result is saved independently");return;};
-    let job=job.clone();
-    let outcome=match outcome {Ok(result)=>Ok(result.clone()),Err(error)=>Err(anyhow::anyhow!(format!("{error:#}")))};
+fn queue_notification(job: &Job, sql_run: SqlRun, outcome: &anyhow::Result<Outcome>) {
+    static DELIVERIES: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(16);
+    let Ok(slot) = DELIVERIES.try_acquire() else {
+        tracing::warn!("Notification queue is full; backup result is saved independently");
+        return;
+    };
+    let job = job.clone();
+    let outcome = match outcome {
+        Ok(result) => Ok(result.clone()),
+        Err(error) => Err(anyhow::anyhow!(format!("{error:#}"))),
+    };
     tokio::spawn(async move {
-        let _slot=slot;
-        if tokio::time::timeout(Duration::from_secs(60),notify_outcome(&job,sql_run,&outcome)).await.is_err() {tracing::warn!("Job notification delivery timed out; backup result is unchanged");}
+        let _slot = slot;
+        if tokio::time::timeout(
+            Duration::from_secs(60),
+            notify_outcome(&job, sql_run, &outcome),
+        )
+        .await
+        .is_err()
+        {
+            tracing::warn!("Job notification delivery timed out; backup result is unchanged");
+        }
     });
 }
 
@@ -541,7 +671,7 @@ async fn run_inner(
     }
 
     let (summary, stats, warning) = do_backup(job, sql_run, events, cancel).await?;
-    report_stage(events,&job.id,"finalize","Finalizing backup".into()).await;
+    report_stage(events, &job.id, "finalize", "Finalizing backup".into()).await;
 
     // Record the fingerprint only after a successful backup.
     if let Some(fp) = &fingerprint {
@@ -570,7 +700,13 @@ async fn do_backup(
                 backup_id,
             },
         ) => {
-            report_stage(events,&job.id,"export","Exporting application configuration".into()).await;
+            report_stage(
+                events,
+                &job.id,
+                "export",
+                "Exporting application configuration".into(),
+            )
+            .await;
             let password = secrets::get(&crate::configuration::password_key(&job.id))?
                 .ok_or_else(|| anyhow::anyhow!("Configuration recovery password is not stored"))?;
             let data = tokio::task::spawn_blocking(move || crate::configuration::export(&password))
@@ -591,7 +727,13 @@ async fn do_backup(
                     size: data.len() as u64,
                 }])?,
             ));
-            report_stage(events,&job.id,"commit","Uploading configuration and committing destination".into()).await;
+            report_stage(
+                events,
+                &job.id,
+                "commit",
+                "Uploading configuration and committing destination".into(),
+            )
+            .await;
             let params = pbs_session_params(server_id, backup_id, "host", unix_now())?;
             let stats = backup_dynamic_reader(
                 &params,
@@ -609,12 +751,24 @@ async fn do_backup(
             Ok((format!("Backed up password-encrypted PBSGui configuration, credentials and encryption keys{}",warning.as_ref().map(|e|format!("; cleanup/status warning: {e:#}")).unwrap_or_default()),Some(stats),warning.is_some()))
         }
         (JobSource::Configuration, JobDestination::Folder { .. }) => {
-            report_stage(events,&job.id,"export","Exporting application configuration".into()).await;
+            report_stage(
+                events,
+                &job.id,
+                "export",
+                "Exporting application configuration".into(),
+            )
+            .await;
             let password = secrets::get(&crate::configuration::password_key(&job.id))?
                 .ok_or_else(|| anyhow::anyhow!("Configuration recovery password is not stored"))?;
             let data = tokio::task::spawn_blocking(move || crate::configuration::export(&password))
                 .await??;
-            report_stage(events,&job.id,"commit","Committing configuration to destination".into()).await;
+            report_stage(
+                events,
+                &job.id,
+                "commit",
+                "Committing configuration to destination".into(),
+            )
+            .await;
             let path = crate::configuration_schedule::write_backup(job, &data)?;
             let cleanup = crate::configuration_schedule::completed(job);
             let warning = cleanup
@@ -627,7 +781,12 @@ async fn do_backup(
                     "Saved encrypted configuration backup to {}{warning}",
                     path.display()
                 ),
-                Some(BackupStats{bytes:data.len() as u64,stored_bytes:data.len() as u64,uploaded_bytes:data.len() as u64,..Default::default()}),
+                Some(BackupStats {
+                    bytes: data.len() as u64,
+                    stored_bytes: data.len() as u64,
+                    uploaded_bytes: data.len() as u64,
+                    ..Default::default()
+                }),
                 cleanup.is_err(),
             ))
         }
@@ -1326,10 +1485,19 @@ mod tests {
     }
     #[tokio::test]
     async fn a_running_job_cannot_reset_its_backup_tracking() {
-        let job=sql_job(&uuid::Uuid::new_v4().to_string(),"reset-fixture", &["db"],false);
-        let dir=tempfile::tempdir().unwrap();let store=crate::jobstore::JobStore::with_path(dir.path().join("jobs.json"));store.save_job(job.clone()).unwrap();
-        let (_guard,_token)=try_claim_run(&job.id).unwrap();
-        let error=crate::jobreset::reset(&store,&job.id,None,None).await.unwrap_err();assert!(error.to_string().contains("running job"));
+        let job = sql_job(
+            &uuid::Uuid::new_v4().to_string(),
+            "reset-fixture",
+            &["db"],
+            false,
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let store = crate::jobstore::JobStore::with_path(dir.path().join("jobs.json"));
+        store.save_job(job.clone()).unwrap();
+        let (_guard, _token) = try_claim_run(&job.id).unwrap();
+        let error = crate::jobreset::reset(&store, &job.id, None, None)
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("running job"));
     }
-
 }

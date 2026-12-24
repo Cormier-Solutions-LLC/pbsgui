@@ -193,25 +193,86 @@ where
     }
 }
 #[allow(clippy::too_many_arguments)]
-pub async fn backup_job(connection_id:&str,databases:&[String],plan:PlanKind,run:crate::backup::SqlRun,server:Option<&str>,backup_id:&str,job:&str,folder:Option<&str>,crypt:Option<CryptConfig>,compress:bool,events:&Sender<Reply>,cancel:&CancellationToken)->anyhow::Result<Outcome>{
-    let first=backup_attempt(connection_id,databases,plan,run,server,backup_id,job,folder,crypt.clone(),compress,events,cancel).await;
-    let connection=crate::connstore::sql_connections().get(connection_id).context("Saved SQL connection not found")?;
-    let Err(error)=first else{return first};
-    if !connection.recovery_policy.retry_full_after_failure||cancel.is_cancelled()||crate::jobpause::is_paused(&error)||crate::jobpause::pauses().requested(job)?{return Err(error);}
+pub async fn backup_job(
+    connection_id: &str,
+    databases: &[String],
+    plan: PlanKind,
+    run: crate::backup::SqlRun,
+    server: Option<&str>,
+    backup_id: &str,
+    job: &str,
+    folder: Option<&str>,
+    crypt: Option<CryptConfig>,
+    compress: bool,
+    events: &Sender<Reply>,
+    cancel: &CancellationToken,
+) -> anyhow::Result<Outcome> {
+    let first = backup_attempt(
+        connection_id,
+        databases,
+        plan,
+        run,
+        server,
+        backup_id,
+        job,
+        folder,
+        crypt.clone(),
+        compress,
+        events,
+        cancel,
+    )
+    .await;
+    let connection = crate::connstore::sql_connections()
+        .get(connection_id)
+        .context("Saved SQL connection not found")?;
+    let Err(error) = first else { return first };
+    if !connection.recovery_policy.retry_full_after_failure
+        || cancel.is_cancelled()
+        || crate::jobpause::is_paused(&error)
+        || crate::jobpause::pauses().requested(job)?
+    {
+        return Err(error);
+    }
     // A completed staged operation belongs to its existing resume path. Never replace it with VDI.
-    if super::native::pending()?.iter().any(|p|p["connection_id"]==connection_id&&databases.iter().any(|d|p["database"]==*d)){return Err(error);}
-    let password=crate::secrets::get(&crate::connstore::sql_secret_key(connection_id))?;
+    if super::native::pending()?.iter().any(|p| {
+        p["connection_id"] == connection_id && databases.iter().any(|d| p["database"] == *d)
+    }) {
+        return Err(error);
+    }
+    let password = crate::secrets::get(&crate::connstore::sql_secret_key(connection_id))?;
     let verify=async{let mut client=probe::connect(&connection.server,connection.port,&connection.auth,password.as_deref(),connection.trust_server_certificate.as_ref()).await?;
       for database in databases {let query=format!("SELECT COUNT_BIG(*) AS active FROM sys.dm_exec_requests WHERE command LIKE 'BACKUP%' AND database_id=DB_ID({})",super::provision::literal(database));for _ in 0..2{let row=client.simple_query(&query).await?.into_row().await?.context("Cannot verify SQL backup activity")?;ensure!(row.get::<i64,_>("active")==Some(0),"SQL BACKUP is still active; fresh full retry is blocked");}}
       Ok::<_,anyhow::Error>(())}.await.map_err(|e|super::provision::redact(e,password.as_deref()));
-    verify.with_context(||format!("Original backup failed: {error:#}. Cannot safely retry"))?;
+    verify.with_context(|| format!("Original backup failed: {error:#}. Cannot safely retry"))?;
     let _=events.send(Reply::Log{line:format!("Warning: backup attempt failed: {error:#}. Prior SQL activity was confirmed stopped; retrying once with a fresh full backup.")}).await;
     crate::jobpause::pauses().note_warning(job)?;
     crate::joblog::logs().recovery_full(job);
-    let(message,stats,_)=backup_attempt(connection_id,databases,plan,crate::backup::SqlRun::Full,server,backup_id,job,folder,crypt,compress,events,cancel).await?;
-    Ok((format!("Fresh full recovery after failure: {message}"),stats,true))
+    let (message, stats, _) = backup_attempt(
+        connection_id,
+        databases,
+        plan,
+        crate::backup::SqlRun::Full,
+        server,
+        backup_id,
+        job,
+        folder,
+        crypt,
+        compress,
+        events,
+        cancel,
+    )
+    .await?;
+    Ok((
+        format!("Fresh full recovery after failure: {message}"),
+        stats,
+        true,
+    ))
 }
-fn retained_database(pending:&[serde_json::Value],connection:&str,database:&str)->bool {pending.iter().any(|p|p["connection_id"]==connection&&p["database"]==database)}
+fn retained_database(pending: &[serde_json::Value], connection: &str, database: &str) -> bool {
+    pending
+        .iter()
+        .any(|p| p["connection_id"] == connection && p["database"] == database)
+}
 #[allow(clippy::too_many_arguments)]
 async fn backup_attempt(
     connection_id: &str,
@@ -231,7 +292,7 @@ async fn backup_attempt(
     let c = crate::connstore::sql_connections()
         .get(connection_id)
         .context("Saved SQL connection not found")?;
-    let retained=super::native::pending()?;
+    let retained = super::native::pending()?;
     if !c.fallback_to_staging {
         ensure!(!databases.iter().any(|d|retained_database(&retained,connection_id,d)),"A retained staging operation must be resumed or reconciled before starting VDI; review SQL staging recovery for this connection");
         return vdi_job(
@@ -266,18 +327,36 @@ async fn backup_attempt(
         let selected = vec![database.clone()];
         let fallback_databases = &selected;
         let fallback_crypt = crypt.clone();
-        let result=if retained_database(&retained,connection_id,database){
+        let result = if retained_database(&retained, connection_id, database) {
             let _=events.send(Reply::Log{line:format!("[{database}]: resuming retained SQL staging before considering a new backup")}).await;
-            super::native::backup_job(connection_id,&selected,plan,run,server,backup_id,job,folder,crypt.clone(),compress,events,cancel).await
-        }else{attempt_with_fallback(vdi_job(connection_id,&selected,plan,run,server,backup_id,job,folder,crypt.clone(),compress,events,cancel),|reason|async move {
+            super::native::backup_job(
+                connection_id,
+                &selected,
+                plan,
+                run,
+                server,
+                backup_id,
+                job,
+                folder,
+                crypt.clone(),
+                compress,
+                events,
+                cancel,
+            )
+            .await
+        } else {
+            attempt_with_fallback(vdi_job(connection_id,&selected,plan,run,server,backup_id,job,folder,crypt.clone(),compress,events,cancel),|reason|async move {
             let _=events.send(Reply::Log{line:format!("[{database}]: VDI failed ({reason}); retrying with configured SQL staging")}).await;
             let fallback_run=if matches!(run,crate::backup::SqlRun::Log){let _=events.send(Reply::Log{line:format!("[{database}]: taking a new full through SQL staging after the failed VDI log stream")}).await;crate::backup::SqlRun::Full}else{run};
             let result=super::native::backup_job(connection_id,fallback_databases,plan,fallback_run,server,backup_id,job,folder,fallback_crypt,compress,events,cancel).await?;
             if matches!(fallback_run,crate::backup::SqlRun::Full)&&result.1.is_some(){crate::sqlsched::record_full(job,crate::config::unix_now());}Ok(result)
-        },true,cancel).await};
+        },true,cancel).await
+        };
         match result {
             Ok((message, stats, warn)) => {
-                if warn{crate::jobpause::pauses().note_warning(job)?;}
+                if warn {
+                    crate::jobpause::pauses().note_warning(job)?;
+                }
                 messages.push(message);
                 warning |= warn;
                 if let Some(s) = stats {
@@ -291,7 +370,9 @@ async fn backup_attempt(
                 }
             }
             Err(e) => {
-                if crate::jobpause::is_paused(&e){return Err(e);}
+                if crate::jobpause::is_paused(&e) {
+                    return Err(e);
+                }
                 let message = format!("ERROR [{database}]: {e:#}");
                 let _ = events
                     .send(Reply::Log {
@@ -497,7 +578,9 @@ async fn vdi_job(
             }
             Ok(None) => skipped.push(database.clone()),
             Err(e) => {
-                if crate::jobpause::is_paused(&e){return Err(e);}
+                if crate::jobpause::is_paused(&e) {
+                    return Err(e);
+                }
                 let message = format!("ERROR [{database}]: {e:#}");
                 let _ = events
                     .send(Reply::Log {
@@ -518,7 +601,14 @@ async fn vdi_job(
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]fn retained_staging_takes_precedence_only_for_the_exact_connection_and_database(){let pending=vec![serde_json::json!({"connection_id":"sql","database":"db","completed":true})];assert!(retained_database(&pending,"sql","db"));assert!(!retained_database(&pending,"other","db"));assert!(!retained_database(&pending,"sql","other"));}
+    #[test]
+    fn retained_staging_takes_precedence_only_for_the_exact_connection_and_database() {
+        let pending =
+            vec![serde_json::json!({"connection_id":"sql","database":"db","completed":true})];
+        assert!(retained_database(&pending, "sql", "db"));
+        assert!(!retained_database(&pending, "other", "db"));
+        assert!(!retained_database(&pending, "sql", "other"));
+    }
     #[tokio::test]
     async fn either_transfer_failure_drops_the_waiting_peer_and_aborts_only_the_operation() {
         use std::sync::{

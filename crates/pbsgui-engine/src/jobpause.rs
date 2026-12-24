@@ -277,7 +277,9 @@ impl Pauses {
             }
         }
         let result = operation.await?;
-        if let Some(stats)=&result {crate::joblog::logs().database_committed(job,database,stats);}
+        if let Some(stats) = &result {
+            crate::joblog::logs().database_committed(job, database, stats);
+        }
         let _write = self.write.lock().unwrap();
         if let Some(mut state) = self.load(job)? {
             ensure!(

@@ -317,9 +317,22 @@ pub async fn run() -> anyhow::Result<()> {
                     })
                     .await?;
             }
-            Jobs::Delete { id,confirmation,keep_staged_data } => {
-                let confirmation=match confirmation {Some(value)=>value,None=>interactive::delete_confirmation()?};
-                client.execute(Request::DeleteJob { id,confirmation,remove_staged_data:!keep_staged_data }).await?;
+            Jobs::Delete {
+                id,
+                confirmation,
+                keep_staged_data,
+            } => {
+                let confirmation = match confirmation {
+                    Some(value) => value,
+                    None => interactive::delete_confirmation()?,
+                };
+                client
+                    .execute(Request::DeleteJob {
+                        id,
+                        confirmation,
+                        remove_staged_data: !keep_staged_data,
+                    })
+                    .await?;
             }
             Jobs::Run { id } => {
                 client.execute(Request::RunJob { id }).await?;

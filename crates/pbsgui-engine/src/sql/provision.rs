@@ -268,36 +268,75 @@ pub struct Applied {
     pub message: String,
 }
 /// Read exact SQL history for retained operations without running any new backup.
-pub async fn refresh_saved_pending(connection_id:&str,provision:Option<SqlTemporaryCredentials>)->anyhow::Result<pbsgui_ipc::Reply> {
-    let mut connection=crate::connstore::sql_connections().get(connection_id).context("SQL connection not found")?;
-    let password=match provision {
-        Some(creds)=>{ensure!(!matches!(creds.auth,SqlAuth::Integrated),"Choose explicit one-time SQL or Windows credentials");connection.auth=creds.auth;creds.password},
-        None=>crate::secrets::get(&crate::connstore::sql_secret_key(connection_id))?,
+pub async fn refresh_saved_pending(
+    connection_id: &str,
+    provision: Option<SqlTemporaryCredentials>,
+) -> anyhow::Result<pbsgui_ipc::Reply> {
+    let mut connection = crate::connstore::sql_connections()
+        .get(connection_id)
+        .context("SQL connection not found")?;
+    let password = match provision {
+        Some(creds) => {
+            ensure!(
+                !matches!(creds.auth, SqlAuth::Integrated),
+                "Choose explicit one-time SQL or Windows credentials"
+            );
+            connection.auth = creds.auth;
+            creds.password
+        }
+        None => crate::secrets::get(&crate::connstore::sql_secret_key(connection_id))?,
     };
-    let (success,message)=super::native::refresh_pending_metadata(&connection,password.as_deref()).await.map_err(|error|redact(error,password.as_deref()))?;
-    Ok(pbsgui_ipc::Reply::Finished {success,message})
+    let (success, message) =
+        super::native::refresh_pending_metadata(&connection, password.as_deref())
+            .await
+            .map_err(|error| redact(error, password.as_deref()))?;
+    Ok(pbsgui_ipc::Reply::Finished { success, message })
 }
 /// Repair only the approved saved endpoints; temporary credentials never enter a store.
 pub async fn repair_saved(
-    connection_id:&str, provision:Option<SqlTemporaryCredentials>, token:Option<&str>, confirmed:bool,
-)->anyhow::Result<pbsgui_ipc::Reply> {
-    let connection=crate::connstore::sql_connections().get(connection_id).context("SQL connection not found")?;
-    let saved=provision.is_none();
-    let creds=match provision {
-        Some(creds)=>creds,
-        None=>SqlTemporaryCredentials {auth:connection.auth.clone(),password:crate::secrets::get(&crate::connstore::sql_secret_key(connection_id))?},
+    connection_id: &str,
+    provision: Option<SqlTemporaryCredentials>,
+    token: Option<&str>,
+    confirmed: bool,
+) -> anyhow::Result<pbsgui_ipc::Reply> {
+    let connection = crate::connstore::sql_connections()
+        .get(connection_id)
+        .context("SQL connection not found")?;
+    let saved = provision.is_none();
+    let creds = match provision {
+        Some(creds) => creds,
+        None => SqlTemporaryCredentials {
+            auth: connection.auth.clone(),
+            password: crate::secrets::get(&crate::connstore::sql_secret_key(connection_id))?,
+        },
     };
-    let plan=saved_repair_plan(connection);
+    let plan = saved_repair_plan(connection);
     if confirmed {
-        repair_metadata(&plan,&creds,token.context("Preview metadata repair before applying")?,true,saved).await
+        repair_metadata(
+            &plan,
+            &creds,
+            token.context("Preview metadata repair before applying")?,
+            true,
+            saved,
+        )
+        .await
     } else {
-        let view=preview(&plan,&creds,saved).await?;
-        Ok(pbsgui_ipc::Reply::SqlProvisionPreview {view})
+        let view = preview(&plan, &creds, saved).await?;
+        Ok(pbsgui_ipc::Reply::SqlProvisionPreview { view })
     }
 }
-fn saved_repair_plan(connection:SqlConnection)->SqlProvisionPlan {
+fn saved_repair_plan(connection: SqlConnection) -> SqlProvisionPlan {
     // Database grants and account changes are never part of this operation.
-    SqlProvisionPlan {connection,repair_metadata:true,login_name:"existing-backup-account".into(),windows_account:None,windows_password:None,windows_integrated:false,databases:vec![],log_backups:false}
+    SqlProvisionPlan {
+        connection,
+        repair_metadata: true,
+        login_name: "existing-backup-account".into(),
+        windows_account: None,
+        windows_password: None,
+        windows_integrated: false,
+        databases: vec![],
+        log_backups: false,
+    }
 }
 pub async fn repair_metadata(
     plan: &SqlProvisionPlan,
@@ -418,8 +457,16 @@ mod tests {
     #[test]
     fn saved_metadata_repair_needs_no_staging_or_new_account() {
         let connection:SqlConnection=serde_json::from_value(json!({"id":"saved","name":"VDI","server":"SQL01","auth":{"kind":"sql_login","username":"backup"},"backup_method":"vdi","failover_cluster":false,"replicas":[{"server":"SQL02","port":1433}]})).unwrap();
-        let plan=saved_repair_plan(connection.clone());validate(&plan).unwrap();assert!(plan.repair_metadata);assert!(plan.databases.is_empty());assert_eq!(plan.connection,connection);assert_eq!(targets(&plan).len(),2);
-        let sql=grant_preview(&plan);assert!(!sql.contains("CREATE LOGIN"));assert!(!sql.contains("CREATE USER"));assert!(sql.contains("No runtime login"));
+        let plan = saved_repair_plan(connection.clone());
+        validate(&plan).unwrap();
+        assert!(plan.repair_metadata);
+        assert!(plan.databases.is_empty());
+        assert_eq!(plan.connection, connection);
+        assert_eq!(targets(&plan).len(), 2);
+        let sql = grant_preview(&plan);
+        assert!(!sql.contains("CREATE LOGIN"));
+        assert!(!sql.contains("CREATE USER"));
+        assert!(sql.contains("No runtime login"));
     }
     #[test]
     fn reflected_temporary_credentials_are_redacted_from_errors() {

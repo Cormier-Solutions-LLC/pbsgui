@@ -112,11 +112,13 @@ fn headline(o: &JobOutcome<'_>) -> String {
 /// Notify about a finished job through every enabled channel, honoring the
 /// success/failure triggers. Best-effort: logs and swallows channel errors.
 pub async fn job_finished(outcome: JobOutcome<'_>) {
-    deliver_outcome(outcome,false).await;
+    deliver_outcome(outcome, false).await;
 }
 /// The restore operator explicitly selected notification on a post-action failure.
-pub async fn restore_warning(outcome:JobOutcome<'_>){deliver_outcome(outcome,true).await;}
-async fn deliver_outcome(outcome:JobOutcome<'_>,force:bool) {
+pub async fn restore_warning(outcome: JobOutcome<'_>) {
+    deliver_outcome(outcome, true).await;
+}
+async fn deliver_outcome(outcome: JobOutcome<'_>, force: bool) {
     let settings = load();
     let wanted = if outcome.status == "warning" {
         settings.on_warning.unwrap_or(settings.on_success)
@@ -299,7 +301,9 @@ fn render_body(o: &JobOutcome<'_>) -> String {
 /// Use the configured SMTP sender, but only the account's saved address.
 pub fn account_email_configured() -> bool {
     let email = load().email;
-    email.enabled && !email.host.trim().is_empty() && email.from.parse::<lettre::message::Mailbox>().is_ok()
+    email.enabled
+        && !email.host.trim().is_empty()
+        && email.from.parse::<lettre::message::Mailbox>().is_ok()
 }
 pub async fn send_account_email(recipient: &str, subject: &str, body: &str) -> anyhow::Result<()> {
     let mut email = load().email;
@@ -345,7 +349,12 @@ async fn send_email(email: &EmailSettings, subject: &str, body: &str) -> anyhow:
         transport = transport.credentials(Credentials::new(email.username.clone(), password));
     }
 
-    transport.timeout(Some(std::time::Duration::from_secs(10))).build().send(message).await.context("SMTP send")?;
+    transport
+        .timeout(Some(std::time::Duration::from_secs(10)))
+        .build()
+        .send(message)
+        .await
+        .context("SMTP send")?;
     Ok(())
 }
 

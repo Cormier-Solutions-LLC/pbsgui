@@ -40,9 +40,14 @@ pub struct Monitor {
 }
 impl Monitor {
     pub fn new(job: &str, database: &str, events: &Sender<Reply>) -> Self {
-        Self::command(job,database,events,"BACKUP")
+        Self::command(job, database, events, "BACKUP")
     }
-    pub fn command(job:&str,database:&str,events:&Sender<Reply>,operation:&'static str)->Self {
+    pub fn command(
+        job: &str,
+        database: &str,
+        events: &Sender<Reply>,
+        operation: &'static str,
+    ) -> Self {
         Self {
             operation,
             job: job.into(),
@@ -62,7 +67,7 @@ impl Monitor {
         let started = self.started;
         let capture = crate::logging::capture().sql_messages;
         let last_message = self.last_message.clone();
-        let operation=self.operation;
+        let operation = self.operation;
         move |message| {
             let message = message.chars().take(4096).collect::<String>();
             {
@@ -77,9 +82,18 @@ impl Monitor {
                     return;
                 }
                 let elapsed = started.elapsed().as_secs();
-                let label=format!("SQL {operation} [{database}]: {value}% reported; phase elapsed {}",hms(elapsed));
+                let label = format!(
+                    "SQL {operation} [{database}]: {value}% reported; phase elapsed {}",
+                    hms(elapsed)
+                );
                 crate::backup::set_run_status(&job, value as f32 / 100.0, &label);
-                crate::tasks::external_event(&job,&Reply::Heartbeat{fraction:value as f32/100.0,message:label.clone()});
+                crate::tasks::external_event(
+                    &job,
+                    &Reply::Heartbeat {
+                        fraction: value as f32 / 100.0,
+                        message: label.clone(),
+                    },
+                );
                 if events
                     .try_send(Reply::Heartbeat {
                         fraction: value as f32 / 100.0,
@@ -96,7 +110,12 @@ impl Monitor {
                 } else {
                     "SQL Server"
                 };
-                crate::tasks::external_event(&job,&Reply::Log{line:format!("{category} [{database}]: {message}")});
+                crate::tasks::external_event(
+                    &job,
+                    &Reply::Log {
+                        line: format!("{category} [{database}]: {message}"),
+                    },
+                );
                 if events
                     .try_send(Reply::Log {
                         line: format!("{category} [{database}]: {message}"),

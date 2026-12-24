@@ -79,9 +79,14 @@ async fn run_due(store: &Arc<JobStore>, job: Job, kind: SqlRun) {
     let job_for_run = job.clone();
     let handle = tokio::spawn(async move { backup::run_job_kind(&job_for_run, kind, tx).await });
 
-    let mut run_id=None;
+    let mut run_id = None;
     while let Some(reply) = rx.recv().await {
-        if let Reply::Accepted {run_id:Some(id),..}=&reply {run_id=Some(id.clone());}
+        if let Reply::Accepted {
+            run_id: Some(id), ..
+        } = &reply
+        {
+            run_id = Some(id.clone());
+        }
         if let Reply::Log { line } = reply {
             tracing::info!("{line}");
         }
@@ -95,7 +100,7 @@ async fn run_due(store: &Arc<JobStore>, job: Job, kind: SqlRun) {
     };
     // The SQL full/log chain timers are recorded inside run_job_kind on success,
     // so both manual and scheduled runs advance them.
-    let _ = store.record_run_with_id(&job.id, unix_now(), status,run_id);
+    let _ = store.record_run_with_id(&job.id, unix_now(), status, run_id);
     crate::updates::jobs_completed();
     // Refresh the metrics textfile (no-op unless textfile mode is on).
     crate::metrics::write_textfile(store);
@@ -104,11 +109,23 @@ async fn run_due(store: &Arc<JobStore>, job: Job, kind: SqlRun) {
 /// Whether a job is due now and, for a SQL job, whether a full or log is due. A
 /// file job returns `Some(SqlRun::Full)` (the kind is ignored for non-SQL).
 fn due_kind(job: &Job, now: i64) -> Option<SqlRun> {
-    if crate::jobpause::pauses().requested(&job.id).unwrap_or(true){return None;}
-    match crate::jobpause::pauses().resume_kind(&job.id){Ok(Some(kind))=>return Some(kind),Err(_)=>return None,_=>{}}
+    if crate::jobpause::pauses().requested(&job.id).unwrap_or(true) {
+        return None;
+    }
+    match crate::jobpause::pauses().resume_kind(&job.id) {
+        Ok(Some(kind)) => return Some(kind),
+        Err(_) => return None,
+        _ => {}
+    }
     match &job.source {
         JobSource::Sql { protection, .. } => sql_due_kind(&job.id, protection, now),
-        _ => schedule_due(&job.schedule, job.last_run.or_else(||crate::jobreset::schedule_baseline(&job.id)), now).then_some(SqlRun::Full),
+        _ => schedule_due(
+            &job.schedule,
+            job.last_run
+                .or_else(|| crate::jobreset::schedule_baseline(&job.id)),
+            now,
+        )
+        .then_some(SqlRun::Full),
     }
 }
 
@@ -122,7 +139,12 @@ fn sql_due_kind(job_id: &str, protection: &SqlProtection, now: i64) -> Option<Sq
         } => {
             // Full cadence is gated on the last full ATTEMPT (so a failed full is
             // not instantly due again).
-            if schedule_due(full, sqlsched::last_full_attempt(job_id).or_else(||crate::jobreset::schedule_baseline(job_id)), now) {
+            if schedule_due(
+                full,
+                sqlsched::last_full_attempt(job_id)
+                    .or_else(|| crate::jobreset::schedule_baseline(job_id)),
+                now,
+            ) {
                 return Some(SqlRun::Full);
             }
             // Logs do not wait for a full on this machine: each log run checks
@@ -130,13 +152,19 @@ fn sql_due_kind(job_id: &str, protection: &SqlProtection, now: i64) -> Option<Sq
             // sql::plan). Waiting would leave a new install, or an Always On
             // replica whose fulls run elsewhere, without log backups until its
             // first scheduled full, while the log grows.
-            let baseline = sqlsched::last_log_attempt(job_id).or(sqlsched::last_full(job_id)).or_else(||crate::jobreset::schedule_baseline(job_id));
+            let baseline = sqlsched::last_log_attempt(job_id)
+                .or(sqlsched::last_full(job_id))
+                .or_else(|| crate::jobreset::schedule_baseline(job_id));
             log_due(baseline, *log_interval_minutes, now).then_some(SqlRun::Log)
         }
         SqlProtection::DailyRestorePoints { schedule }
-        | SqlProtection::SecondaryCopy { schedule } => {
-            schedule_due(schedule, sqlsched::last_full_attempt(job_id).or_else(||crate::jobreset::schedule_baseline(job_id)), now).then_some(SqlRun::Full)
-        }
+        | SqlProtection::SecondaryCopy { schedule } => schedule_due(
+            schedule,
+            sqlsched::last_full_attempt(job_id)
+                .or_else(|| crate::jobreset::schedule_baseline(job_id)),
+            now,
+        )
+        .then_some(SqlRun::Full),
     }
 }
 

@@ -131,7 +131,7 @@ pub fn save(
         "Wait for the configuration backup to finish before changing its schedule"
     );
     ensure!(
-        keep_last >= 1 && keep_last <= 10000 && retention_days <= 36500,
+        (1..=10000).contains(&keep_last) && retention_days <= 36500,
         "Keep 1–10000 backups and set retention days to 0–36500 (0 disables age cleanup)"
     );
     crate::scheduler::validate_job(&job)?;
@@ -288,10 +288,10 @@ pub fn write_backup(job: &Job, data: &str) -> anyhow::Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    static SAVE_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    static SAVE_TESTS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     #[test]
     fn job_write_failure_still_restores_the_previous_recovery_password() {
-        let _guard = SAVE_TESTS.lock().unwrap();
+        let _guard = SAVE_TESTS.blocking_lock();
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("jobs.json");
         let store = crate::jobstore::JobStore::with_path(path.clone());
@@ -318,7 +318,7 @@ mod tests {
     }
     #[test]
     fn an_unreadable_job_store_never_changes_the_recovery_password() {
-        let _guard = SAVE_TESTS.lock().unwrap();
+        let _guard = SAVE_TESTS.blocking_lock();
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("jobs.json");
         std::fs::write(&path, b"damaged store").unwrap();
@@ -337,7 +337,7 @@ mod tests {
     }
     #[tokio::test]
     async fn saved_schedule_creates_an_encrypted_folder_backup_and_reports_success() {
-        let _guard = SAVE_TESTS.lock().unwrap();
+        let _guard = SAVE_TESTS.lock().await;
         let temp = tempfile::tempdir().unwrap();
         let store = crate::jobstore::JobStore::with_path(temp.path().join("jobs.json"));
         let mut job = default_job();

@@ -79,7 +79,10 @@ async fn app_auth(request: Request) -> Result<serde_json::Value, String> {
             *APP_SESSION.lock().unwrap() = Some(token);
             Ok(serde_json::json!({"authenticated":true,"user":user,"expires_unix":expires_unix}))
         }
-        Reply::Finished { success: true, message } => Ok(serde_json::json!({"authenticated":false,"message":message})),
+        Reply::Finished {
+            success: true,
+            message,
+        } => Ok(serde_json::json!({"authenticated":false,"message":message})),
         Reply::AuthUser { user } => Ok(serde_json::json!({"authenticated":true,"user":user})),
         Reply::AuthStatus { initialized } => {
             Ok(serde_json::json!({"authenticated":false,"initialized":initialized}))
@@ -165,8 +168,17 @@ async fn save_job(job: Job) -> Result<String, String> {
 
 /// Delete a job.
 #[tauri::command]
-async fn delete_job(id: String,confirmation:String,remove_staged_data:bool) -> Result<(), String> {
-    let replies = request_all(Request::DeleteJob { id,confirmation,remove_staged_data }).await?;
+async fn delete_job(
+    id: String,
+    confirmation: String,
+    remove_staged_data: bool,
+) -> Result<(), String> {
+    let replies = request_all(Request::DeleteJob {
+        id,
+        confirmation,
+        remove_staged_data,
+    })
+    .await?;
     match first_error(&replies) {
         Some(err) => Err(err),
         None => Ok(()),
@@ -699,10 +711,25 @@ async fn restore_sql(
 }
 
 #[tauri::command]
-async fn run_sql_restore_wizard(context:pbsgui_ipc::SqlRestoreContext,preview_token:String,on_event:Channel<Reply>)->Result<(),String> {
+async fn run_sql_restore_wizard(
+    context: pbsgui_ipc::SqlRestoreContext,
+    preview_token: String,
+    on_event: Channel<Reply>,
+) -> Result<(), String> {
     ensure_engine().await?;
-    let name=pbsgui_ipc::socket_name(DEFAULT_SOCKET).map_err(|e|e.to_string())?;
-    pbsgui_ipc::send_request(name,&authorize_request(Request::RunSqlRestoreWizard{context,preview_token})?,move|reply|{let _=on_event.send(reply);}).await.map_err(|e|e.to_string())
+    let name = pbsgui_ipc::socket_name(DEFAULT_SOCKET).map_err(|e| e.to_string())?;
+    pbsgui_ipc::send_request(
+        name,
+        &authorize_request(Request::RunSqlRestoreWizard {
+            context,
+            preview_token,
+        })?,
+        move |reply| {
+            let _ = on_event.send(reply);
+        },
+    )
+    .await
+    .map_err(|e| e.to_string())
 }
 
 /// Restore a SQL database from PBS to native backup files in a folder (a single
@@ -865,12 +892,16 @@ async fn ensure_engine() -> Result<(), String> {
 async fn ping_once() -> Result<bool, String> {
     let name = pbsgui_ipc::socket_name(DEFAULT_SOCKET).map_err(|e| e.to_string())?;
     let mut got_pong = false;
-    tokio::time::timeout(std::time::Duration::from_secs(3),pbsgui_ipc::send_request(name, &Request::Ping, |reply| {
-        if matches!(reply, Reply::Pong) {
-            got_pong = true;
-        }
-    }))
-    .await.map_err(|_|"Backup engine readiness check timed out".to_string())?
+    tokio::time::timeout(
+        std::time::Duration::from_secs(3),
+        pbsgui_ipc::send_request(name, &Request::Ping, |reply| {
+            if matches!(reply, Reply::Pong) {
+                got_pong = true;
+            }
+        }),
+    )
+    .await
+    .map_err(|_| "Backup engine readiness check timed out".to_string())?
     .map_err(|e| e.to_string())?;
     Ok(got_pong)
 }

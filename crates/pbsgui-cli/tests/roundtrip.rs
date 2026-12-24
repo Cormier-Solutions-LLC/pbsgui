@@ -121,7 +121,11 @@ async fn commands_stream_replies_and_report_failed_and_incomplete_runs() {
     let engine = Engine::start(|request| match request {
         Request::RunJob { id } => {
             let mut replies = vec![
-                Reply::Accepted { job_id: id.clone(), run_id: None, started: None },
+                Reply::Accepted {
+                    job_id: id.clone(),
+                    run_id: None,
+                    started: None,
+                },
                 Reply::Progress {
                     fraction: 0.5,
                     message: "halfway".into(),

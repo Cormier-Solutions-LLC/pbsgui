@@ -88,10 +88,23 @@ fn password_hash(password: &str) -> anyhow::Result<String> {
 }
 fn recovery_email(value: &str) -> anyhow::Result<Option<String>> {
     let value = value.trim();
-    if value.is_empty() { return Ok(None); }
-    let (local, domain) = value.rsplit_once('@').context("Enter a recovery email address")?;
-    ensure!(value.len() <= 254 && value.is_ascii() && !local.is_empty() && !domain.is_empty()
-        && !local.contains('@') && !value.chars().any(|c| c.is_control() || c.is_whitespace() || "<>,;\"".contains(c)), "Enter a single email address without a display name");
+    if value.is_empty() {
+        return Ok(None);
+    }
+    let (local, domain) = value
+        .rsplit_once('@')
+        .context("Enter a recovery email address")?;
+    ensure!(
+        value.len() <= 254
+            && value.is_ascii()
+            && !local.is_empty()
+            && !domain.is_empty()
+            && !local.contains('@')
+            && !value
+                .chars()
+                .any(|c| c.is_control() || c.is_whitespace() || "<>,;\"".contains(c)),
+        "Enter a single email address without a display name"
+    );
     Ok(Some(value.to_owned()))
 }
 impl Store {
@@ -252,13 +265,27 @@ impl Store {
         self.save_with_email(name, role, enabled, password, None)
     }
     /// Administrators assign a recovery address; omission preserves the saved address.
-    pub fn save_with_email(&self, name: &str, role: Role, enabled: bool, password: Option<&str>, email: Option<&str>) -> anyhow::Result<User> {
+    pub fn save_with_email(
+        &self,
+        name: &str,
+        role: Role,
+        enabled: bool,
+        password: Option<&str>,
+        email: Option<&str>,
+    ) -> anyhow::Result<User> {
         let name = username(name)?;
         let email = email.map(recovery_email).transpose()?;
         let hash = password.map(password_hash).transpose()?;
         self.locked(|db| {
             if let Some(Some(address)) = &email {
-                ensure!(!db.users.iter().any(|r| r.user.username != name && r.user.email.as_ref().is_some_and(|e| e.eq_ignore_ascii_case(address))), "Recovery email is already assigned to another account");
+                ensure!(
+                    !db.users.iter().any(|r| r.user.username != name
+                        && r.user
+                            .email
+                            .as_ref()
+                            .is_some_and(|e| e.eq_ignore_ascii_case(address))),
+                    "Recovery email is already assigned to another account"
+                );
             }
             if let Some(record) = db.users.iter_mut().find(|r| r.user.username == name) {
                 ensure!(
@@ -268,7 +295,9 @@ impl Store {
                 record.user.role = role;
                 record.user.enabled = enabled;
                 record.user.revision += 1;
-                if let Some(email) = email { record.user.email = email; }
+                if let Some(email) = email {
+                    record.user.email = email;
+                }
                 if let Some(hash) = hash {
                     record.password_hash = hash;
                 }
@@ -347,7 +376,11 @@ impl Store {
     /// Recreating a username cannot revive a grant issued to the previous account.
     pub fn recovery_binding(&self, name: &str) -> anyhow::Result<String> {
         self.locked(|db| {
-            let record = db.users.iter().find(|r| r.user.username == name && r.user.enabled).context("Account unavailable")?;
+            let record = db
+                .users
+                .iter()
+                .find(|r| r.user.username == name && r.user.enabled)
+                .context("Account unavailable")?;
             Ok((digest(&serde_json::to_string(record)?), false))
         })
     }
@@ -355,8 +388,15 @@ impl Store {
     pub fn reset_password(&self, name: &str, binding: &str, password: &str) -> anyhow::Result<()> {
         let hash = password_hash(password)?;
         self.locked(|db| {
-            let record = db.users.iter_mut().find(|r| r.user.username == name && r.user.enabled).context("Link is invalid or expired; request another")?;
-            ensure!(digest(&serde_json::to_string(&*record)?) == binding, "Link is invalid or expired; request another");
+            let record = db
+                .users
+                .iter_mut()
+                .find(|r| r.user.username == name && r.user.enabled)
+                .context("Link is invalid or expired; request another")?;
+            ensure!(
+                digest(&serde_json::to_string(&*record)?) == binding,
+                "Link is invalid or expired; request another"
+            );
             record.password_hash = hash;
             record.user.revision += 1;
             Ok(((), true))

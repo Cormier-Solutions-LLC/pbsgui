@@ -1,9 +1,10 @@
 # pbsgui
 
-The Windows installer now offers **Original Desktop, Web, CLI or All three**.
+The Windows installer now offers **Original Desktop, Web, CLI or Install all**.
 Every choice includes the shared backup engine. The ZIP console installer offers
 the same selection with `Install-PBSGui.ps1 -Components Web` (or `Desktop`, `Cli`,
-`All`). Desktop requires Desktop Experience; choose Web or CLI on Server Core.
+`All`). Install all selects the packaged interfaces supported by this server;
+Desktop requires Desktop Experience and is skipped on Server Core.
 See [installation choices and unattended setup](docs/INSTALLATION.md).
 
 PBSGui provides a **web interface and console configuration application for

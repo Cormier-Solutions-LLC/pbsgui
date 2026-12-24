@@ -55,71 +55,188 @@ async fn login(app: &axum::Router, _key: &str) -> String {
 #[tokio::test]
 async fn stalled_metadata_and_backup_streams_cannot_exhaust_job_controls() {
     use pbsgui_ipc::{Reply, Request as Engine};
-    let (mut config,key,_engine)=configuration();
-    config.engine_socket=format!("pbsgui-web-capacity-{}",pbsgui_web::config::random_key());
-    let listener=ListenerOptions::new().name(pbsgui_ipc::socket_name(&config.engine_socket).unwrap()).create_tokio().unwrap();
-    let (release,finish)=tokio::sync::watch::channel(false);
-    let server=tokio::spawn(async move {
+    let (mut config, key, _engine) = configuration();
+    config.engine_socket = format!("pbsgui-web-capacity-{}", pbsgui_web::config::random_key());
+    let listener = ListenerOptions::new()
+        .name(pbsgui_ipc::socket_name(&config.engine_socket).unwrap())
+        .create_tokio()
+        .unwrap();
+    let (release, finish) = tokio::sync::watch::channel(false);
+    let server = tokio::spawn(async move {
         loop {
-            let conn=listener.accept().await.unwrap();let mut finish=finish.clone();
+            let conn = listener.accept().await.unwrap();
+            let mut finish = finish.clone();
             tokio::spawn(async move {
-                let mut reader=BufReader::new(conn);let mut line=String::new();reader.read_line(&mut line).await.unwrap();
-                let request:Engine=serde_json::from_str(&line).unwrap();
-                let reply=if let Some(reply)=support::auth_reply(&request){reply}else{
-                    let Engine::Authenticated {request,..}=request else {panic!("authentication required")};
+                let mut reader = BufReader::new(conn);
+                let mut line = String::new();
+                reader.read_line(&mut line).await.unwrap();
+                let request: Engine = serde_json::from_str(&line).unwrap();
+                let reply = if let Some(reply) = support::auth_reply(&request) {
+                    reply
+                } else {
+                    let Engine::Authenticated { request, .. } = request else {
+                        panic!("authentication required")
+                    };
                     match *request {
-                        Engine::ListSnapshots {..}|Engine::RunJob {..}=>{let _=finish.changed().await;Reply::Finished {success:true,message:"fixture finished".into()}},
-                        Engine::CancelJob {..}=>Reply::Finished {success:true,message:"cancelling".into()},
-                        Engine::ListRunning=>Reply::Running {jobs:vec![]},
-                        Engine::GetJobRunLog {..}=>Reply::JobRunLog {view:json!({"entries":[]})},
-                        Engine::SaveSqlBackupSettings {backup_timeout_seconds}=>Reply::SqlBackupSettings {backup_timeout_seconds},
-                        _=>panic!("unexpected fixture operation"),
+                        Engine::ListSnapshots { .. } | Engine::RunJob { .. } => {
+                            let _ = finish.changed().await;
+                            Reply::Finished {
+                                success: true,
+                                message: "fixture finished".into(),
+                            }
+                        }
+                        Engine::CancelJob { .. } => Reply::Finished {
+                            success: true,
+                            message: "cancelling".into(),
+                        },
+                        Engine::ListRunning => Reply::Running { jobs: vec![] },
+                        Engine::GetJobRunLog { .. } => Reply::JobRunLog {
+                            view: json!({"entries":[]}),
+                        },
+                        Engine::SaveSqlBackupSettings {
+                            backup_timeout_seconds,
+                        } => Reply::SqlBackupSettings {
+                            backup_timeout_seconds,
+                        },
+                        _ => panic!("unexpected fixture operation"),
                     }
                 };
-                let mut bytes=serde_json::to_vec(&reply).unwrap();bytes.push(b'\n');let _=reader.get_mut().write_all(&bytes).await;
+                let mut bytes = serde_json::to_vec(&reply).unwrap();
+                bytes.push(b'\n');
+                let _ = reader.get_mut().write_all(&bytes).await;
             });
         }
     });
-    let app=router(config);let cookie=login(&app,&key).await;
-    let mut held=Vec::new();
-    for _ in 0..24 {let response=app.clone().oneshot(request("POST","/api/request",Some(&cookie),json!({"request":"list_snapshots","job_id":"fixture"}))).await.unwrap();assert_eq!(response.status(),StatusCode::OK);held.push(response);}
-    for _ in 0..8 {let response=app.clone().oneshot(request("POST","/api/request",Some(&cookie),json!({"request":"run_job","id":"fixture"}))).await.unwrap();assert_eq!(response.status(),StatusCode::OK);held.push(response);}
-    let response=app.clone().oneshot(request("POST","/api/request",Some(&cookie),json!({"request":"list_snapshots","job_id":"fixture"}))).await.unwrap();assert_eq!(response.status(),StatusCode::TOO_MANY_REQUESTS);
-    for value in [json!({"request":"cancel_job","id":"fixture"}),json!({"request":"list_running"}),json!({"request":"get_job_run_log","job_id":"fixture"}),json!({"request":"save_sql_backup_settings","backup_timeout_seconds":0})] {
-        let response=app.clone().oneshot(request("POST","/api/request",Some(&cookie),value)).await.unwrap();assert_eq!(response.status(),StatusCode::OK);
-        let bytes=tokio::time::timeout(std::time::Duration::from_secs(2),response.into_body().collect()).await.unwrap().unwrap().to_bytes();assert!(!bytes.is_empty());
+    let app = router(config);
+    let cookie = login(&app, &key).await;
+    let mut held = Vec::new();
+    for _ in 0..24 {
+        let response = app
+            .clone()
+            .oneshot(request(
+                "POST",
+                "/api/request",
+                Some(&cookie),
+                json!({"request":"list_snapshots","job_id":"fixture"}),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        held.push(response);
     }
-    drop(held);let _=release.send(true);server.abort();
+    for _ in 0..8 {
+        let response = app
+            .clone()
+            .oneshot(request(
+                "POST",
+                "/api/request",
+                Some(&cookie),
+                json!({"request":"run_job","id":"fixture"}),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        held.push(response);
+    }
+    let response = app
+        .clone()
+        .oneshot(request(
+            "POST",
+            "/api/request",
+            Some(&cookie),
+            json!({"request":"list_snapshots","job_id":"fixture"}),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+    for value in [
+        json!({"request":"cancel_job","id":"fixture"}),
+        json!({"request":"list_running"}),
+        json!({"request":"get_job_run_log","job_id":"fixture"}),
+        json!({"request":"save_sql_backup_settings","backup_timeout_seconds":0}),
+    ] {
+        let response = app
+            .clone()
+            .oneshot(request("POST", "/api/request", Some(&cookie), value))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            response.into_body().collect(),
+        )
+        .await
+        .unwrap()
+        .unwrap()
+        .to_bytes();
+        assert!(!bytes.is_empty());
+    }
+    drop(held);
+    let _ = release.send(true);
+    server.abort();
 }
 
 #[tokio::test]
 async fn email_signin_is_https_only_same_origin_and_issues_the_existing_secure_cookie() {
     let (mut config, _, _engine) = configuration();
     let plaintext = router(config.clone());
-    for action in ["email_start","email_finish"] {
-        let response = plaintext.clone().oneshot(request("POST","/api/session",None,json!({"action":action,"username":"fixture-admin","token":"e".repeat(64)}))).await.unwrap();
-        assert_eq!(response.status(),StatusCode::FORBIDDEN);
+    for action in ["email_start", "email_finish"] {
+        let response = plaintext
+            .clone()
+            .oneshot(request(
+                "POST",
+                "/api/session",
+                None,
+                json!({"action":action,"username":"fixture-admin","token":"e".repeat(64)}),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
         assert!(!response.headers().contains_key("set-cookie"));
     }
     config.enforce_tls = true;
     config.public_url = "https://127.0.0.1:8079".into();
     let app = router(config);
-    let make = |value:Value| {
-        let mut r = request("POST","/api/session",None,value);
-        r.headers_mut().insert("origin","https://127.0.0.1:8079".parse().unwrap());r
+    let make = |value: Value| {
+        let mut r = request("POST", "/api/session", None, value);
+        r.headers_mut()
+            .insert("origin", "https://127.0.0.1:8079".parse().unwrap());
+        r
     };
     let mut cross_origin = make(json!({"action":"email_start","username":"fixture-admin"}));
-    cross_origin.headers_mut().insert("origin","https://elsewhere.invalid".parse().unwrap());
-    assert_eq!(app.clone().oneshot(cross_origin).await.unwrap().status(),StatusCode::FORBIDDEN);
-    let reply = app.clone().oneshot(make(json!({"action":"email_start","username":"fixture-admin","reset_password":true}))).await.unwrap();
-    assert_eq!(reply.status(),StatusCode::OK);assert!(!reply.headers().contains_key("set-cookie"));
-    let reply = app.clone().oneshot(make(json!({"action":"email_finish","token":"e".repeat(64)}))).await.unwrap();
-    assert_eq!(reply.status(),StatusCode::OK);
-    assert!(reply.headers()["set-cookie"].to_str().unwrap().contains("HttpOnly; SameSite=Strict; Path=/; Max-Age=1800; Secure"));
+    cross_origin
+        .headers_mut()
+        .insert("origin", "https://elsewhere.invalid".parse().unwrap());
+    assert_eq!(
+        app.clone().oneshot(cross_origin).await.unwrap().status(),
+        StatusCode::FORBIDDEN
+    );
+    let reply = app
+        .clone()
+        .oneshot(make(
+            json!({"action":"email_start","username":"fixture-admin","reset_password":true}),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(reply.status(), StatusCode::OK);
+    assert!(!reply.headers().contains_key("set-cookie"));
+    let reply = app
+        .clone()
+        .oneshot(make(
+            json!({"action":"email_finish","token":"e".repeat(64)}),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(reply.status(), StatusCode::OK);
+    assert!(reply.headers()["set-cookie"]
+        .to_str()
+        .unwrap()
+        .contains("HttpOnly; SameSite=Strict; Path=/; Max-Age=1800; Secure"));
     let reply = app.clone().oneshot(make(json!({"action":"email_finish","token":"e".repeat(64),"reset_password":true,"password":"replacement fixture password"}))).await.unwrap();
-    assert_eq!(reply.status(),StatusCode::OK);assert!(!reply.headers().contains_key("set-cookie"));
-    assert_eq!(reply.headers()["cache-control"],"no-store");
-    assert_eq!(reply.headers()["referrer-policy"],"no-referrer");
+    assert_eq!(reply.status(), StatusCode::OK);
+    assert!(!reply.headers().contains_key("set-cookie"));
+    assert_eq!(reply.headers()["cache-control"], "no-store");
+    assert_eq!(reply.headers()["referrer-policy"], "no-referrer");
 }
 
 #[tokio::test]
@@ -522,37 +639,60 @@ async fn reports_unavailable_engine_and_serves_bundled_ui_without_desktop_depend
     );
 }
 
-
 #[tokio::test]
 async fn temporary_metadata_repair_credentials_require_https() {
-    let (config,key,_engine)=configuration();let app=router(config);let cookie=login(&app,&key).await;
+    let (config, key, _engine) = configuration();
+    let app = router(config);
+    let cookie = login(&app, &key).await;
     let result=app.oneshot(request("POST","/api/request",Some(&cookie),json!({"request":"repair_sql_metadata","connection_id":"saved","provision":{"auth":{"kind":"sql_login","username":"fixture"},"password":"fixture-secret"},"confirmed":false}))).await.unwrap();
-    assert_eq!(result.status(),StatusCode::FORBIDDEN);
+    assert_eq!(result.status(), StatusCode::FORBIDDEN);
 }
 
 #[tokio::test]
 async fn interrupted_sql_reconciliation_requires_https() {
- let (config,key,_engine)=configuration();let app=router(config);let cookie=login(&app,&key).await;
- let result=app.oneshot(request("POST","/api/request",Some(&cookie),json!({"request":"reconcile_sql_pending","connection_id":"saved","operation":"fixture","confirmed":false}))).await.unwrap();
- assert_eq!(result.status(),StatusCode::FORBIDDEN);
+    let (config, key, _engine) = configuration();
+    let app = router(config);
+    let cookie = login(&app, &key).await;
+    let result=app.oneshot(request("POST","/api/request",Some(&cookie),json!({"request":"reconcile_sql_pending","connection_id":"saved","operation":"fixture","confirmed":false}))).await.unwrap();
+    assert_eq!(result.status(), StatusCode::FORBIDDEN);
 }
 
 #[tokio::test]
 async fn restart_readiness_is_public_but_management_metadata_still_requires_sign_in() {
-    let (config,_key,_engine)=configuration();let app=router(config);
-    let response=app.clone().oneshot(request("GET","/health/startup",None,Value::Null)).await.unwrap();
-    assert_eq!(response.status(),StatusCode::OK);
-    let body:Value=serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
-    assert!(body["engine_ready"].is_boolean());assert!(body["version"].is_string());assert_eq!(body.as_object().unwrap().len(),2);
-    assert_eq!(app.oneshot(request("GET","/api/info",None,Value::Null)).await.unwrap().status(),StatusCode::UNAUTHORIZED);
+    let (config, _key, _engine) = configuration();
+    let app = router(config);
+    let response = app
+        .clone()
+        .oneshot(request("GET", "/health/startup", None, Value::Null))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: Value =
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert!(body["engine_ready"].is_boolean());
+    assert!(body["version"].is_string());
+    assert_eq!(body.as_object().unwrap().len(), 2);
+    assert_eq!(
+        app.oneshot(request("GET", "/api/info", None, Value::Null))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
 }
 
 #[tokio::test]
 async fn remote_administrator_credentials_are_rejected_before_forwarding_over_http() {
-    let (config,key,_engine)=configuration();let app=router(config);let cookie=login(&app,&key).await;
-    for action in ["preview_remote_service","install_remote_service"] {
-      let value=json!({"request":action,"target":{"server":"db.example.test","port":5986,"kerberos":false,"credentials":{"username":"DOMAIN\\admin","password":"fixture-only"}},"options":{"name":"DB01","controller":"manager:8317","install_directory":"C:\\Apps\\PBSGui","staging_directory":"D:\\PBSGuiSqlStaging","writer_identities":[],"add_to_path":false},"preview_token":"fixture","previous_preview":null,"confirmed":true});
-      let response=app.clone().oneshot(request("POST","/api/request",Some(&cookie),value)).await.unwrap();
-      assert_eq!(response.status(),StatusCode::FORBIDDEN);
+    let (config, key, _engine) = configuration();
+    let app = router(config);
+    let cookie = login(&app, &key).await;
+    for action in ["preview_remote_service", "install_remote_service"] {
+        let value = json!({"request":action,"target":{"server":"db.example.test","port":5986,"kerberos":false,"credentials":{"username":"DOMAIN\\admin","password":"fixture-only"}},"options":{"name":"DB01","controller":"manager:8317","install_directory":"C:\\Apps\\PBSGui","staging_directory":"D:\\PBSGuiSqlStaging","writer_identities":[],"add_to_path":false},"preview_token":"fixture","previous_preview":null,"confirmed":true});
+        let response = app
+            .clone()
+            .oneshot(request("POST", "/api/request", Some(&cookie), value))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
     }
 }
