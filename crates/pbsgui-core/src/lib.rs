@@ -10,6 +10,8 @@
 //! [`Profile::DEFAULT`], which is the SQL/files engine's identity, so that engine
 //! (and unit tests) behave exactly as before this crate existed.
 
+extern crate self as pbsgui_core;
+
 use std::sync::OnceLock;
 
 pub mod accounts;
@@ -19,6 +21,7 @@ pub mod engine_control;
 pub mod recovery;
 pub mod secrets;
 pub mod signed;
+pub mod storage;
 pub mod tls;
 
 /// The identity that separates one engine's on-disk state from another's.

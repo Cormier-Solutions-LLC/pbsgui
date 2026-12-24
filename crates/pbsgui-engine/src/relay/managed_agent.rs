@@ -33,11 +33,11 @@ pub fn enabled() -> bool {
     policy_path().exists()
 }
 fn read_bounded(path: &Path) -> anyhow::Result<Vec<u8>> {
-    use std::io::Read;
-    let mut bytes = Vec::new();
-    std::fs::File::open(path)?
-        .take(65537)
-        .read_to_end(&mut bytes)?;
+    ensure!(
+        std::fs::metadata(path)?.len() <= 131072,
+        "Service configuration exceeds its size limit"
+    );
+    let bytes = pbsgui_core::storage::read(path)?;
     ensure!(
         bytes.len() <= 65536,
         "Service configuration exceeds its size limit"

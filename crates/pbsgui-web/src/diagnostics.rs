@@ -94,8 +94,8 @@ pub async fn run(
                 "certificate",
                 async {
                     tls::validate_pair(
-                        &std::fs::read(&certificate)?,
-                        &std::fs::read(&private_key)?,
+                        &pbsgui_core::storage::read(&certificate)?,
+                        &pbsgui_core::storage::read(&private_key)?,
                     )
                     .await?;
                     anyhow::Ok("certificate and private key match; CA trust is not required".into())

@@ -32,7 +32,7 @@ pub fn load() -> anyhow::Result<Option<Policy>> {
     load_path(&path)
 }
 pub(crate) fn load_path(path: &std::path::Path) -> anyhow::Result<Option<Policy>> {
-    let bytes = match std::fs::read(path) {
+    let bytes = match pbsgui_core::storage::read(path) {
         Ok(b) => b,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e.into()),

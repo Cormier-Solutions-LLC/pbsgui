@@ -104,6 +104,8 @@ struct Snapshot {
     files: BTreeMap<String, String>,
     credentials: BTreeMap<String, String>,
     web_tls: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    machine_key: Option<String>,
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -189,6 +191,7 @@ fn included(name: &str) -> bool {
             | "logs"
             | "admin-recovery.json"
             | "secrets-dev.json"
+            | "configuration-protection.json"
             | PENDING
     ) && !first.starts_with("configuration-before-restore")
         && !name.ends_with(".lock")
@@ -224,7 +227,7 @@ fn files(root: &Path) -> anyhow::Result<BTreeMap<String, String>> {
             entry.metadata()?.len() <= MAX as u64,
             "Configuration file exceeds 8 MiB"
         );
-        let bytes = std::fs::read(entry.path())?;
+        let bytes = pbsgui_core::storage::read(entry.path())?;
         size += bytes.len();
         ensure!(
             size <= MAX && result.len() < 2048,
@@ -280,6 +283,12 @@ fn open(data: &str, password: &str) -> anyhow::Result<Snapshot> {
         snapshot.version == 1 && snapshot.files.len() <= 2048 && snapshot.credentials.len() <= 4096,
         "Unsupported configuration snapshot"
     );
+    if let Some(key) = &snapshot.machine_key {
+        ensure!(
+            STANDARD.decode(key)?.len() == 32,
+            "Invalid configuration recovery key"
+        );
+    }
     let mut size = 0usize;
     for (name, value) in &snapshot.files {
         ensure!(included(name), "Backup contains runtime/recovery state");
@@ -329,7 +338,10 @@ pub fn export_at(root: &Path, password: &str) -> anyhow::Result<String> {
                     meta.is_file() && !meta.file_type().is_symlink() && meta.len() <= 65536,
                     "Invalid configured web certificate/key"
                 );
-                captured.insert(name.into(), STANDARD.encode(std::fs::read(source)?));
+                captured.insert(
+                    name.into(),
+                    STANDARD.encode(pbsgui_core::storage::read(source)?),
+                );
             }
             web_tls = true;
         }
@@ -356,6 +368,7 @@ pub fn export_at(root: &Path, password: &str) -> anyhow::Result<String> {
             files: captured,
             credentials,
             web_tls,
+            machine_key: pbsgui_core::storage::key_for_backup(root)?,
         },
         password,
     )
@@ -367,7 +380,7 @@ pub fn export(password: &str) -> anyhow::Result<String> {
 pub fn inspect(data: &str, password: &str) -> anyhow::Result<serde_json::Value> {
     let snapshot = open(data, password)?;
     Ok(
-        serde_json::json!({"created":snapshot.created,"files":snapshot.files.len(),"credentials":snapshot.credentials.len(),"message":"Includes settings, jobs, connections, certificate pins, credentials and backup encryption keys. SQL pending operations and one-use admin tokens are excluded."}),
+        serde_json::json!({"created":snapshot.created,"files":snapshot.files.len(),"credentials":snapshot.credentials.len(),"machine_key_included":snapshot.machine_key.is_some(),"message":"Includes settings, jobs, connections, certificate pins, credentials and backup encryption keys. SQL pending operations and one-use admin tokens are excluded."}),
     )
 }
 pub fn stage(
@@ -401,6 +414,7 @@ pub fn stage(
                 .filter(|(key, _)| !key.starts_with("configuration-restore"))
                 .collect(),
             web_tls: false,
+            machine_key: pbsgui_core::storage::key_for_backup(&root)?,
         },
         &password,
     )?;
@@ -435,7 +449,7 @@ fn apply_pending_at(root: &Path) -> anyhow::Result<()> {
             "Pending SQL backups must be recovered before applying a configuration restore"
         );
     }
-    let record: Pending = serde_json::from_slice(&std::fs::read(&pending)?)?;
+    let record: Pending = serde_json::from_slice(&pbsgui_core::storage::read(&pending)?)?;
     let password =
         crate::secrets::get(PASSWORD)?.context("Configuration restore credential unavailable")?;
     let snapshot = open(&record.data, &password)?;
@@ -549,6 +563,7 @@ mod tests {
             version: 1,
             created: 1,
             web_tls: true,
+            machine_key: None,
             files: BTreeMap::from([
                 (
                     "web.json".into(),
@@ -600,22 +615,25 @@ mod tests {
         assert!(!destination.path().join(PENDING).exists());
         assert!(!destination.path().join("obsolete.json").exists());
         assert!(!destination.path().join("state/fixture.fp").exists());
-        let jobs: Vec<pbsgui_ipc::Job> =
-            serde_json::from_slice(&std::fs::read(destination.path().join("jobs.json")).unwrap())
-                .unwrap();
+        let jobs: Vec<pbsgui_ipc::Job> = serde_json::from_slice(
+            &pbsgui_core::storage::read(destination.path().join("jobs.json")).unwrap(),
+        )
+        .unwrap();
         assert_eq!(jobs[0].schedule, pbsgui_ipc::Schedule::Manual);
         let updates: pbsgui_ipc::UpdateSettings = serde_json::from_value(
             store_value(
-                &std::fs::read(destination.path().join("update-settings.json")).unwrap(),
+                &pbsgui_core::storage::read(destination.path().join("update-settings.json"))
+                    .unwrap(),
                 &snapshot.credentials,
             )
             .unwrap(),
         )
         .unwrap();
         assert!(!updates.auto_install);
-        let web: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(destination.path().join("web.json")).unwrap())
-                .unwrap();
+        let web: serde_json::Value = serde_json::from_slice(
+            &pbsgui_core::storage::read(destination.path().join("web.json")).unwrap(),
+        )
+        .unwrap();
         assert_eq!(
             web["certificate"],
             destination
@@ -648,6 +666,7 @@ mod tests {
             version: 1,
             created: 1,
             web_tls: false,
+            machine_key: None,
             files: BTreeMap::from([("admin-recovery.json".into(), STANDARD.encode("{}"))]),
             credentials: BTreeMap::new(),
         };
@@ -667,6 +686,7 @@ mod tests {
             version: 1,
             created: 1,
             web_tls: false,
+            machine_key: None,
             files: BTreeMap::from([("jobs.json".into(), STANDARD.encode(bytes))]),
             credentials,
         };

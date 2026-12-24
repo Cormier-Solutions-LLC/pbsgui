@@ -83,7 +83,7 @@ impl Config {
     }
 
     pub fn load(path: &Path) -> anyhow::Result<Self> {
-        let data = std::fs::read(path)
+        let data = pbsgui_core::storage::read(path)
             .with_context(|| format!("read {}; run pbsgui-config first", path.display()))?;
         let value: serde_json::Value =
             serde_json::from_slice(&data).context("invalid web configuration")?;
@@ -104,23 +104,7 @@ impl Config {
 
     pub fn save(&self, path: &Path) -> anyhow::Result<()> {
         self.validate()?;
-        // Write a complete document before replacement so a failed write does not
-        // truncate the currently usable configuration. The directory is admin-only.
-        let temporary = path.with_extension("json.new");
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        use std::io::Write;
-        let mut file = options.open(&temporary)?;
-        file.write_all(&serde_json::to_vec_pretty(self)?)?;
-        file.sync_all()?;
-        drop(file);
-        std::fs::rename(temporary, path)?;
-        Ok(())
+        pbsgui_core::signed::write_atomic(path, &serde_json::to_vec_pretty(self)?)
     }
 
     pub fn rotate_key(&mut self) -> String {

@@ -32,7 +32,7 @@ fn write_private(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
         options.mode(0o600);
     }
     let mut file = options.open(path)?;
-    file.write_all(bytes)?;
+    file.write_all(&pbsgui_core::storage::seal_for_path(path, bytes)?)?;
     file.sync_all()?;
     Ok(())
 }
@@ -94,8 +94,8 @@ pub async fn prepare(config: &mut Config, path: &Path) -> anyhow::Result<()> {
         config.private_key = Some(key);
     }
     validate_pair(
-        &std::fs::read(config.certificate.as_ref().unwrap())?,
-        &std::fs::read(config.private_key.as_ref().unwrap())?,
+        &pbsgui_core::storage::read(config.certificate.as_ref().unwrap())?,
+        &pbsgui_core::storage::read(config.private_key.as_ref().unwrap())?,
     )
     .await
 }
@@ -107,8 +107,8 @@ pub async fn install(
     certificate: &Path,
     private_key: &Path,
 ) -> anyhow::Result<()> {
-    let cert = std::fs::read(certificate).context("read certificate PEM")?;
-    let key = std::fs::read(private_key).context("read private-key PEM")?;
+    let cert = pbsgui_core::storage::read(certificate).context("read certificate PEM")?;
+    let key = pbsgui_core::storage::read(private_key).context("read private-key PEM")?;
     install_pem(config, path, &cert, &key).await
 }
 
@@ -142,7 +142,7 @@ pub async fn install_pem(
 }
 
 pub fn fingerprint(path: &Path) -> anyhow::Result<[u8; 32]> {
-    let cert = CertificateDer::from_pem_slice(&std::fs::read(path)?)?;
+    let cert = CertificateDer::from_pem_slice(&pbsgui_core::storage::read(path)?)?;
     Ok(Sha256::digest(cert.as_ref()).into())
 }
 

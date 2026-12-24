@@ -47,7 +47,7 @@ fn configured_port(explicit: Option<u16>, path: &Path) -> anyhow::Result<u16> {
         anyhow::ensure!(port != 0, "TCP port cannot be zero");
         return Ok(port);
     }
-    let data = match std::fs::read(path) {
+    let data = match pbsgui_core::storage::read(path) {
         Ok(data) => data,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(8079),
         Err(error) => {

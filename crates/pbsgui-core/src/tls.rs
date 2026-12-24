@@ -7,7 +7,7 @@ pub struct Settings {
 }
 static ENGINE_POLICY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 pub fn load() -> Settings {
-    std::fs::read(crate::config::config_dir().join("tls-settings.json"))
+    crate::storage::read(crate::config::config_dir().join("tls-settings.json"))
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
         .unwrap_or_default()

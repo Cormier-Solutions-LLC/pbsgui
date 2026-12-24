@@ -37,7 +37,7 @@ fn default_settings() -> MetricsSettings {
 }
 
 pub fn load() -> MetricsSettings {
-    std::fs::read(config_path())
+    pbsgui_core::storage::read(config_path())
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_else(default_settings)
@@ -45,7 +45,7 @@ pub fn load() -> MetricsSettings {
 
 pub fn save(settings: &MetricsSettings) -> anyhow::Result<()> {
     std::fs::create_dir_all(config_dir())?;
-    std::fs::write(config_path(), serde_json::to_vec_pretty(settings)?)?;
+    crate::signed::write_atomic(&config_path(), &serde_json::to_vec_pretty(settings)?)?;
     Ok(())
 }
 

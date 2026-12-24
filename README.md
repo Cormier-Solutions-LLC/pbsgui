@@ -171,3 +171,5 @@ Configure automatic downloads and an installation window for selected weekdays,
 a day of the month, or patterns such as first Monday. The Windows updater retains
 the installed interfaces and waits for active backup/restore work. See
 [automatic update settings and CLI commands](docs/UPDATES.md).
+
+Machine configuration is encrypted at rest using a persistent machine-protected key. See [configuration encryption and key recovery](docs/CONFIGURATION-ENCRYPTION.md) before upgrading, moving hosts or reinstalling Windows.
