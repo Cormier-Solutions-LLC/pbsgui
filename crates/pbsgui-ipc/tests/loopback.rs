@@ -281,6 +281,7 @@ async fn demo_handler(request: Request, mut responder: Responder) {
         }
         Request::PreviewRemoteService { .. }
         | Request::InstallRemoteService { .. }
+        | Request::InstallRemoteServiceUpgrades { .. }
         | Request::GetRemoteServiceInstall { .. }
         | Request::UpdateRelayAgent { .. }
         | Request::GetBackupServiceSetup

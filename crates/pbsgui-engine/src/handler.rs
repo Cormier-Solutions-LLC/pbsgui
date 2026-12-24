@@ -300,6 +300,7 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
         }
         request @ (Request::PreviewRemoteService { .. }
         | Request::InstallRemoteService { .. }
+        | Request::InstallRemoteServiceUpgrades { .. }
         | Request::GetRemoteServiceInstall { .. }
         | Request::UpdateRelayAgent { .. }
         | Request::GetBackupServiceSetup

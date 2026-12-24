@@ -523,6 +523,13 @@ h2 {
 }
 
 /* Form */
+#relay-batch-form .table-wrap { overflow-x: auto; }
+#relay-batch-form table { width: 100%; min-width: 620px; table-layout: fixed; }
+#relay-batch-form th:first-child { width: 64px; }
+#relay-batch-form th:nth-child(2) { width: 22%; }
+#relay-batch-form th:nth-child(3) { width: 30%; }
+#relay-batch-form td { vertical-align: top; overflow-wrap: anywhere; }
+
 label {
   display: block;
   margin-bottom: 14px;

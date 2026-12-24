@@ -414,7 +414,7 @@
 
       <!-- PBS servers -->
       <section id="services-view" class="hidden">
-        <div class="section-header"><h1>Relay agents</h1><button id="services-remote" class="primary hidden" type="button">Install on a server</button><button id="services-add" class="hidden" type="button">Add SQL-host service</button><button id="services-refresh" type="button">Refresh status</button></div>
+        <div class="section-header"><h1>Relay agents</h1><button id="services-push-all" class="hidden" type="button">Push upgrade all</button><button id="services-remote" class="primary hidden" type="button">Install on a server</button><button id="services-add" class="hidden" type="button">Add SQL-host service</button><button id="services-refresh" type="button">Refresh status</button></div>
         <p>Enroll SQL-host relay agents, configure their staging access and deploy updates here. Compatible older agents keep working; breaking protocol changes disable backup work until updated.</p>
         <p id="services-controller" class="muted"></p>
         <p><a id="services-installer" class="hidden">Download service-only installer</a></p>
@@ -830,5 +830,6 @@
     <script src="tasks.js?v=0.0.1"></script>
     <script src="form-dialogs.js?v=0.0.1"></script>
     <script src="remote-service.js?v=0.0.1"></script>
+    <script src="relay-upgrades.js?v=0.0.1"></script>
   </body>
 </html>
