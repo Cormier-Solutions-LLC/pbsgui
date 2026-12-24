@@ -654,15 +654,10 @@ async fn issue(
     };
     let operation = format!("PBSGui/{}", j.operation);
     let sql=format!("DECLARE @operation nvarchar(128)={op}; DECLARE @context varbinary(128)=CONVERT(varbinary(128),@operation); SET CONTEXT_INFO @context; BACKUP {what} {db} TO DISK={path} WITH NAME={op},CHECKSUM,NO_COMPRESSION{copy};",op=literal(&operation),db=ident(&j.database),path=literal(&j.sql_file),copy=if j.copy_only{",COPY_ONLY"}else{""});
-    let result = async {
-        client
-            .simple_query(sql)
-            .await?
-            .into_results()
-            .await
-            .map(|_| ())
-    }
-    .await;
+    // BACKUP can be silent for much longer than the driver's 30-second default.
+    // Scope the override to this command; metadata queries keep their bounds.
+    // Cancellation drops this client and preserves the journal for reconciliation.
+    let result = client.simple_query_with_timeout(sql, None).await;
     if let Err(error) = result {
         j.known_failed = matches!(&error, tiberius::error::Error::Server(_));
         store(j)?;

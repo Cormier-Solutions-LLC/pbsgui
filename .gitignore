@@ -33,4 +33,5 @@ Thumbs.db
 # Tauri CLI installed by CI into .github/tools
 .github/tools/node_modules/
 /artifacts/
+/vendor/tiberius/Cargo.lock
 .scanner-venv/

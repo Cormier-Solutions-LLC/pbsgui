@@ -40,7 +40,9 @@ jobs:
       - name: clippy (whole workspace, including the Tauri app)
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: test
-        run: cargo test --workspace --locked
+        run: cargo test --workspace
+      - name: Native SQL command timeout regression
+        run: cargo test --manifest-path vendor/tiberius/Cargo.toml --lib command_timeout_tests --no-default-features --features native-tls,tds73,winauth --target-dir target
 
   build-windows:
     name: Build app + installer (Windows)
@@ -90,7 +92,7 @@ jobs:
           ./scripts/Export-WindowsInstaller.ps1 -Version $env:PBSGUI_INSTALLER_VERSION -Variant Offline
           pwsh -NoProfile -File ./scripts/Test-NsisPayload.ps1 -InstallerPath "dist/pbsgui_$($env:PBSGUI_INSTALLER_VERSION)_x64-setup.exe"
           if ($LASTEXITCODE -ne 0) { throw 'The built offline installer failed extraction-only verification.' }
-          tauri build --config src-tauri/engine-sidecar.conf.json --config build-version.json --config src-tauri/webview-online.conf.json
+          tauri bundle --config src-tauri/engine-sidecar.conf.json --config build-version.json --config src-tauri/webview-online.conf.json --no-binary-patching
           if ($LASTEXITCODE -ne 0) { throw 'Online installer build failed.' }
           ./scripts/Export-WindowsInstaller.ps1 -Version $env:PBSGUI_INSTALLER_VERSION -Variant Online
           pwsh -NoProfile -File ./scripts/Test-NsisPayload.ps1 -InstallerPath "dist/pbsgui_$($env:PBSGUI_INSTALLER_VERSION)_x64-setup-online.exe"

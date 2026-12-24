@@ -138,6 +138,15 @@ may leave an uncertain operation: preserve its journal and SQL history until
 completion can be established. A server-confirmed failed operation can be cleaned
 and followed by a new base full. Never bypass uncertainty by deleting the journal.
 
+Native BACKUP DATABASE / BACKUP LOG commands wait for SQL Server to finish even
+when it sends no results for more than 30 seconds. The longer wait is scoped to
+the backup statement; identity, topology and history queries retain their normal
+timeout. Cancellation still drops the SQL connection and preserves the journal.
+After upgrading from a command-timeout failure, retry the same job. PBSGui checks
+the existing operation and uploads its completed backup before creating another;
+if SQL still reports it active or completion cannot be proved, the pending files
+are retained. Do not delete the staging files to force a retry.
+
 Restores prompt for separate temporary SQL/Windows administrator credentials;
 the saved backup login is never reused. Browser restores require HTTPS. Native
 backup export/manual restore remains available without an agent on a remote
