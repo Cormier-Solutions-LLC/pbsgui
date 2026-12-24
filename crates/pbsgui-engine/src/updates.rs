@@ -26,7 +26,7 @@ pub mod components;
 pub mod relays;
 pub mod remote;
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Release {
     tag: String,
     prerelease: bool,
@@ -269,22 +269,23 @@ fn choose_release(releases: &Value, settings: &UpdateSettings, installed: &str) 
             let assets = release["assets"].as_array()?;
             let online = online_asset(tag);
             let legacy = format!("pbsgui-windows-{tag}-windows-x64.zip");
-            // Preserve the existing path for repositories with complete ZIP releases.
-            // Online-only releases opt into the extraction-capable installer format.
+            // Prefer the version-matched online installer for app and relay updates.
+            // Older repositories can still supply a complete legacy ZIP release.
             let file = assets
                 .iter()
                 .find(|a| {
-                    a["name"] == legacy
+                    a["name"] == online
                         && a["state"] == "uploaded"
-                        && assets.iter().any(|sum| {
-                            sum["name"] == format!("{legacy}.sha256") && sum["state"] == "uploaded"
-                        })
+                        && a["digest"].as_str().and_then(github_digest).is_some()
                 })
                 .or_else(|| {
                     assets.iter().find(|a| {
-                        a["name"] == online
+                        a["name"] == legacy
                             && a["state"] == "uploaded"
-                            && a["digest"].as_str().and_then(github_digest).is_some()
+                            && assets.iter().any(|sum| {
+                                sum["name"] == format!("{legacy}.sha256")
+                                    && sum["state"] == "uploaded"
+                            })
                     })
                 })?;
             let asset = file["name"].as_str()?.to_owned();
@@ -364,7 +365,11 @@ async fn check_inner(settings: &UpdateSettings, state: &mut State) -> anyhow::Re
     .await?;
     let releases: Value = serde_json::from_slice(&body)?;
     let available = choose_release(&releases, settings, current());
-    if state.available.as_ref().map(|r| &r.tag) != available.as_ref().map(|r| &r.tag) {
+    select_available(state, available);
+    save_state(state)
+}
+fn select_available(state: &mut State, available: Option<Release>) {
+    if state.available != available {
         state.downloaded_sha256 = None;
     }
     state.message = available
@@ -372,7 +377,6 @@ async fn check_inner(settings: &UpdateSettings, state: &mut State) -> anyhow::Re
         .map(|r| format!("Update {} is available", r.tag))
         .unwrap_or_else(|| "No newer completed release is available for this channel".into());
     state.available = available;
-    save_state(state)
 }
 fn checksum(bytes: &[u8], asset: &str) -> anyhow::Result<String> {
     let line = std::str::from_utf8(bytes)?.trim();
