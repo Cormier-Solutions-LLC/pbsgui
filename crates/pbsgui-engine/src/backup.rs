@@ -198,7 +198,7 @@ pub fn running_snapshot() -> Vec<RunningJob> {
         .unwrap()
         .iter()
         .map(|(id, s)| RunningJob {
-            timing:None,phase:None,
+            name:None,timing:None,phase:None,
             job_id: id.clone(),
             run_id: s.run_id.clone(),
             started: s.started,
@@ -332,6 +332,7 @@ pub async fn run_job_kind(
         ));
     }
     if crate::jobpause::pauses().requested(&job.id)? {return Ok(RunReport::deferred("paused: this job is paused for update; use Resume to continue"));}
+    if let pbsgui_ipc::JobSource::Sql{connection_id,databases,..}=&job.source {if let Some(connection)=crate::connstore::sql_connections().get(connection_id){if databases.iter().any(|database|crate::handler::restore_wizard::target_busy(&connection.server,connection.port,database)){return Ok(RunReport::deferred("paused: a restore of this SQL database is in progress"));}}}
     let claim = {
         let _configuration = crate::configuration::GATE.read().await;
         if crate::configuration::restore_pending() {

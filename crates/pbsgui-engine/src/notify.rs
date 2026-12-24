@@ -112,6 +112,11 @@ fn headline(o: &JobOutcome<'_>) -> String {
 /// Notify about a finished job through every enabled channel, honoring the
 /// success/failure triggers. Best-effort: logs and swallows channel errors.
 pub async fn job_finished(outcome: JobOutcome<'_>) {
+    deliver_outcome(outcome,false).await;
+}
+/// The restore operator explicitly selected notification on a post-action failure.
+pub async fn restore_warning(outcome:JobOutcome<'_>){deliver_outcome(outcome,true).await;}
+async fn deliver_outcome(outcome:JobOutcome<'_>,force:bool) {
     let settings = load();
     let wanted = if outcome.status == "warning" {
         settings.on_warning.unwrap_or(settings.on_success)
@@ -120,7 +125,7 @@ pub async fn job_finished(outcome: JobOutcome<'_>) {
     } else {
         settings.on_failure
     };
-    if !wanted {
+    if !wanted && !force {
         return;
     }
 

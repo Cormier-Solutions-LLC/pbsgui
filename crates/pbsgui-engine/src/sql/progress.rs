@@ -29,6 +29,7 @@ pub fn percent(message: &str) -> Option<u32> {
         .filter(|n| *n <= 100)
 }
 pub struct Monitor {
+    operation: &'static str,
     job: String,
     database: String,
     events: Sender<Reply>,
@@ -39,7 +40,11 @@ pub struct Monitor {
 }
 impl Monitor {
     pub fn new(job: &str, database: &str, events: &Sender<Reply>) -> Self {
+        Self::command(job,database,events,"BACKUP")
+    }
+    pub fn command(job:&str,database:&str,events:&Sender<Reply>,operation:&'static str)->Self {
         Self {
+            operation,
             job: job.into(),
             database: database.into(),
             events: events.clone(),
@@ -57,6 +62,7 @@ impl Monitor {
         let started = self.started;
         let capture = crate::logging::capture().sql_messages;
         let last_message = self.last_message.clone();
+        let operation=self.operation;
         move |message| {
             let message = message.chars().take(4096).collect::<String>();
             {
@@ -71,8 +77,9 @@ impl Monitor {
                     return;
                 }
                 let elapsed = started.elapsed().as_secs();
-                let label=format!("SQL BACKUP [{database}]: {value}% reported; phase elapsed {}",hms(elapsed));
+                let label=format!("SQL {operation} [{database}]: {value}% reported; phase elapsed {}",hms(elapsed));
                 crate::backup::set_run_status(&job, value as f32 / 100.0, &label);
+                crate::tasks::external_event(&job,&Reply::Heartbeat{fraction:value as f32/100.0,message:label.clone()});
                 if events
                     .try_send(Reply::Heartbeat {
                         fraction: value as f32 / 100.0,
@@ -89,6 +96,7 @@ impl Monitor {
                 } else {
                     "SQL Server"
                 };
+                crate::tasks::external_event(&job,&Reply::Log{line:format!("{category} [{database}]: {message}")});
                 if events
                     .try_send(Reply::Log {
                         line: format!("{category} [{database}]: {message}"),
@@ -112,8 +120,9 @@ impl Monitor {
             tokio::select! {biased;result=&mut future=>return result,_=interval.tick()=>{
              let elapsed=self.started.elapsed().as_secs();let percent=self.percent.load(Ordering::Relaxed);
              let detail=if percent<=100{format!("last SQL report {percent}%")}else{"waiting for SQL Server's first progress report".into()};
-             let label=format!("SQL BACKUP [{}] executing; elapsed {}; {detail}",self.database,hms(elapsed));
+             let label=format!("SQL {} [{}] executing; elapsed {}; {detail}",self.operation,self.database,hms(elapsed));
              crate::backup::set_run_status(&self.job,if percent<=100{percent as f32/100.0}else{0.0},&label);
+             crate::tasks::external_event(&self.job,&Reply::Heartbeat{fraction:if percent<=100{percent as f32/100.0}else{0.0},message:label.clone()});
              let _=self.events.try_send(Reply::Heartbeat{fraction:if percent<=100{percent as f32/100.0}else{0.0},message:label});
             }}
         }

@@ -61,7 +61,8 @@ async fn demo_handler(request: Request, mut responder: Responder) {
         | Request::ResetJobBackups { .. }
         | Request::GetReports{..} | Request::GetStorageReport
         | Request::GetComponentVersions | Request::GetJobPauses | Request::PauseJob{..} | Request::ResumeJob{..}
-        | Request::GetLogging | Request::SaveLogging{..} | Request::TestSyslog{..} | Request::CleanupLogs{..}
+        | Request::SqlRestoreWizard{..} | Request::RunSqlRestoreWizard{..} | Request::ListTasks{..}
+          | Request::GetLogging | Request::SaveLogging{..} | Request::TestSyslog{..} | Request::CleanupLogs{..}
         | Request::CheckSqlBackup { .. }
         | Request::ListSqlPending
         | Request::BackupConfiguration { .. }

@@ -180,6 +180,8 @@ fn configured_router(config: Config, settings: Option<crate::settings::Context>)
                 )
             }),
         )
+        .route("/restore-wizard.js",get(||async{asset("text/javascript; charset=utf-8",include_str!("../../../ui/restore-wizard.js"))}))
+        .route("/tasks.js",get(||async{asset("text/javascript; charset=utf-8",include_str!("../../../ui/tasks.js"))}))
         .route("/remote-service.js",get(||async{asset("text/javascript; charset=utf-8",include_str!("../../../ui/remote-service.js"))}))
         .route("/api/info", get(info))
         .route("/job-run-log.js", get(||async {asset("text/javascript; charset=utf-8",include_str!("../../../ui/job-run-log.js"))}))
@@ -727,10 +729,10 @@ async fn download_cli(State(app): State<App>, headers: HeaderMap) -> Response {
 fn request_budget(request: &EngineRequest) -> (u8, Duration) {
     use EngineRequest::*;
     match request {
-        ListRunning | CancelJob { .. } | CancelJobWithOptions { .. } | ListSqlPending | GetJobRunLog { .. } | GetJobHistory { .. }
+        ListTasks{..} | ListRunning | CancelJob { .. } | CancelJobWithOptions { .. } | ListSqlPending | GetJobRunLog { .. } | GetJobHistory { .. }
         | ListJobs | GetEngineControl | GetSqlBackupSettings | SaveSqlBackupSettings { .. }
             => (0, Duration::from_secs(30)),
-        RunJob { .. } | Restore { .. } | RestoreSql { .. } | RestoreSqlToFile { .. }
+        RunSqlRestoreWizard{..} | RunJob { .. } | Restore { .. } | RestoreSql { .. } | RestoreSqlToFile { .. }
         | DownloadUpdate | InstallUpdate | DownloadAndInstallUpdate
         | PrepareCliComponent | InstallCliComponent => (2, Duration::from_secs(24 * 60 * 60)),
         ListSnapshots { .. } | ListSqlSnapshots { .. } | GetSqlRestoreWindow { .. }
@@ -763,6 +765,7 @@ async fn engine_request(
                 | EngineRequest::SqlProvisionApply { .. }
                 | EngineRequest::RepairSqlMetadata { .. }
                 | EngineRequest::ReconcileSqlPending { .. }
+                | EngineRequest::SqlRestoreWizard { .. } | EngineRequest::RunSqlRestoreWizard { .. }
                 | EngineRequest::RestoreSql { .. }
         )
     {

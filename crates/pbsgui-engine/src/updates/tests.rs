@@ -242,6 +242,7 @@ fn pending_sql_recovery_is_informational_and_idle_updates_are_allowed() {
         .iter()
         .all(|note| note.contains("preserved across updates") && note.contains("resume the job")));
     let active = pbsgui_ipc::RunningJob {
+        name: None,
         timing: None,
         phase: None,
         job_id: "nightly".into(),
@@ -263,6 +264,7 @@ fn a_cancellable_or_pausing_job_still_blocks_installation() {
         "Uploading before pause",
     ] {
         let run = pbsgui_ipc::RunningJob {
+            name: None,
             job_id: "nightly".into(),
             run_id: "active".into(),
             started: 1,

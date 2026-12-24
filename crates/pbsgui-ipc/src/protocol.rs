@@ -354,6 +354,7 @@ pub struct SnapshotInfo {
 /// backup that is still running in the background.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RunningJob {
+    #[serde(default)] pub name: Option<String>,
     #[serde(default)] pub timing:Option<serde_json::Value>,
     #[serde(default)] pub phase:Option<serde_json::Value>,
     pub job_id: String,
@@ -1009,6 +1010,9 @@ pub enum Request {
     /// manually or by the scheduler), each with its latest progress. Lets a
     /// freshly opened GUI show a backup that is still running in the background.
     ListRunning,
+    ListTasks { #[serde(default)] query: crate::TaskQuery },
+    SqlRestoreWizard { context: crate::SqlRestoreContext, action: crate::SqlRestoreWizardAction },
+    RunSqlRestoreWizard { context: crate::SqlRestoreContext, preview_token: String },
     /// List snapshots for a job's backup group, by date/time.
     ListSnapshots {
         job_id: String,
@@ -1437,6 +1441,8 @@ pub enum Reply {
     JobRunLog { view: serde_json::Value },
     JobReset { view: serde_json::Value },
     Logging { view: serde_json::Value },
+    TaskView { view: serde_json::Value },
+    SqlRestoreWizardView { view: serde_json::Value },
     JobPauses { view: serde_json::Value },
     ComponentVersions { view: serde_json::Value },
     Reports {view:serde_json::Value},
@@ -1499,6 +1505,8 @@ impl Reply {
                 | Reply::JobRunLog { .. }
                 | Reply::JobReset { .. }
                 | Reply::Logging { .. }
+                | Reply::TaskView { .. }
+                | Reply::SqlRestoreWizardView { .. }
                 | Reply::JobPauses { .. }
                 | Reply::ComponentVersions { .. }
                 | Reply::Reports { .. }
