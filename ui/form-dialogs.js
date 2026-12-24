@@ -76,7 +76,9 @@
     register($("services-enroll"), {title:"Add a SQL-host service",permission:true,trigger:"services-add",include:["services-download"],status:"services-status",onClose:()=>{$("services-confirm").checked=false;}});
     const servicePermission=()=>$("services-add").classList.toggle("hidden",$("services-enroll").classList.contains("hidden"));
     new MutationObserver(servicePermission).observe($("services-enroll"), {attributes:true,attributeFilter:["class"]}); servicePermission();
-    register($("notify-form"), {title:"Notification delivery",card:true,description:"Choose when to notify and configure email or webhook delivery."});
+    $("settings-view").querySelector(".settings-layout").append($("notify-form"),$("metrics-form"));
+    register($("app-users-form"),{title:"User account"});
+    register($("notify-form"), {title:"Notifications",card:true,description:"Choose when to notify and configure email or webhook delivery."});
     register($("metrics-form"), {title:"Prometheus metrics",card:true,description:"Configure the metrics endpoint or exporter textfile."});
     function settings() {
       for (const panel of $("settings-view").querySelectorAll(".settings-panel:not(.cui-editor-card)")) {

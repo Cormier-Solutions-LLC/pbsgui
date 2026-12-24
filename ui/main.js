@@ -231,6 +231,7 @@ function isBrowsable(job) {
 }
 
 function showView(which) {
+  if(which==="notify")which="settings";
   if (["jobs", "browse", "sql", "services", "pbs", "notify", "settings"].includes(which) && location.hash !== `#${which}`) {
     history.pushState(null, "", `#${which}`);
   }
@@ -2487,6 +2488,7 @@ async function loadNotifications() {
   const s = view.settings;
   el("n-on-failure").checked = !!s.on_failure;
   el("n-on-success").checked = !!s.on_success;
+  el("n-on-warning").checked = s.on_warning ?? !!s.on_success;
   el("n-on-stall").checked = s.on_stall !== false; // default on
   el("n-email-enabled").checked = !!s.email.enabled;
   el("n-email-host").value = s.email.host || "";
@@ -2505,10 +2507,12 @@ async function loadNotifications() {
     ? "A URL is stored; leave blank to keep it."
     : "";
   updateNotifyFields();
+  window.SettingsEditors?.loaded("notify-form");
 }
 
 function gatherNotifications() {
   return {
+    on_warning: el("n-on-warning").checked,
     on_failure: el("n-on-failure").checked,
     on_success: el("n-on-success").checked,
     on_stall: el("n-on-stall").checked,
@@ -2572,6 +2576,7 @@ async function loadMetrics() {
   el("m-port").value = s.port || 9654;
   el("m-textfile-dir").value = s.textfile_dir || "";
   updateMetricsFields();
+  window.SettingsEditors?.loaded("metrics-form");
 }
 
 async function saveMetrics(e) {
@@ -3011,6 +3016,8 @@ window.addEventListener("DOMContentLoaded", async () => {
   };
   resetPbsForm();
   el("notify-form").addEventListener("submit", saveNotifications);
+  el("notify-form").addEventListener("pbsgui-form-opened",loadNotifications);
+  el("metrics-form").addEventListener("pbsgui-form-opened",loadMetrics);
   el("n-email-enabled").onchange = updateNotifyFields;
   el("n-webhook-enabled").onchange = updateNotifyFields;
   el("metrics-form").addEventListener("submit", saveMetrics);

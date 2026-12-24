@@ -15,7 +15,7 @@
         <button id="tab-sql" class="tab" type="button">SQL Servers</button>
         <button id="tab-services" class="tab" type="button">Backup Services</button>
         <button id="tab-pbs" class="tab" type="button">PBS servers</button>
-        <button id="tab-notify" class="tab" type="button">Notifications</button>
+        <button id="tab-notify" class="tab hidden" type="button">Notifications</button>
         <button id="tab-settings" class="tab hidden" type="button">Settings</button>
       </nav>
       <span class="spacer"></span>
@@ -523,6 +523,7 @@
           every job). Secrets (the SMTP password and webhook URL) are stored in the Windows
           Credential Manager, not in the config file.</p>
         <form id="notify-form" autocomplete="off">
+          <h2 id="n-events-heading">Notification settings</h2>
           <label class="enc-toggle">
             <input id="n-on-failure" type="checkbox" />
             <span>Notify when a job fails</span>
@@ -537,7 +538,8 @@
               transaction log may be growing). Works across Always On replicas.</span>
           </label>
 
-          <h2>Email (SMTP)</h2>
+          <label class="enc-toggle"><input id="n-on-warning" type="checkbox" /><span>Notify when a job finishes with warnings</span></label>
+          <h2 id="n-email-heading">Email (SMTP)</h2>
           <label class="enc-toggle">
             <input id="n-email-enabled" type="checkbox" />
             <span>Enable email notifications</span>
@@ -576,7 +578,7 @@
             </div>
           </div>
 
-          <h2>Webhook (Slack-compatible)</h2>
+          <h2 id="n-webhook-heading">Webhooks</h2>
           <label class="enc-toggle">
             <input id="n-webhook-enabled" type="checkbox" />
             <span>Enable webhook notifications</span>
@@ -593,9 +595,8 @@
             </div>
           </div>
 
-          <div class="actions">
+          <h2 id="n-integrations-heading">Integrations</h2><p>Deliver the same job events through Slack, Teams, Bird or SparkPost. Each integration can enable multiple delivery types.</p><button type="button" id="n-manage-integrations">Manage integrations</button>
             <button type="submit" class="primary">Save notifications</button>
-          </div>
         </form>
 
         <h2>Metrics (Prometheus)</h2>
@@ -758,8 +759,8 @@
           <details id="proxmox-setup"><summary>Connect to Proxmox VE</summary><p>Authenticate as root@pam to create PBS-SQL-Backup and PBS-SQL-Backup-Admin and a scoped group reader. Members of PBS-SQL-Backup-Admin have full PBSGui Admin rights. The root password is never saved. The local administrator remains available for recovery. Generate emergency admin tokens locally with pbsgui-config admin-token.</p>
             <form id="proxmox-join-form"><label>Proxmox VE URL<input id="proxmox-endpoint" type="url" required placeholder="https://pve.example:8006" /></label><button id="proxmox-preview" type="button">Preview certificate</button><pre id="proxmox-certificate"></pre><label class="check"><input id="proxmox-trust" type="checkbox" required /> I verified and accept this certificate fingerprint</label><button id="proxmox-save-trust" type="button" disabled>Save trusted certificate for existing connection</button><label><span id="proxmox-root-label">root@pam password (or authenticated Proxmox ticket)</span><input id="proxmox-root-password" type="password" autocomplete="off" required maxlength="16384" /></label><button type="submit">Connect to Proxmox</button></form><p id="proxmox-join-status" role="status"></p>
           </details>
-          <div id="app-users-list"></div>
-          <form id="app-users-form"><label>Username<input id="app-edit-user" required autocomplete="off" maxlength="64" /></label><label>Role<select id="app-edit-role"><option value="read_only">Read-only</option><option value="config">Config</option><option value="admin">Admin</option></select></label><label>New password (required for new users; blank keeps existing)<input id="app-edit-password" type="password" autocomplete="new-password" maxlength="256" /></label><label class="check"><input id="app-edit-enabled" type="checkbox" checked /> Enabled</label><button type="submit">Save user</button></form>
+          <button id="app-users-add" type="button">Add user</button><div id="app-users-list" class="data-grid-wrap"></div>
+          <form id="app-users-form" class="hidden"><h2 id="app-edit-title">Add user</h2><label id="app-user-source-label">Account source<select id="app-user-source"><option value="local">Local application account</option><option value="proxmox">Existing Proxmox identity</option></select></label><p id="app-edit-help"></p><label>Username<input id="app-edit-user" required autocomplete="off" maxlength="256" /></label><label>Role<select id="app-edit-role"><option value="read_only">Read-only</option><option value="config">Config</option><option value="admin">Admin</option></select></label><label>New password (required for new users; blank keeps existing)<input id="app-edit-password" type="password" autocomplete="new-password" maxlength="256" /></label><label class="check"><input id="app-edit-enabled" type="checkbox" checked /> Enabled</label><p id="app-edit-status" role="status"></p><div class="settings-editor-footer"><button type="button" id="app-edit-cancel">Cancel</button><button type="submit" class="primary">Save</button></div></form>
           <p id="app-users-status" role="status"></p><button id="app-users-close" type="button">Close</button>
         </div>
       </div>
@@ -775,6 +776,7 @@
     </div>
     <script src="transport.js"></script>
       <script src="accounts.js"></script>
+    <script src="integrations.js"></script>
     <script src="sql-setup-guide.js"></script>
     <script src="sql-native.js"></script>
     <script src="services.js"></script>

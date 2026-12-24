@@ -24,6 +24,8 @@ pub struct Policy {
     pub secret_key: String,
     pub revision: String,
     pub roles: BTreeMap<String, UserRole>,
+    #[serde(default)]
+    pub disabled_users: std::collections::BTreeSet<String>,
 }
 pub fn load() -> anyhow::Result<Option<Policy>> {
     let path = crate::config::config_dir().join("proxmox-auth.json");
@@ -42,7 +44,7 @@ pub(crate) fn load_path(path: &std::path::Path) -> anyhow::Result<Option<Policy>
     let p: Policy = serde_json::from_slice(&bytes)
         .context("Proxmox sign-in configuration is damaged; recover with a local admin token")?;
     ensure!(
-        p.version == 1 && p.roles.len() <= 256,
+        p.version == 1 && p.roles.len() <= 256 && p.disabled_users.len() <= 256,
         "Unsupported Proxmox sign-in configuration"
     );
     endpoint(&p.endpoint)?;
@@ -355,6 +357,10 @@ pub async fn members(p: &Policy) -> anyhow::Result<Vec<String>> {
 }
 fn effective_role(p: &Policy, membership: &Membership, username: &str) -> anyhow::Result<UserRole> {
     ensure!(
+        !p.disabled_users.contains(username),
+        "PBSGui access is disabled for this user"
+    );
+    ensure!(
         membership.users.contains(username),
         "Membership in PBS-SQL-Backup or PBS-SQL-Backup-Admin is required"
     );
@@ -389,6 +395,7 @@ pub async fn join(
         secret_key: format!("proxmox-reader:{}", uuid::Uuid::new_v4()),
         revision: pbsgui_core::accounts::random_secret(),
         roles: BTreeMap::from([("root@pam".into(), UserRole::Admin)]),
+        disabled_users: Default::default(),
     };
     let auth = ticket(&p, "root@pam", password, challenge).await?;
     ensure!(
@@ -531,7 +538,7 @@ pub async fn settings() -> anyhow::Result<Value> {
         }
     }
     Ok(
-        json!({"endpoint":p.endpoint,"sha256":p.sha256,"group":GROUP,"admin_group":ADMIN_GROUP,"roles":roles,"members":active.as_ref().map(|m|m.users.iter().cloned().collect::<Vec<_>>()).unwrap_or_default(),"admin_members":active.as_ref().map(|m|m.admins.iter().cloned().collect::<Vec<_>>()).unwrap_or_default(),"membership_error":active.err().map(|e|e.to_string()),"reader":p.reader}),
+        json!({"endpoint":p.endpoint,"sha256":p.sha256,"group":GROUP,"admin_group":ADMIN_GROUP,"roles":roles,"disabled_users":p.disabled_users,"members":active.as_ref().map(|m|m.users.iter().cloned().collect::<Vec<_>>()).unwrap_or_default(),"admin_members":active.as_ref().map(|m|m.admins.iter().cloned().collect::<Vec<_>>()).unwrap_or_default(),"membership_error":active.err().map(|e|e.to_string()),"reader":p.reader}),
     )
 }
 
@@ -565,6 +572,49 @@ async fn accepted_policy(mut p: Policy, origin: &str, sha256: &str) -> anyhow::R
     );
     p.revision = pbsgui_core::accounts::random_secret();
     Ok(p)
+}
+pub async fn set_access(username: &str, role: UserRole, enabled: bool) -> anyhow::Result<()> {
+    let _gate = WRITE_GATE.lock().await;
+    let mut p = load()?.context("Proxmox sign-in is not configured")?;
+    let members = membership(&p).await?;
+    ensure!(
+        members.users.contains(username),
+        "Add this existing identity to a PBSGui group in Proxmox first"
+    );
+    ensure!(
+        username != "root@pam" || (enabled && role == UserRole::Admin),
+        "Keep root@pam as a recovery administrator"
+    );
+    ensure!(
+        !members.admins.contains(username) || role == UserRole::Admin,
+        "This identity inherits Admin from PBS-SQL-Backup-Admin"
+    );
+    ensure!(
+        p.roles.len() < 256 || p.roles.contains_key(username),
+        "Role mapping limit reached"
+    );
+    if !members.admins.contains(username) {
+        p.roles.insert(username.into(), role);
+    }
+    ensure!(
+        enabled || p.disabled_users.len() < 256 || p.disabled_users.contains(username),
+        "Disabled user limit reached"
+    );
+    if enabled {
+        p.disabled_users.remove(username);
+    } else {
+        p.disabled_users.insert(username.into());
+    }
+    ensure!(
+        members
+            .users
+            .iter()
+            .any(|name| !p.disabled_users.contains(name)
+                && (members.admins.contains(name) || p.roles.get(name) == Some(&UserRole::Admin))),
+        "Keep at least one enabled Proxmox application administrator"
+    );
+    p.revision = pbsgui_core::accounts::random_secret();
+    save(&p)
 }
 pub async fn set_role(username: &str, role: UserRole) -> anyhow::Result<()> {
     let _gate = WRITE_GATE.lock().await;

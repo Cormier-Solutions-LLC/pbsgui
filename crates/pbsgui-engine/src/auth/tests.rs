@@ -455,3 +455,40 @@ fn desktop_host_settings_respect_existing_configuration_roles() {
         assert!(!super::allowed(pbsgui_ipc::UserRole::ReadOnly, &request));
     }
 }
+
+#[test]
+fn integration_management_requires_configuration_and_user_access_requires_admin() {
+    for request in [
+        Request::GetIntegrations,
+        Request::SaveIntegration {
+            integration: serde_json::Value::Null,
+            secret: None,
+        },
+        Request::DiscoverIntegration {
+            integration: serde_json::Value::Null,
+            secret: None,
+        },
+        Request::TestIntegration {
+            integration: serde_json::Value::Null,
+            secret: None,
+            channel: "email".into(),
+            confirmed: true,
+        },
+        Request::SetIntegrationEnabled {
+            id: "fixture".into(),
+            enabled: false,
+        },
+    ] {
+        assert!(super::allowed(UserRole::Admin, &request));
+        assert!(super::allowed(UserRole::Config, &request));
+        assert!(!super::allowed(UserRole::ReadOnly, &request));
+    }
+    let request = Request::SetProxmoxAccess {
+        username: "operator@pam".into(),
+        role: UserRole::Admin,
+        enabled: false,
+    };
+    assert!(super::allowed(UserRole::Admin, &request));
+    assert!(!super::allowed(UserRole::Config, &request));
+    assert!(!super::allowed(UserRole::ReadOnly, &request));
+}

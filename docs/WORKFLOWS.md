@@ -84,3 +84,42 @@ The job wizard is modal. Click a job for details and up to 100 local signed outc
 records. Failed/cancelled runs are included independently of PBS snapshots. Earlier
 versions expose only their last saved outcome. Run history stays local and is not
 part of portable configuration recovery files.
+
+
+### Notifications, integrations and users
+
+Notifications and Prometheus are Settings cards in both interfaces. The
+notification editor has Notification settings, Webhooks, Email and Integrations
+tabs. Warning notifications have an independent switch; older saved settings
+continue following their previous success switch until edited.
+
+Integrations opens the add wizard immediately when empty. Existing integrations
+are grouped by delivery type, with edit and enable/disable actions. Slack uses
+Incoming Webhooks; Teams uses Workflows. Bird platform API keys use the matching
+US/EU region and product write permissions. Optional read access checks report
+available products without collecting message history. A read check does not
+prove send permission. SparkPost requires a verified sending domain and a
+Transmissions write key. Credentials are stored separately in the OS credential
+store; metadata is signed and included in encrypted application backups.
+
+Bird offers Email, SMS, WhatsApp, Apple Messages and Voice. WhatsApp uses an
+approved template ID and its language/parameter map; Apple Messages requires an
+existing open customer conversation. Voice runs a published sequence and entry
+node with its configured trigger schema. Template values and voice trigger data
+can contain {{message}} to insert the notification. Every selected type has an
+explicit real-delivery test, including a real call for Voice. Provider charges
+may apply. Acceptance is distinct from final delivery. Tests are never sent by
+opening or saving the wizard. Delivery failures are logged without failing a
+backup; all enabled integrations follow the global event switches.
+
+Users displays local and connected Proxmox identities in a grid. Add and Edit
+open a separate modal. Disable preserves the user and revokes PBSGui access;
+Proxmox changes affect this application only. The master local administrator and
+root@pam recovery mapping stay protected. Proxmox identities must already belong
+to a PBSGui group, and inherited Admin group rights remain live. Changing a
+Proxmox access policy requires signing in again.
+
+Provider references: [Slack](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/),
+[Teams Workflows](https://learn.microsoft.com/en-us/microsoftteams/platform/webhooks-and-connectors/how-to/add-incoming-webhook),
+[Bird](https://bird.com/docs/api) and
+[SparkPost](https://developers.sparkpost.com/api/transmissions/).

@@ -759,3 +759,22 @@ async fn desktop_engine_bearer_uses_the_same_redacted_host_settings_and_mutation
     assert_eq!(view["saved"]["session_minutes"], 75);
     assert_eq!(view["restart_required"], true);
 }
+
+#[tokio::test]
+async fn integration_credentials_and_test_drafts_require_https() {
+    let mut config = Config::default();
+    let _engine = support::attach(&mut config);
+    let temp = tempfile::tempdir().unwrap();
+    let app = router_with_settings(config, temp.path().join("web.json"));
+    for command in [
+        "save_integration",
+        "discover_integration",
+        "test_integration",
+    ] {
+        let request=Request::builder().method("POST").uri("/api/request").header("authorization",format!("Bearer {}","a".repeat(64))).header("x-pbsgui-client","web").header("content-type","application/json").body(Body::from(json!({"request":command,"integration":{},"secret":"fixture-only","channel":"email","confirmed":true}).to_string())).unwrap();
+        assert_eq!(
+            app.clone().oneshot(request).await.unwrap().status(),
+            StatusCode::FORBIDDEN
+        );
+    }
+}

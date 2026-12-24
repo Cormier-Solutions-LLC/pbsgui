@@ -239,6 +239,15 @@ fn configured_router(config: Config, settings: Option<crate::settings::Context>)
             "/api/settings/certificate/machine",
             post(crate::settings::machine_certificate),
         )
+        .route(
+            "/integrations.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!("../../../ui/integrations.js"),
+                )
+            }),
+        )
         .route("/api/settings/cli/download", get(download_cli))
         .route("/api/settings/restart", post(crate::settings::restart))
         .route("/api/settings/test", post(crate::settings::test))
@@ -685,7 +694,10 @@ async fn engine_request(
     if !app.config.enforce_tls
         && matches!(
             &request,
-            EngineRequest::SqlProvisionPreview { .. }
+            EngineRequest::SaveIntegration { .. }
+                | EngineRequest::DiscoverIntegration { .. }
+                | EngineRequest::TestIntegration { .. }
+                | EngineRequest::SqlProvisionPreview { .. }
                 | EngineRequest::BackupConfiguration { .. }
                 | EngineRequest::InspectConfigurationBackup { .. }
                 | EngineRequest::RestoreConfiguration { .. }
