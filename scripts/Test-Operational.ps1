@@ -67,6 +67,12 @@ switch ($Profile) {
         Invoke-OperationalCheck 'OFF-10' 'Installer component selection and upgrade preflight' {
             Invoke-OperationalTool ([Environment]::ProcessPath) @('-NoProfile','-File',(Join-Path $PSScriptRoot 'Test-Installer.ps1')) | Out-Null
         }
+        if ($IsWindows -and $canTestPipes) {
+            Invoke-OperationalCheck 'OFF-11' 'Configuration ownership, ACLs and reparse rejection' {
+                $security=Invoke-OperationalTool $cargo @('test','--locked','-p','pbsgui-core','security_hardening','--','--ignored')
+                Assert-Operational ($security.Stdout -match 'test result: ok\. [1-9][0-9]* passed') 'Windows ACL selection executed no tests.'
+            }
+        } else { Add-OperationalSkip 'OFF-11' 'Configuration ownership, ACLs and reparse rejection' 'Requires an elevated Windows process; only isolated fixture paths are changed.' }
         Add-OperationalSkip 'LIVE' 'Live PBS / SQL / Windows services' 'Choose an explicit live profile and disposable test targets; offline success does not qualify production recovery.'
     }
     'Package' {
@@ -136,3 +142,6 @@ switch ($Profile) {
 }
 $failures = Write-OperationalReport $Profile
 if ($failures) { exit 1 }
+# Expected negative native checks must not leak their exit code to a caller
+# invoking this script repeatedly (such as the CI package loop).
+$global:LASTEXITCODE = 0
