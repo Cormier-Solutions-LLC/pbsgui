@@ -297,6 +297,7 @@ function Remove-PBSGuiLocalInstallation {
     $state=@()
     if ($Wipe) {
         $state+=Assert-PBSGuiSafeTree $inventory.StateDirectory
+        $state+=Assert-PBSGuiSafeTree ($inventory.StateDirectory+'-keys')
         foreach ($path in @(Get-PBSGuiUserStateDirectories)) { $state+=Assert-PBSGuiSafeTree $path }
     }
     foreach ($service in $inventory.Services) { $service.Dispose() }

@@ -19,7 +19,7 @@
 //! report [`refused_message`].
 
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 use base64::engine::general_purpose::STANDARD;
@@ -112,7 +112,7 @@ pub fn deserialize<T: DeserializeOwned>(bytes: &[u8]) -> anyhow::Result<T> {
 /// message (logged here); the caller must then keep the store read-only so the
 /// file on disk survives for recovery.
 pub fn load_list<T: DeserializeOwned>(path: &Path) -> (Vec<T>, Option<String>) {
-    let result = match std::fs::read(path) {
+    let result = match pbsgui_core::storage::read(path) {
         Ok(bytes) => deserialize::<Vec<T>>(&bytes),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (Vec::new(), None),
         Err(e) => Err(e.into()),
@@ -167,19 +167,11 @@ fn account_name() -> String {
 /// interleave into a half-written file (each renames its own temp; the last
 /// wins, and the file is always a complete, valid snapshot).
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
-    static SEQ: AtomicU64 = AtomicU64::new(0);
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let n = SEQ.fetch_add(1, Ordering::Relaxed);
-    let tmp = path.with_extension(format!("tmp.{}.{}", std::process::id(), n));
-    std::fs::write(&tmp, bytes)?;
-    // std::fs::rename replaces an existing file on both Windows and Unix.
-    if let Err(e) = std::fs::rename(&tmp, path) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e.into());
-    }
-    Ok(())
+    #[cfg(not(test))]
+    let bytes = crate::storage::seal_for_path(path, bytes)?;
+    #[cfg(test)]
+    let bytes = bytes.to_vec();
+    pbsgui_core::storage::atomic_raw(path, &bytes)
 }
 
 #[cfg(test)]

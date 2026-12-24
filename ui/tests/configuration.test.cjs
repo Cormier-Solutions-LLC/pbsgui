@@ -40,3 +40,11 @@ test('automatic configuration backups save the schedule and cleanup limits and c
  p.el('configuration-auto-kind').value='weekly';p.el('configuration-auto-day-3').checked=true;p.el('configuration-auto-keep').value='7';p.el('configuration-auto-age').value='14';p.el('configuration-auto-password').value='fixture recovery password';p.el('configuration-auto-confirm').value='fixture recovery password';
  await p.el('configuration-schedule-form').onsubmit(submit);const call=p.calls.find(c=>c.name==='save_configuration_schedule');assert.deepEqual(JSON.parse(JSON.stringify(call.args.job.schedule)),{kind:'weekly',hour:2,minute:0,days:[1,3]});assert.equal(call.args.keepLast,7);assert.equal(call.args.retentionDays,14);assert.equal(p.el('configuration-auto-password').value,'');
 });
+
+test('configuration backup shows machine protection and its public identifier',async()=>{
+ const view={enabled:false,keep_last:14,retention_days:30,protection:{enabled:true,machine_bound:true,key_id:'public-key-identifier'},job:{schedule:{kind:'manual'},destination:{type:'folder',path:'D:/Backups'}}};
+ const p=page(async name=>name==='list_pbs_servers'?[]:view,'admin',true);
+ await new Promise(done=>setImmediate(done));
+ assert.match(p.el('configuration-protection').textContent,/Configuration encrypted at rest.*Windows machine-protected key.*public-key-identifier.*included in encrypted configuration backups/);
+ assert.equal(p.el('configuration-password').value,'');
+});

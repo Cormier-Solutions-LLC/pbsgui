@@ -32,7 +32,7 @@ pub async fn serve(
     file: &str,
 ) -> anyhow::Result<u64> {
     let _configuration = super::managed_agent::STAGING_GATE.read().await;
-    let bytes=std::fs::read(path()).context("Configure native staging locally: pbsgui-engine relay staging --directory PATH --writer SQL_SERVICE_IDENTITY")?;
+    let bytes=pbsgui_core::storage::read(path()).context("Configure native staging locally: pbsgui-engine relay staging --directory PATH --writer SQL_SERVICE_IDENTITY")?;
     ensure!(
         bytes.len() < 65536,
         "Relay staging configuration is too large"

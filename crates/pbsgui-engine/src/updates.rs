@@ -89,7 +89,7 @@ fn directory() -> PathBuf {
     crate::config::config_dir().join("updates")
 }
 fn load<T: serde::de::DeserializeOwned + Default>(file: &str) -> anyhow::Result<T> {
-    match std::fs::read(crate::config::config_dir().join(file)) {
+    match pbsgui_core::storage::read(crate::config::config_dir().join(file)) {
         Ok(bytes) => {
             ensure!(bytes.len() <= 1024 * 1024, "Update state is too large");
             crate::signed::deserialize(&bytes)
@@ -623,8 +623,9 @@ fn reconcile(state: &mut State) -> anyhow::Result<()> {
     if !state.installing {
         return Ok(());
     }
-    let manifest: Value =
-        serde_json::from_slice(&std::fs::read(directory().join("install-manifest.json"))?)?;
+    let manifest: Value = serde_json::from_slice(&pbsgui_core::storage::read(
+        directory().join("install-manifest.json"),
+    )?)?;
     let result = PathBuf::from(
         manifest["result_path"]
             .as_str()
@@ -634,7 +635,7 @@ fn reconcile(state: &mut State) -> anyhow::Result<()> {
         result.parent() == Some(directory().as_path()),
         "Invalid updater result directory"
     );
-    if let Ok(bytes) = std::fs::read(result) {
+    if let Ok(bytes) = pbsgui_core::storage::read(result) {
         let result: Value = serde_json::from_slice(&bytes)?;
         state.installing = false;
         INSTALLING.store(false, Ordering::SeqCst);

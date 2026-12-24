@@ -39,6 +39,13 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Back up or recover the machine configuration key locally. Requires OS administration.
+    ConfigurationKey {
+        #[command(subcommand)]
+        action: ConfigurationKeyAction,
+    },
+    /// Print only listener enabled/port/transport for local installer tooling.
+    ListenerStatus,
     /// Generate a single-use local admin token, valid for ten minutes. Run elevated.
     AdminToken,
     /// Restart the backup engine and reconnect its dependent web service. Run elevated.
@@ -118,6 +125,24 @@ enum Command {
 }
 
 #[derive(Subcommand)]
+enum ConfigurationKeyAction {
+    /// Export the key with a prompted recovery password; never prints the key.
+    Backup {
+        #[arg(long)]
+        file: PathBuf,
+    },
+    /// Restore a key-only export or application backup. Close apps and stop services first.
+    Restore {
+        #[arg(long)]
+        file: PathBuf,
+        #[arg(long)]
+        confirmation: String,
+    },
+    /// Show encryption status and the public key identifier.
+    Status,
+}
+
+#[derive(Subcommand)]
 enum CertificateAction {
     /// Validate and copy a PEM pair into protected machine configuration storage.
     Install {
@@ -154,14 +179,76 @@ pub async fn cli(config_console: bool) -> anyhow::Result<()> {
     let args = Cli::parse();
     let custom_config = args.config.is_some();
     let path = args.config.unwrap_or_else(config::default_path);
-    if !custom_config {
-        pbsgui_core::config::ensure_dirs()?;
-    }
     let command = args.command.unwrap_or(if config_console {
         Command::Configure
     } else {
         Command::Serve
     });
+    if let Command::ConfigurationKey { action } = &command {
+        pbsgui_core::recovery::require_os_admin()?;
+        anyhow::ensure!(
+            !custom_config,
+            "Key recovery uses the installed machine configuration; omit --config"
+        );
+        let root = pbsgui_core::config::config_dir();
+        match action {
+            ConfigurationKeyAction::Status => println!("{}", pbsgui_core::storage::status(&root)?),
+            ConfigurationKeyAction::Backup { file } => {
+                pbsgui_core::config::ensure_dirs()?;
+                let password = rpassword::prompt_password("Recovery password (12–256 bytes): ")?;
+                anyhow::ensure!(
+                    password == rpassword::prompt_password("Confirm recovery password: ")?,
+                    "Passwords do not match"
+                );
+                let data = pbsgui_core::storage::export_key(&root, &password)?;
+                let mut options = std::fs::OpenOptions::new();
+                options.create_new(true).write(true);
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::OpenOptionsExt;
+                    options.mode(0o600);
+                }
+                let mut output = options.open(file)?;
+                output.write_all(data.as_bytes())?;
+                output.sync_all()?;
+                println!(
+                    "Encrypted machine-key backup saved to {}. Keep its password separately.",
+                    file.display()
+                );
+            }
+            ConfigurationKeyAction::Restore { file, confirmation } => {
+                anyhow::ensure!(
+                    confirmation == "RESTORE",
+                    "Type --confirmation RESTORE to recover the key"
+                );
+                require_configuration_services_stopped()?;
+                anyhow::ensure!(
+                    std::fs::metadata(file)?.len() <= 24 * 1024 * 1024,
+                    "Recovery file is too large"
+                );
+                let data = std::fs::read_to_string(file)?;
+                let password = rpassword::prompt_password("Recovery password: ")?;
+                let id = pbsgui_core::storage::restore_key(&root, &data, &password)?;
+                println!("Machine configuration key restored and protected on this Windows installation. Key ID: {id}. Start the services again.");
+            }
+        }
+        return Ok(());
+    }
+    if !custom_config {
+        if matches!(&command, Command::CheckConfig) {
+            pbsgui_core::config::prepare_dirs()?;
+        } else {
+            pbsgui_core::config::ensure_dirs()?;
+        }
+    }
+    if matches!(&command, Command::ListenerStatus) {
+        let config = Config::load(&path)?;
+        println!(
+            "{}",
+            serde_json::json!({"enabled":config.enabled,"listen":config.listen,"enforce_tls":config.enforce_tls})
+        );
+        return Ok(());
+    }
     if let Command::RestartEngine {
         yes,
         expected_engine_pid,
@@ -264,7 +351,11 @@ pub async fn cli(config_console: bool) -> anyhow::Result<()> {
         eprintln!("Signed in: {} ({:?})", user.username, user.role);
     }
     match command {
-        Command::AdminToken | Command::LocalAdmin | Command::RestartEngine { .. } => unreachable!(),
+        Command::AdminToken
+        | Command::LocalAdmin
+        | Command::RestartEngine { .. }
+        | Command::ConfigurationKey { .. }
+        | Command::ListenerStatus => unreachable!(),
         Command::CheckConfig => {
             Config::load(&path)?.validate()?;
             println!("Local service configuration is valid.");
@@ -703,4 +794,28 @@ fn manage_service(action: ServiceAction) -> anyhow::Result<()> {
 #[cfg(not(windows))]
 fn manage_service(_action: ServiceAction) -> anyhow::Result<()> {
     anyhow::bail!("Windows service management is available on Windows only")
+}
+
+fn require_configuration_services_stopped() -> anyhow::Result<()> {
+    #[cfg(windows)]
+    {
+        use windows_service::{
+            service::ServiceAccess,
+            service::ServiceState,
+            service_manager::{ServiceManager, ServiceManagerAccess},
+        };
+        let manager = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)?;
+        for name in ["pbsgui-engine", "pbsgui-web"] {
+            match manager.open_service(name, ServiceAccess::QUERY_STATUS) {
+                Ok(service) => anyhow::ensure!(
+                    service.query_status()?.current_state == ServiceState::Stopped,
+                    "Stop {name} before restoring the configuration key"
+                ),
+                Err(windows_service::Error::Winapi(error))
+                    if error.raw_os_error() == Some(1060) => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+    }
+    Ok(())
 }

@@ -26,7 +26,7 @@ fn path() -> PathBuf {
     crate::config::config_dir().join(FILE)
 }
 fn load() -> anyhow::Result<Settings> {
-    match std::fs::read(path()) {
+    match pbsgui_core::storage::read(path()) {
         Ok(b) => {
             ensure!(b.len() < 65536, "Configuration schedule settings too large");
             crate::signed::deserialize(&b)
@@ -60,7 +60,7 @@ pub fn view(store: &crate::jobstore::JobStore) -> anyhow::Result<Value> {
     let settings = load()?;
     let job = store.get(ID).unwrap_or_else(default_job);
     Ok(
-        json!({"enabled":!matches!(job.schedule,Schedule::Manual),"job":job,"keep_last":settings.keep_last,"retention_days":settings.retention_days,"last_backup":settings.last_backup}),
+        json!({"enabled":!matches!(job.schedule,Schedule::Manual),"job":job,"keep_last":settings.keep_last,"retention_days":settings.retention_days,"last_backup":settings.last_backup,"protection":pbsgui_core::storage::status(&crate::config::config_dir())?}),
     )
 }
 pub fn validate_folder(path: &Path) -> anyhow::Result<()> {

@@ -10,7 +10,7 @@ fn path() -> std::path::PathBuf {
     crate::config::config_dir().join("sql-backup-settings.json")
 }
 fn load_at(path: &Path) -> anyhow::Result<Settings> {
-    match std::fs::read(path) {
+    match pbsgui_core::storage::read(path) {
         Ok(bytes) => {
             anyhow::ensure!(bytes.len() <= 65536, "SQL backup settings are too large");
             crate::signed::deserialize(&bytes)

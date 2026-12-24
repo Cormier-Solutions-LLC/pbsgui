@@ -143,6 +143,9 @@ if ($env:OS -eq 'Windows_NT') {
         New-Item -ItemType Directory -Path $directory,$state | Out-Null
         foreach ($name in @('pbsgui-engine.exe','pbsgui-web.exe','uninstall.exe','unrelated.txt')) { Set-Content -LiteralPath (Join-Path $directory $name) fixture }
         Set-Content -LiteralPath (Join-Path $state 'web.json') fixture
+        $keys=$state+'-keys'
+        New-Item -ItemType Directory -Path $keys | Out-Null
+        Set-Content -LiteralPath (Join-Path $keys 'configuration.key') 'fixture protected key'
         $module=New-TestModule
         & $module {
             param($directory,$state)
@@ -189,6 +192,7 @@ if ($env:OS -eq 'Windows_NT') {
         Assert (('credentials:SYSTEM' -in $events) -eq $wipe) 'SYSTEM credentials did not follow wipe selection.'
         Assert (('credentials:current' -in $events) -eq $wipe) 'Current-user credentials did not follow wipe selection.'
         Assert ((Test-Path -LiteralPath $state) -eq (-not $wipe)) 'State deletion did not follow wipe selection.'
+        Assert ((Test-Path -LiteralPath $keys) -eq (-not $wipe)) 'Machine key must survive uninstall and be removed only by explicit wipe.'
         Assert (Test-Path -LiteralPath (Join-Path $directory 'unrelated.txt')) 'Unrelated custom-directory data removed.'
         Assert (-not (Test-Path -LiteralPath (Join-Path $directory 'pbsgui-engine.exe'))) 'Application binary remains.'
         Assert (-not (Test-Path -LiteralPath (Join-Path $directory 'uninstall.exe'))) 'Inactive uninstaller remains.'

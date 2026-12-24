@@ -135,7 +135,7 @@ impl Store {
             .write(true)
             .open(self.path.with_extension("lock"))?;
         lock.lock()?;
-        let mut db = match std::fs::read(&self.path) {
+        let mut db = match crate::storage::read(&self.path) {
             Ok(bytes) => {
                 ensure!(bytes.len() <= 1024 * 1024, "Account store too large");
                 serde_json::from_slice::<Database>(&bytes).context(
@@ -160,7 +160,10 @@ impl Store {
                 options.mode(0o600);
             }
             let mut file = options.open(&temp)?;
-            file.write_all(&serde_json::to_vec_pretty(&db)?)?;
+            file.write_all(&crate::storage::seal_for_path(
+                &self.path,
+                &serde_json::to_vec_pretty(&db)?,
+            )?)?;
             file.sync_all()?;
             drop(file);
             // MoveFileEx replacement is atomic on Windows, rename replaces on Unix.
@@ -408,10 +411,11 @@ impl Store {
         }
         ensure!(!self.initialized()?, "Master administrator already exists");
         let file = self.path.with_file_name("bootstrap-key.txt");
-        match std::fs::read_to_string(&file) {
+        match crate::storage::read_to_string(&file) {
             Ok(key) => Ok(key.trim().to_string()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 let key = random_secret();
+                let sealed = crate::storage::seal_for_path(&file, key.as_bytes())?;
                 let mut options = OpenOptions::new();
                 options.create_new(true).write(true);
                 #[cfg(unix)]
@@ -419,8 +423,8 @@ impl Store {
                     use std::os::unix::fs::OpenOptionsExt;
                     options.mode(0o600);
                 }
-                let mut out = options.open(file)?;
-                out.write_all(key.as_bytes())?;
+                let mut out = options.open(&file)?;
+                out.write_all(&sealed)?;
                 out.sync_all()?;
                 Ok(key)
             }
@@ -430,7 +434,7 @@ impl Store {
     pub fn check_setup_key(&self, key: &str) -> anyhow::Result<bool> {
         let candidate = digest(key);
         let parent = self.path.parent().context("No account directory")?;
-        if let Ok(bytes) = std::fs::read(parent.join("web.json")) {
+        if let Ok(bytes) = crate::storage::read(parent.join("web.json")) {
             if bytes.len() <= 1024 * 1024 {
                 if let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes) {
                     if let Some(hash) = value.get("access_key_hash").and_then(|v| v.as_str()) {
@@ -441,7 +445,7 @@ impl Store {
                 }
             }
         }
-        if let Ok(value) = std::fs::read_to_string(parent.join("bootstrap-key.txt")) {
+        if let Ok(value) = crate::storage::read_to_string(parent.join("bootstrap-key.txt")) {
             return Ok(bool::from(
                 candidate.as_bytes().ct_eq(digest(value.trim()).as_bytes()),
             ));

@@ -80,7 +80,7 @@ pub(super) fn agent_token_key(name: &str) -> String {
 }
 
 pub fn load_agent_file() -> Option<AgentFile> {
-    let bytes = std::fs::read(agent_file_path()).ok()?;
+    let bytes = pbsgui_core::storage::read(agent_file_path()).ok()?;
     match serde_json::from_slice(&bytes) {
         Ok(f) => Some(f),
         Err(e) => {
@@ -91,7 +91,7 @@ pub fn load_agent_file() -> Option<AgentFile> {
 }
 
 pub fn load_server_file() -> Option<ServerFile> {
-    let bytes = std::fs::read(server_file_path()).ok()?;
+    let bytes = pbsgui_core::storage::read(server_file_path()).ok()?;
     match serde_json::from_slice(&bytes) {
         Ok(f) => Some(f),
         Err(e) => {
@@ -190,7 +190,7 @@ pub fn cli_add_agent(name: &str) -> anyhow::Result<()> {
     if !file.agents.iter().any(|a| a == name) {
         file.agents.push(name.to_string());
     }
-    std::fs::write(server_file_path(), serde_json::to_vec_pretty(&file)?)
+    crate::signed::write_atomic(&server_file_path(), &serde_json::to_vec_pretty(&file)?)
         .context("writing relay-server.json")?;
 
     println!("relay agent '{name}' configured on this proxy.");
@@ -214,7 +214,7 @@ pub fn cli_join(proxy: &str, fingerprint: &str, name: &str, token: &str) -> anyh
         agent_name: name.to_string(),
     };
     secrets::set(AGENT_TOKEN_KEY, token)?;
-    std::fs::write(agent_file_path(), serde_json::to_vec_pretty(&file)?)
+    crate::signed::write_atomic(&agent_file_path(), &serde_json::to_vec_pretty(&file)?)
         .context("writing relay.json")?;
     println!(
         "relay agent '{name}' configured toward {proxy}; restart the pbsgui engine service to \

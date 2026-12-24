@@ -30,10 +30,23 @@ pub fn config_dir() -> PathBuf {
 /// Call this once at startup, before reading any config, and on every start so a
 /// directory created with weaker permissions is re-hardened.
 pub fn ensure_dirs() -> anyhow::Result<()> {
+    prepare_dirs()?;
+    crate::storage::initialize()?;
+    Ok(())
+}
+
+/// Installer preflight must validate old plaintext settings before services stop,
+/// without migrating files underneath an older running engine.
+pub fn prepare_dirs() -> anyhow::Result<()> {
     let dir = config_dir();
     std::fs::create_dir_all(&dir)?;
     #[cfg(windows)]
     harden_dir(&dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
+    }
     Ok(())
 }
 
@@ -42,7 +55,17 @@ pub fn ensure_dirs() -> anyhow::Result<()> {
 /// let the Users group create files) do not apply. The inheritable ACEs
 /// propagate to files and subdirectories created later.
 #[cfg(windows)]
-fn harden_dir(path: &std::path::Path) -> anyhow::Result<()> {
+pub(crate) fn harden_dir(path: &std::path::Path) -> anyhow::Result<()> {
+    harden(path, true)
+}
+
+#[cfg(windows)]
+pub(crate) fn harden_object(path: &std::path::Path) -> anyhow::Result<()> {
+    harden(path, false)
+}
+
+#[cfg(windows)]
+fn harden(path: &std::path::Path, recursive: bool) -> anyhow::Result<()> {
     use std::os::windows::{fs::MetadataExt, fs::OpenOptionsExt, io::AsRawHandle};
 
     use windows::core::PCWSTR;
@@ -128,7 +151,7 @@ fn harden_dir(path: &std::path::Path) -> anyhow::Result<()> {
         drop(file);
         // Existing files may retain an attacker-controlled owner or explicit
         // ACEs. Secure them too, after their parent can no longer be modified.
-        if metadata.is_dir() {
+        if metadata.is_dir() && recursive {
             for child in std::fs::read_dir(path)? {
                 harden_dir(&child?.path())?;
             }
