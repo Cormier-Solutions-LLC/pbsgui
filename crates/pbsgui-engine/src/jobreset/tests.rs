@@ -100,8 +100,17 @@ async fn changed_state_invalidates_review_and_interrupted_reset_blocks_runs_unti
 }
 #[test]
 fn unsafe_paths_and_unsigned_markers_cannot_clear_local_configuration() {
-    assert!(target(Path::new("../accounts.json")).is_err());
-    assert!(target(Path::new("C:/outside")).is_err());
+    for path in [
+        "../accounts.json",
+        "C:/outside",
+        "C:outside",
+        "\\\\host\\share",
+        "state\\..\\accounts.json",
+        "/outside",
+    ] {
+        assert!(target(Path::new(path)).is_err(), "{path}");
+    }
+    assert!(target(Path::new("state/job.fp")).is_ok());
     let id = uuid::Uuid::new_v4().to_string();
     let path = marker(&id);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
