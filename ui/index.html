@@ -746,21 +746,41 @@
           <div id="app-account-fields">
             <label id="app-realm-label" class="hidden">Authentication realm<select id="app-realm"></select></label>
             <label>Username<input id="app-username" autocomplete="username" maxlength="256" /></label>
-            <label><span id="app-password-label">Password</span><input id="app-login-password" type="password" autocomplete="current-password" maxlength="16384" /></label>
+            <div class="login-password-heading"><label id="app-password-label" for="app-login-password">Password or admin token</label><button id="admin-token-help-open" class="help-circle" type="button" aria-label="About admin tokens" title="How to get or reset an admin token">?</button></div><input id="app-login-password" type="password" autocomplete="current-password" maxlength="16384" />
             <label id="app-confirm-label" class="hidden">Confirm master password<input id="app-confirm-password" type="password" autocomplete="new-password" maxlength="256" /></label>
           </div>
         <p id="web-login-error" role="alert"></p>
         <button id="web-login-submit" type="submit" class="primary">Sign in</button>
         <button id="app-openid" type="button" class="hidden">Sign in with OpenID</button>
+        <div id="email-signin-links" class="login-links hidden"><button id="forgot-password" type="button" class="link-button">Forgot password?</button><button id="magic-login" type="button" class="link-button">Email me a magic login link</button></div>
       </form>
     </div>
+    <dialog id="admin-token-help" class="signin-help" aria-labelledby="admin-token-help-title">
+      <h2 id="admin-token-help-title">Get or reset an admin token</h2>
+      <p>An admin token provides temporary local administrator access when your password or Proxmox sign-in is unavailable. It is separate from a Proxmox API token and the initial setup key.</p>
+      <ol><li>Sign in to the Windows computer running the PBSGui engine with a Windows administrator account.</li><li>Open PowerShell as Administrator. Run the command below from the PBSGui installation folder. If installed elsewhere, replace the path.</li></ol>
+      <pre><code>&amp; "$env:ProgramFiles\PBSGui\pbsgui-config.exe" admin-token</code></pre>
+      <ol start="3"><li>Copy the newly generated token. On this sign-in page, choose Local administrator if a realm is shown. Enter <strong>admin</strong> as the username and paste the token into Password or admin token.</li><li>Sign in within 10 minutes. The token works once. To reset an expired or lost token, run the same command again; generating a new token revokes the previous recovery token and its sessions.</li></ol>
+      <p>Your saved local administrator password continues to work. For a permanent local administrator recovery password, run <code>pbsgui-config.exe local-admin</code> from an elevated terminal. This does not need a working Proxmox connection. Never share recovery tokens.</p>
+      <div class="actions"><button id="admin-token-help-close" type="button">Close</button></div>
+    </dialog>
+    <dialog id="signin-recovery" class="signin-help" aria-labelledby="signin-recovery-title">
+      <form id="signin-recovery-form">
+        <h2 id="signin-recovery-title">Recover your account</h2>
+        <p id="signin-recovery-help"></p>
+        <label id="signin-recovery-identifier-label">Local username or recovery email<input id="signin-recovery-identifier" maxlength="254" autocomplete="username" /></label>
+        <div id="signin-recovery-passwords" class="hidden"><label>New password<input id="signin-recovery-password" type="password" minlength="12" maxlength="256" autocomplete="new-password" /></label><label>Confirm new password<input id="signin-recovery-confirm" type="password" minlength="12" maxlength="256" autocomplete="new-password" /></label></div>
+        <p id="signin-recovery-status" role="status" aria-live="polite"></p>
+        <div class="actions"><button id="signin-recovery-cancel" type="button">Cancel</button><button id="signin-recovery-submit" type="submit" class="primary">Send link</button></div>
+      </form>
+    </dialog>
       <div id="app-users-modal" class="settings-panel hidden">
         <div class="users-settings-content"><h2 id="app-users-title">Users / authentication</h2><p>Admin runs backups/restores and manages users. Config edits settings, connections and jobs; scheduled jobs run automatically. Read-only can view.</p>
           <details id="proxmox-setup"><summary>Connect to Proxmox VE</summary><p>Authenticate as root@pam to create PBS-SQL-Backup and PBS-SQL-Backup-Admin and a scoped group reader. Members of PBS-SQL-Backup-Admin have full PBSGui Admin rights. The root password is never saved. The local administrator remains available for recovery. Generate emergency admin tokens locally with pbsgui-config admin-token.</p>
             <form id="proxmox-join-form"><label>Proxmox VE URL<input id="proxmox-endpoint" type="url" required placeholder="https://pve.example:8006" /></label><button id="proxmox-preview" type="button">Preview certificate</button><pre id="proxmox-certificate"></pre><label class="check"><input id="proxmox-trust" type="checkbox" required /> I verified and accept this certificate fingerprint</label><button id="proxmox-save-trust" type="button" disabled>Save trusted certificate for existing connection</button><label><span id="proxmox-root-label">root@pam password (or authenticated Proxmox ticket)</span><input id="proxmox-root-password" type="password" autocomplete="off" required maxlength="16384" /></label><button type="submit">Connect to Proxmox</button></form><p id="proxmox-join-status" role="status"></p>
           </details>
           <button id="app-users-add" type="button">Add user</button><div id="app-users-list" class="data-grid-wrap"></div>
-          <form id="app-users-form" class="hidden"><h2 id="app-edit-title">Add user</h2><label id="app-user-source-label">Account source<select id="app-user-source"><option value="local">Local application account</option><option value="proxmox">Existing Proxmox identity</option></select></label><p id="app-edit-help"></p><label>Username<input id="app-edit-user" required autocomplete="off" maxlength="256" /></label><label>Role<select id="app-edit-role"><option value="read_only">Read-only</option><option value="config">Config</option><option value="admin">Admin</option></select></label><label>New password (required for new users; blank keeps existing)<input id="app-edit-password" type="password" autocomplete="new-password" maxlength="256" /></label><label class="check"><input id="app-edit-enabled" type="checkbox" checked /> Enabled</label><p id="app-edit-status" role="status"></p><div class="settings-editor-footer"><button type="button" id="app-edit-cancel">Cancel</button><button type="submit" class="primary">Save</button></div></form>
+          <form id="app-users-form" class="hidden"><h2 id="app-edit-title">Add user</h2><label id="app-user-source-label">Account source<select id="app-user-source"><option value="local">Local application account</option><option value="proxmox">Existing Proxmox identity</option></select></label><p id="app-edit-help"></p><label>Username<input id="app-edit-user" required autocomplete="off" maxlength="256" /></label><label id="app-edit-email-label">Recovery email<input id="app-edit-email" type="email" maxlength="254" autocomplete="off" /><span class="help">Used for password reset and magic login links for this local account. An administrator assigns this address; leave empty to disable email recovery.</span></label><label>Role<select id="app-edit-role"><option value="read_only">Read-only</option><option value="config">Config</option><option value="admin">Admin</option></select></label><label>New password (required for new users; blank keeps existing)<input id="app-edit-password" type="password" autocomplete="new-password" maxlength="256" /></label><label class="check"><input id="app-edit-enabled" type="checkbox" checked /> Enabled</label><p id="app-edit-status" role="status"></p><div class="settings-editor-footer"><button type="button" id="app-edit-cancel">Cancel</button><button type="submit" class="primary">Save</button></div></form>
           <p id="app-users-status" role="status"></p><button id="app-users-close" type="button">Close</button>
         </div>
       </div>
@@ -775,6 +795,7 @@
       </form>
     </div>
     <script src="transport.js"></script>
+    <script src="login-recovery.js"></script>
       <script src="accounts.js"></script>
     <script src="integrations.js"></script>
     <script src="sql-setup-guide.js"></script>

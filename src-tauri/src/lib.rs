@@ -44,6 +44,8 @@ async fn app_auth(request: Request) -> Result<serde_json::Value, String> {
     let logout = matches!(&request, Request::AuthLogout);
     let request = match request {
         r @ (Request::AuthStatus
+        | Request::AuthEmailStart { .. }
+        | Request::AuthEmailFinish { .. }
         | Request::AuthProvider
         | Request::AuthOpenIdStart { .. }
         | Request::AuthOpenIdFinish { .. }
@@ -77,6 +79,7 @@ async fn app_auth(request: Request) -> Result<serde_json::Value, String> {
             *APP_SESSION.lock().unwrap() = Some(token);
             Ok(serde_json::json!({"authenticated":true,"user":user,"expires_unix":expires_unix}))
         }
+        Reply::Finished { success: true, message } => Ok(serde_json::json!({"authenticated":false,"message":message})),
         Reply::AuthUser { user } => Ok(serde_json::json!({"authenticated":true,"user":user})),
         Reply::AuthStatus { initialized } => {
             Ok(serde_json::json!({"authenticated":false,"initialized":initialized}))

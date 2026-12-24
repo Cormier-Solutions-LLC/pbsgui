@@ -787,6 +787,15 @@ pub enum Request {
     ListSqlPending,
     AuthStatus,
     AuthProvider,
+    AuthEmailStart {
+        username: String,
+        reset_password: bool,
+    },
+    AuthEmailFinish {
+        token: String,
+        #[serde(default)]
+        password: Option<String>,
+    },
     AuthOpenIdStart {
         realm: String,
         redirect_url: String,
@@ -853,6 +862,8 @@ pub enum Request {
         enabled: bool,
         #[serde(default)]
         password: Option<String>,
+        #[serde(default)]
+        email: Option<String>,
     },
     DeleteUser {
         username: String,

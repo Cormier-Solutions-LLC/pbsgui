@@ -58,3 +58,35 @@ installation remains a separate Settings/configuration step.
 
 Core 9 is an expedited test release. Normal verification and security scans are
 deferred to Core 10. No claim of live SQL/PBS qualification is implied.
+
+## Email sign-in and password recovery
+
+Enable SMTP email in Settings > Notifications > Email and configure a valid HTTPS
+public URL in Settings > Listener. In Settings > Users / authentication, edit each
+local user and assign a Recovery email. The address is optional and unique; only
+administrators can change it. Email settings for backup alerts do not determine
+which address receives an account recovery message.
+
+When SMTP and the HTTPS URL are configured, the shared sign-in page offers Forgot
+password and Email me a magic login link. Enter a local username or its saved
+recovery email. The response is the same for unavailable accounts and failed or
+throttled deliveries. Check SMTP settings with the existing notification test if
+messages do not arrive. No account address or delivery detail is exposed publicly.
+
+Links expire after 10 minutes, work once, and require an explicit action after
+opening. Resetting a password revokes prior sessions and outstanding links. User
+edits, disabling an account, changing the recovery address and engine restarts
+also invalidate links. Links are held only in engine memory as hashes and are not
+included in configuration backups. Request limits apply to reduce email spam.
+
+These links authenticate local application accounts. When Proxmox sign-in is
+configured, only local Admin recovery accounts remain eligible; Proxmox identities
+and MFA stay managed in Proxmox. Links open the configured web GUI; they do not
+launch or automatically sign in a separate desktop window.
+
+The question-mark button beside Password or admin token opens numbered local
+recovery instructions. A Windows administrator on the engine computer can run
+`pbsgui-config.exe admin-token` from an elevated PowerShell terminal. Tokens expire
+after 10 minutes and work once; running the command again replaces the old token
+and revokes its recovery sessions. Sign in as `admin` with that token, or run
+`pbsgui-config.exe local-admin` to create/reset a permanent local administrator.

@@ -258,6 +258,7 @@ pub async fn run() -> anyhow::Result<()> {
                         role,
                         enabled,
                         password,
+                        email: None,
                     })
                     .await?;
             }
