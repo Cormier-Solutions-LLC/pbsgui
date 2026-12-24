@@ -1,9 +1,9 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-function page(handler=async()=>({}),role='admin'){
+function page(handler=async()=>({}),role='admin',loadSchedule=false){
  const elements=new Map(),handlers={},calls=[],downloads=[],blobs=[];
  const element=()=>({value:'',checked:false,disabled:false,files:[],listeners:{},classList:{toggle(){}},append(){},replaceChildren(){},addEventListener(name,callback){this.listeners[name]=callback;},click(){downloads.push({href:this.href,name:this.download});}});
  const el=id=>{if(!elements.has(id))elements.set(id,element());return elements.get(id);};
- const context={Blob,URL:{createObjectURL(blob){blobs.push(blob);return 'blob:fixture';},revokeObjectURL(){}},window:{addEventListener(name,callback){handlers[name]=callback;},pbsgui:{user:{username:'fixture',role},ready:Promise.resolve(),invoke:async(name,args)=>{calls.push({name,args});return handler(name,args);}}},document:{getElementById:el,createElement:element}};
+ const context={Blob,URL:{createObjectURL(blob){blobs.push(blob);return 'blob:fixture';},revokeObjectURL(){}},window:{addEventListener(name,callback){handlers[name]=callback;},pbsgui:{user:{username:'fixture',role},ready:loadSchedule?Promise.resolve():new Promise(()=>{}),invoke:async(name,args)=>{calls.push({name,args});return handler(name,args);}}},setInterval(){},document:{getElementById:el,createElement:element}};
  vm.runInNewContext(fs.readFileSync(require.resolve('../configuration.js'),'utf8'),context);handlers.DOMContentLoaded();
  return {context,el,calls,downloads,blobs};
 }
@@ -31,4 +31,12 @@ test('configuration restore requires a preview, confirmation and unchanged passw
  p.el('configuration-restore-password').listeners.input();assert.equal(p.el('configuration-restore').disabled,true);
  await p.el('configuration-import').onsubmit(submit);p.el('configuration-restore-confirm').checked=true;p.el('configuration-restore-confirm').onchange();await p.el('configuration-restore').onclick();
  const request=p.calls.find(c=>c.name==='restore_configuration');assert.equal(request.args.confirmed,true);assert.equal(request.args.resumeSchedules,false);assert.equal(p.el('configuration-restore-password').value,'');
+});
+
+test('automatic configuration backups save the schedule and cleanup limits and clear passwords',async()=>{
+ const view={enabled:true,last_backup:123,keep_last:14,retention_days:30,job:{id:'managed',source:{type:'configuration'},schedule:{kind:'daily',hour:2,minute:0},destination:{type:'folder',path:'D:/Backups'}}};
+ const p=page(async(name,args)=>name==='list_pbs_servers'?[]:name==='save_configuration_schedule'?{...view,job:args.job}:view,'admin',true);
+ await new Promise(done=>setImmediate(done));assert.match(p.el('configuration-auto-summary').textContent,/Auto backup: On.*Last backup:.*Schedule: Daily/);
+ p.el('configuration-auto-kind').value='weekly';p.el('configuration-auto-day-3').checked=true;p.el('configuration-auto-keep').value='7';p.el('configuration-auto-age').value='14';p.el('configuration-auto-password').value='fixture recovery password';p.el('configuration-auto-confirm').value='fixture recovery password';
+ await p.el('configuration-schedule-form').onsubmit(submit);const call=p.calls.find(c=>c.name==='save_configuration_schedule');assert.deepEqual(JSON.parse(JSON.stringify(call.args.job.schedule)),{kind:'weekly',hour:2,minute:0,days:[1,3]});assert.equal(call.args.keepLast,7);assert.equal(call.args.retentionDays,14);assert.equal(p.el('configuration-auto-password').value,'');
 });

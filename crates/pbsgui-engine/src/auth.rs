@@ -396,10 +396,12 @@ impl Auth {
             return;
         }
         let _update_activity = if !crate::updates::is_request(&request)
-            && !matches!(&request, Request::RunJob { .. })
-        {
+            && !matches!(
+                &request,
+                Request::RunJob { .. } | Request::RestartEngine { .. }
+            ) {
             let guard = crate::updates::ACTIVITY.read().await;
-            if crate::updates::installing() {
+            if crate::updates::installing() || crate::engine_control::restarting() {
                 send(
                     &mut responder,
                     Err(anyhow::anyhow!(
@@ -419,6 +421,8 @@ impl Auth {
             None
         };
         let reply = match request {
+            Request::GetEngineControl => Ok(Reply::EngineControl {view:crate::engine_control::status()}),
+            Request::RestartEngine {confirmed} => crate::engine_control::restart(confirmed).await.map(|view|Reply::EngineControl{view}),
             Request::GetUpdates => crate::updates::status().map(|view| Reply::Updates { view }),
             Request::SaveUpdateSettings { settings } => crate::updates::configure(settings).await.map(|view| Reply::Updates { view }),
             Request::CheckUpdates => crate::updates::action("check").await.map(|view| Reply::Updates { view }),
@@ -517,6 +521,8 @@ fn allowed(role: UserRole, request: &Request) -> bool {
             | Request::DownloadUpdate
             | Request::InstallUpdate
             | Request::SaveTlsSettings { .. }
+            | Request::SaveSqlBackupSettings { .. }
+            | Request::RestartEngine { .. }
             | Request::GetProxmoxAuth
             | Request::PreviewProxmoxCertificate { .. }
             | Request::TrustProxmoxCertificate { .. }
@@ -524,6 +530,8 @@ fn allowed(role: UserRole, request: &Request) -> bool {
             | Request::InspectConfigurationBackup { .. }
             | Request::RestoreConfiguration { .. }
             | Request::SaveConfigurationJob { .. }
+            | Request::SaveConfigurationSchedule { .. }
+            | Request::GetConfigurationSchedule
             | Request::JoinProxmox { .. }
             | Request::SetProxmoxRole { .. }
             | Request::EnrollBackupService { .. }
@@ -562,6 +570,8 @@ fn allowed(role: UserRole, request: &Request) -> bool {
             | Request::GetNotifications
             | Request::GetMetrics
             | Request::GetTlsSettings
+            | Request::GetSqlBackupSettings
+            | Request::GetEngineControl
             | Request::GetUpdates
             | Request::ListSqlPending
     )

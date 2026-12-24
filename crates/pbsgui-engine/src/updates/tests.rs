@@ -163,3 +163,31 @@ fn checksum_is_bound_to_the_exact_asset_and_invalid_settings_are_rejected() {
     })
     .is_ok());
 }
+
+#[test]
+fn repository_sources_are_normalized_and_changes_discard_cached_install_selections() {
+    assert_eq!(
+        repository("https://github.com/sol1/pbsgui.git/").unwrap(),
+        "sol1/pbsgui"
+    );
+    for bad in [
+        "https://example.com/a/b",
+        "a/b/extra",
+        "a/..",
+        "a/b?token=secret",
+        "a/b#fragment",
+        "",
+    ] {
+        assert!(repository(bad).is_err(), "{bad}");
+    }
+    let mut state = State {
+        checked_at: 123,
+        downloaded_sha256: Some("old package".into()),
+        ..State::default()
+    };
+    bind_source(&mut state, "sol1/pbsgui");
+    assert_eq!(state.checked_at, 123);
+    bind_source(&mut state, "another-owner/pbsgui");
+    assert_eq!(state.checked_at, 0);
+    assert!(state.available.is_none() && state.downloaded_sha256.is_none());
+}

@@ -26,6 +26,7 @@ pub fn writes_configuration(request: &pbsgui_ipc::Request) -> bool {
             | SaveNotifications { .. }
             | SaveMetrics { .. }
             | SaveTlsSettings { .. }
+            | SaveSqlBackupSettings { .. }
             | SqlProvisionApply { .. }
             | JoinProxmox { .. }
             | TrustProxmoxCertificate { .. }
@@ -38,6 +39,7 @@ pub fn writes_configuration(request: &pbsgui_ipc::Request) -> bool {
             | ConfigureBackupService { .. }
             | RestoreConfiguration { .. }
             | SaveConfigurationJob { .. }
+            | SaveConfigurationSchedule { .. }
     )
 }
 fn store_value(
@@ -164,6 +166,7 @@ fn included(name: &str) -> bool {
         "pending-sql"
             | "updates"
             | "updates-state.json"
+            | "engine-restart-status.json"
             | "changedet"
             | "state"
             | "logs"

@@ -165,6 +165,15 @@ fn configured_router(config: Config, settings: Option<crate::settings::Context>)
         )
         .route("/api/info", get(info))
         .route(
+            "/runtime-settings.js",
+            get(|| async {
+                asset(
+                    "text/javascript; charset=utf-8",
+                    include_str!("../../../ui/runtime-settings.js"),
+                )
+            }),
+        )
+        .route(
             "/updates.js",
             get(|| async {
                 asset(

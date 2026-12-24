@@ -25,6 +25,7 @@ subtle = "2"
 tempfile = "3"
 
 [target.'cfg(windows)'.dependencies]
+windows-service = "0.7"
 # Secrets in the Windows Credential Manager.
 keyring = { version = "3", features = ["windows-native"] }
 # Security APIs used to restrict the config directory's ACL.

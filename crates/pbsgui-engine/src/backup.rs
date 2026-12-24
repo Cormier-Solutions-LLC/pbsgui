@@ -284,7 +284,7 @@ pub async fn run_job_kind(
     events: Sender<Reply>,
 ) -> anyhow::Result<RunReport> {
     let _update_activity = crate::updates::ACTIVITY.read().await;
-    if crate::updates::installing() {
+    if crate::updates::installing() || crate::engine_control::restarting() {
         return Ok(RunReport::plain(
             "paused: application update installation is in progress",
         ));
@@ -517,10 +517,29 @@ async fn do_backup(
                 progress_reporter(events.clone(), job.id.clone()),
             )
             .await?;
-            Ok(("Backed up password-encrypted PBSGui configuration, credentials and encryption keys".into(),Some(stats),false))
+            let warning = crate::configuration_schedule::completed(job).err();
+            Ok((format!("Backed up password-encrypted PBSGui configuration, credentials and encryption keys{}",warning.as_ref().map(|e|format!("; cleanup/status warning: {e:#}")).unwrap_or_default()),Some(stats),warning.is_some()))
         }
         (JobSource::Configuration, JobDestination::Folder { .. }) => {
-            anyhow::bail!("Scheduled configuration backups require a PBS destination")
+            let password = secrets::get(&crate::configuration::password_key(&job.id))?
+                .ok_or_else(|| anyhow::anyhow!("Configuration recovery password is not stored"))?;
+            let data = tokio::task::spawn_blocking(move || crate::configuration::export(&password))
+                .await??;
+            let path = crate::configuration_schedule::write_backup(job, &data)?;
+            let cleanup = crate::configuration_schedule::completed(job);
+            let warning = cleanup
+                .as_ref()
+                .err()
+                .map(|e| format!("; cleanup/status warning: {e:#}"))
+                .unwrap_or_default();
+            Ok((
+                format!(
+                    "Saved encrypted configuration backup to {}{warning}",
+                    path.display()
+                ),
+                None,
+                cleanup.is_err(),
+            ))
         }
         (
             JobSource::Files {

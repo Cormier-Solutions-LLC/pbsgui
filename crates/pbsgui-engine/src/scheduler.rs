@@ -281,8 +281,12 @@ pub fn validate_job(job: &Job) -> anyhow::Result<()> {
         JobSource::Files { .. } => validate(&job.schedule),
         JobSource::Configuration => {
             anyhow::ensure!(
-                matches!(job.destination, pbsgui_ipc::JobDestination::Pbs { .. }),
-                "Scheduled configuration backups require a PBS destination"
+                matches!(
+                    job.destination,
+                    pbsgui_ipc::JobDestination::Pbs { .. }
+                        | pbsgui_ipc::JobDestination::Folder { .. }
+                ),
+                "Choose a PBS server or a configuration backup folder"
             );
             anyhow::ensure!(!job.encrypted,"Configuration backups use the recovery password; disable additional per-job key encryption");
             validate(&job.schedule)
