@@ -816,6 +816,9 @@ impl std::fmt::Debug for DestCredentials {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RemoteServiceTarget {
+    /// Existing enrolled relay to upgrade using one-time Windows credentials.
+    #[serde(default)]
+    pub upgrade_agent: Option<String>,
     pub server: String,
     pub credentials: DestCredentials,
     pub kerberos: bool,

@@ -431,6 +431,10 @@ impl Auth {
                     | Request::GetJobRunLog { .. }
                     | Request::GetRemoteServiceInstall { .. }
             ) {
+            if crate::updates::remote::upgrading() {
+                send(&mut responder, Err(anyhow::anyhow!("A relay push upgrade is in progress; monitor it in Tasks or the installation dialog and retry after it finishes"))).await;
+                return;
+            }
             let guard = crate::updates::ACTIVITY.read().await;
             if crate::updates::installing() || crate::engine_control::restarting() {
                 send(

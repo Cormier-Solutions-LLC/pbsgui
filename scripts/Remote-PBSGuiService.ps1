@@ -45,6 +45,49 @@ $RemoteInspection={
  $capacity=@($drives|ForEach-Object {$d=Get-PSDrive -Name $_;if($d.Free -lt 536870912){throw 'At least 512 MiB free is required on each selected volume.'};[pscustomobject]@{drive=$_.ToString()+':';free_bytes=[long]$d.Free}})
  [pscustomobject]@{computer_name=$env:COMPUTERNAME;machine_id=$machine;identity=$identity.Name;administrator=$admin;installation_type=(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').InstallationType;powershell=$PSVersionTable.PSVersion.ToString();sql_services=$services;capacity=$capacity;controller_checked=[bool]($CheckController -and $Options.controller);options=$Options}
 }
+# Existing relays are reviewed separately; the new-install path still rejects them.
+$RemoteUpgradeInspection={
+ param($Options,$CheckController)
+ $ErrorActionPreference='Stop'
+ $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
+ if(-not ([Security.Principal.WindowsPrincipal]::new($identity)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){throw 'Push upgrade requires an elevated Windows administrator token.'}
+ if(-not [Environment]::Is64BitOperatingSystem -or $PSVersionTable.PSVersion -lt [Version]'5.1'){throw 'Push upgrade requires Windows x64 and PowerShell 5.1.'}
+ if(-not $Options -or -not $Options.name -or $Options.controller -or $Options.add_to_path -or @($Options.writer_identities).Count){throw 'Push upgrades preserve enrollment, PATH and staging access settings.'}
+ $service=Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services\pbsgui-engine' -ErrorAction Stop
+ $image=[Environment]::ExpandEnvironmentVariables($service.ImagePath)
+ if($image -notmatch '^"?(.+\\pbsgui-engine(?:-x86_64-pc-windows-msvc)?\.exe)"?\s+service\s+run\s*$'){throw 'Unrecognized engine service registration; review this host locally.'}
+ $binary=[IO.Path]::GetFullPath($Matches[1]);$directory=Split-Path $binary -Parent
+ $expected=[IO.Path]::GetFullPath((Join-Path $env:ProgramFiles 'PBSGui')).TrimEnd('\')
+ if($directory -ine $expected -or ($Options.install_directory -and $Options.install_directory -ine $directory)){throw 'Push upgrade requires the reviewed Program Files\PBSGui service location.'}
+ if(Get-Service 'pbsgui-web' -ErrorAction SilentlyContinue){throw 'This host has a web service. Upgrade that management installation separately.'}
+ $configuration=Join-Path $env:ProgramData 'pbsgui'
+ $role=Join-Path $configuration 'managed-service.json'
+ if(-not (Test-Path -LiteralPath $role -PathType Leaf)){throw 'The target is not an existing managed relay. No configuration was changed.'}
+ $trusted=@('S-1-5-18','S-1-5-32-544');try{$trusted+=([Security.Principal.NTAccount]'NT SERVICE\TrustedInstaller').Translate([Security.Principal.SecurityIdentifier]).Value}catch{}
+ $configurationTrusted=@($trusted)
+ if($service.ObjectName -and $service.ObjectName -ne 'LocalSystem'){
+  $configurationTrusted+=([Security.Principal.NTAccount]$service.ObjectName).Translate([Security.Principal.SecurityIdentifier]).Value
+ }
+ $writes=[Security.AccessControl.FileSystemRights]'Write,Modify,Delete,DeleteSubdirectoriesAndFiles,ChangePermissions,TakeOwnership'
+ foreach($leaf in @($binary,$role)){
+  $cursor=$leaf
+  while($cursor){
+   $item=Get-Item -LiteralPath $cursor -Force -ErrorAction Stop
+   if($item.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Push upgrade paths cannot contain reparse points.'}
+   if($cursor -ieq $binary -or $cursor -ieq $directory -or $cursor -ieq $env:ProgramFiles -or $cursor -ieq $role -or $cursor -ieq $configuration){
+    $allowed=if($cursor -ieq $role -or $cursor -ieq $configuration){$configurationTrusted}else{$trusted}
+    $acl=Get-Acl -LiteralPath $cursor
+    if($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -notin $allowed){throw 'Service and configuration paths must have trusted ownership.'}
+    foreach($rule in $acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){if($rule.AccessControlType -eq 'Allow' -and -not ($rule.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) -and $rule.IdentityReference.Value -notin $allowed -and ($rule.FileSystemRights -band $writes)){throw 'Service or configuration paths have untrusted write access.'}}
+   }
+   $parent=Split-Path $cursor -Parent;if(-not $parent -or $parent -eq $cursor){break};$cursor=$parent
+  }
+ }
+ $drive=Get-PSDrive -Name $directory.Substring(0,1)
+ if($drive.Free -lt 536870912){throw 'At least 512 MiB free is required for a push upgrade.'}
+ $Options.install_directory=$directory
+ [pscustomobject]@{computer_name=$env:COMPUTERNAME;machine_id=(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Cryptography' -Name MachineGuid).MachineGuid;identity=$identity.Name;administrator=$true;installation_type=(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').InstallationType;powershell=$PSVersionTable.PSVersion.ToString();sql_services=@();capacity=@();controller_checked=$false;options=$Options;existing_sha=(Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash;upgrade=$true}
+}
 function Invoke-RemoteServiceFlow($Data) {
  Assert-RemoteTarget $Data.target
  $secure=ConvertTo-SecureString -String $Data.target.credentials.password -AsPlainText -Force
@@ -54,10 +97,13 @@ function Invoke-RemoteServiceFlow($Data) {
   $arguments=@{ComputerName=$Data.target.server;Port=[int]$Data.target.port;Credential=$credential;Authentication='Negotiate';SessionOption=(New-PSSessionOption -OpenTimeout 20000 -OperationTimeout 60000);ErrorAction='Stop'}
   if($Data.target.kerberos){$arguments.Authentication='Kerberos'}else{$arguments.UseSSL=$true}
   $session=New-PSSession @arguments
-  $inspection=Invoke-Command -Session $session -ScriptBlock $RemoteInspection -ArgumentList $Data.options,$Data.check_controller
+  $upgrade=[bool]$Data.target.upgrade_agent
+  $inspectionBlock=if($upgrade){$RemoteUpgradeInspection}else{$RemoteInspection}
+  $inspection=Invoke-Command -Session $session -ScriptBlock $inspectionBlock -ArgumentList $Data.options,$Data.check_controller
   if($Data.action -eq 'preview'){return $inspection}
   if($Data.action -ne 'install' -or -not $Data.confirmed){throw 'A reviewed and confirmed installation is required.'}
   if($inspection.machine_id -cne $Data.machine_id -or $inspection.computer_name -cne $Data.computer_name){throw 'The remote machine changed after review. Verify the target again.'}
+  if($upgrade -and ($Data.target.upgrade_agent -cne $Data.options.name -or $inspection.existing_sha -cne $Data.existing_sha)){throw 'The reviewed relay installation changed. No upgrade started.'}
   $temporary=Invoke-Command -Session $session -ScriptBlock {
    $folder=Join-Path $env:ProgramData ('PBSGui-Remote-'+[Guid]::NewGuid().ToString('N'))
    $acl=New-Object Security.AccessControl.DirectorySecurity;$acl.SetAccessRuleProtection($true,$false)
@@ -66,7 +112,7 @@ function Invoke-RemoteServiceFlow($Data) {
    $folder
   }
   Copy-Item -LiteralPath $Data.package -Destination ($temporary+'\package.zip') -ToSession $session -ErrorAction Stop
-  $installPlan=[pscustomobject]@{options=$Data.options;enrollment=$Data.enrollment;sha256=$Data.sha256;version=$Data.version}
+  $installPlan=[pscustomobject]@{options=$Data.options;enrollment=$(if($upgrade){$null}else{$Data.enrollment});sha256=$Data.sha256;version=$Data.version;upgrade=$upgrade;existing_sha=$Data.existing_sha}
   $result=Invoke-Command -Session $session -ArgumentList $temporary,$installPlan -ScriptBlock {
    param($Folder,$Plan)
    $ErrorActionPreference='Stop'
@@ -91,10 +137,21 @@ function Invoke-RemoteServiceFlow($Data) {
    if($seen.Count -ne $allowed.Count){throw 'The package is missing required service components.'}
    $version=& (Join-Path $payload 'pbsgui-engine.exe') --version
    if($LASTEXITCODE -ne 0 -or ($version -split '\s+')[1] -cne $Plan.version){throw 'Package engine version does not match the reviewed controller release.'}
-   $enrollment=Join-Path $Folder 'enrollment.json'
-   [IO.File]::WriteAllText($enrollment,($Plan.enrollment|ConvertTo-Json -Depth 5),(New-Object Text.UTF8Encoding($false)))
    $options=$Plan.options
-   $parameters=@{InstallDirectory=$options.install_directory;Components='Service';NonInteractive=$true;EnrollmentFile=$enrollment;ServiceStagingDirectory=$options.staging_directory;AddToPath=[bool]$options.add_to_path}
+   if($Plan.upgrade){
+    if(-not $options.name){throw 'Missing relay identity.'}
+    $registration=Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services\pbsgui-engine'
+    if($registration.ImagePath -notmatch '^"?(.+\\pbsgui-engine(?:-x86_64-pc-windows-msvc)?\.exe)"?\s+service\s+run\s*$'){throw 'Service registration changed before installation.'}
+    $oldBinary=[IO.Path]::GetFullPath($Matches[1])
+    if((Split-Path $oldBinary -Parent) -ine $options.install_directory -or (Get-FileHash -LiteralPath $oldBinary -Algorithm SHA256).Hash -cne $Plan.existing_sha){throw 'Installed relay changed before replacement.'}
+    if(-not (Test-Path -LiteralPath (Join-Path $env:ProgramData 'pbsgui/managed-service.json'))){throw 'Managed service configuration is missing; no upgrade started.'}
+    # No enrollment, staging, access, PATH, firewall, uninstall or WIPE arguments.
+    $parameters=@{InstallDirectory=$options.install_directory;Components='Service';NonInteractive=$true}
+   }else{
+    $enrollment=Join-Path $Folder 'enrollment.json'
+    [IO.File]::WriteAllText($enrollment,($Plan.enrollment|ConvertTo-Json -Depth 5),(New-Object Text.UTF8Encoding($false)))
+    $parameters=@{InstallDirectory=$options.install_directory;Components='Service';NonInteractive=$true;EnrollmentFile=$enrollment;ServiceStagingDirectory=$options.staging_directory;AddToPath=[bool]$options.add_to_path}
+   }
    $log=& (Join-Path $payload 'Install-PBSGui.ps1') @parameters *>&1
    if($LASTEXITCODE -ne 0){throw 'Service installer failed. Review the installation on the target; its enrollment is retained for recovery.'}
    $service=Get-Service 'pbsgui-engine' -ErrorAction Stop

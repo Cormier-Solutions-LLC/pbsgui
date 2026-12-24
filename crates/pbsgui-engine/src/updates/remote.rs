@@ -11,6 +11,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 struct Review {
     binding: String,
     machine: String,
+    existing_sha: Option<String>,
     computer: String,
     options: RemoteServiceOptions,
     repository: String,
@@ -28,12 +29,61 @@ fn results() -> &'static Mutex<BTreeMap<String, Value>> {
 }
 fn binding(t: &RemoteServiceTarget) -> String {
     format!(
-        "{}|{}|{}|{}",
+        "{}|{}|{}|{}|{:?}",
         t.server.to_ascii_lowercase(),
         t.port,
         t.kerberos,
-        t.credentials.username
+        t.credentials.username,
+        t.upgrade_agent
     )
+}
+static UPGRADING: AtomicBool = AtomicBool::new(false);
+pub fn upgrading() -> bool {
+    UPGRADING.load(Ordering::SeqCst)
+}
+struct UpgradeFlag(bool);
+impl Drop for UpgradeFlag {
+    fn drop(&mut self) {
+        if self.0 {
+            UPGRADING.store(false, Ordering::SeqCst);
+        }
+    }
+}
+fn upgrade_agent(
+    target: &RemoteServiceTarget,
+) -> anyhow::Result<Option<pbsgui_ipc::RelayAgentInfo>> {
+    let Some(name) = &target.upgrade_agent else {
+        return Ok(None);
+    };
+    crate::relay::management::validate_name(name)?;
+    let agent = crate::relay::setup::agent_infos()
+        .into_iter()
+        .find(|a| a.name == *name)
+        .context("Select an existing enrolled relay")?;
+    ensure!(
+        agent.connected && agent.managed,
+        "The enrolled service must be connected before a push upgrade"
+    );
+    ensure!(
+        agent
+            .version
+            .as_deref()
+            .and_then(version)
+            .zip(version(current()))
+            .is_some_and(|(old, new)| old < new),
+        "Relay must have a known version older than this controller"
+    );
+    Ok(Some(agent))
+}
+fn upgrade_identity(agent: &pbsgui_ipc::RelayAgentInfo, computer: &str) -> anyhow::Result<()> {
+    ensure!(
+        agent
+            .host
+            .as_deref()
+            .is_some_and(|host| host.eq_ignore_ascii_case(computer)),
+        "WinRM target does not match the connected relay host; no upgrade was started"
+    );
+    Ok(())
 }
 fn validate(t: &RemoteServiceTarget) -> anyhow::Result<()> {
     ensure!(
@@ -177,12 +227,47 @@ pub async fn preview(
     previous: Option<String>,
 ) -> anyhow::Result<Value> {
     validate(&target)?;
-    if let Some(o) = &options {
-        validate_options(o)?;
+    let agent = upgrade_agent(&target)?;
+    if agent.is_none() {
+        if let Some(o) = &options {
+            validate_options(o)?;
+        }
     }
     let _permit = PREVIEWS
         .try_acquire()
         .context("Other access checks are running; retry shortly")?;
+    let options = if let Some(agent) = &agent {
+        let view = crate::relay::server::global()
+            .context("Relay listener unavailable")?
+            .manage(&agent.name, crate::relay::proto::ManagedAction::Status)
+            .await?;
+        let defaults = RemoteServiceOptions {
+            name: agent.name.clone(),
+            controller: String::new(),
+            install_directory: String::new(),
+            staging_directory: view["staging_root"]
+                .as_str()
+                .context("Relay staging root unavailable")?
+                .into(),
+            add_to_path: false,
+            writer_identities: vec![],
+        };
+        if let Some(selected) = options {
+            ensure!(
+                selected.name == defaults.name
+                    && selected.controller.is_empty()
+                    && selected.staging_directory == defaults.staging_directory
+                    && !selected.add_to_path
+                    && selected.writer_identities.is_empty(),
+                "Push upgrades preserve enrollment, staging and access settings"
+            );
+            Some(selected)
+        } else {
+            Some(defaults)
+        }
+    } else {
+        options
+    };
     let password = &target.credentials.password;
     let inspection = invoke(
         &json!({"action":"preview","target":target,"options":options,"check_controller":crate::relay::server::global().is_some()}),
@@ -199,6 +284,17 @@ pub async fn preview(
         .as_str()
         .context("Remote computer name is unavailable")?
         .to_owned();
+    if let Some(agent) = &agent {
+        upgrade_identity(agent, &computer)?;
+    }
+    let existing_sha = inspection["existing_sha"].as_str().map(str::to_owned);
+    ensure!(
+        agent.is_none()
+            || existing_sha
+                .as_ref()
+                .is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())),
+        "Existing relay executable identity is unavailable"
+    );
     let source = load::<UpdateSettings>(SETTINGS)?.repository;
     let mut leases = reviews().lock().unwrap();
     let now = crate::config::unix_now();
@@ -223,6 +319,7 @@ pub async fn preview(
         Review {
             binding: binding(&target),
             machine,
+            existing_sha,
             computer,
             options: selected.clone(),
             repository: source,
@@ -303,7 +400,10 @@ pub async fn start(
         "Confirm the reviewed remote service installation first"
     );
     validate(&target)?;
-    validate_options(&options)?;
+    let upgrade = upgrade_agent(&target)?.is_some();
+    if !upgrade {
+        validate_options(&options)?;
+    }
     let permit = INSTALLS
         .try_acquire()
         .context("Another remote installation is active")?;
@@ -332,8 +432,20 @@ pub async fn start(
         let _permit = permit;
         let (events, _) = tokio::sync::mpsc::channel(1);
         let task = match crate::tasks::Run::begin(
-            "remote_install",
-            &format!("Install backup service on {}", target.server),
+            if upgrade {
+                "relay_update"
+            } else {
+                "remote_install"
+            },
+            &format!(
+                "{} on {}",
+                if upgrade {
+                    "Push relay upgrade"
+                } else {
+                    "Install backup service"
+                },
+                target.server
+            ),
             None,
             &format!("{}:{}", target.server, current()),
             &[
@@ -363,23 +475,38 @@ pub async fn start(
         if let Some(result) = results().lock().unwrap().get_mut(&id) {
             result["task_group"] = json!(task.record.group);
         }
-        let _activity = ACTIVITY.read().await;
         let work=async{
+   let _exclusive = if upgrade { Some(tokio::time::timeout(Duration::from_secs(5), ACTIVITY.write()).await.context("Push upgrade deferred: wait for active jobs, restores and transfers to finish")?) } else { None };
+   let _normal = if upgrade { None } else { Some(ACTIVITY.read().await) };
+   let _upgrade_flag = UpgradeFlag(upgrade);
+   if upgrade {
+    UPGRADING.store(true, Ordering::SeqCst);
+    ensure!(!installing() && !crate::engine_control::restarting() && !crate::configuration::restore_pending(), "Application maintenance is active; retry the relay upgrade later");
+    let live=upgrade_agent(&target)?.context("Relay upgrade selection missing")?;upgrade_identity(&live,&review.computer)?;
+   }
+
    let (package,sha,version)=package().await?;
    let latest=load::<UpdateSettings>(SETTINGS)?.repository;ensure!(latest==review.repository,"Repository changed; verify the deployment again");
    update(&id,"verifying","Rechecking the reviewed machine before reserving enrollment",false,false);
    let check=invoke(&json!({"action":"preview","target":target,"options":options,"check_controller":crate::relay::server::global().is_some()}),90).await?;
    ensure!(check["machine_id"]==review.machine&&check["computer_name"]==review.computer,"Remote machine changed after review; no installation started");
-   update(&id,"enrolling","Reserving a dedicated enrollment for this SQL host",false,false);
-   let enrolled={let _configuration=crate::configuration::GATE.write().await;crate::relay::management::enroll(options.name.clone(), options.controller.clone(), true).await?};
-   update(&id,"installing","Transferring verified components and installing the backup service",false,false);
-   invoke(&json!({"action":"install","target":target,"options":options,"confirmed":true,"check_controller":true,"machine_id":review.machine,"computer_name":review.computer,"package":package,"sha256":sha,"version":version,"enrollment":enrolled["enrollment"]}),900).await?;
+   if upgrade {
+    ensure!(check["existing_sha"].as_str() == review.existing_sha.as_deref(), "Installed relay changed after review; verify it again");
+    let live=upgrade_agent(&target)?.context("Relay disconnected before upgrade")?;upgrade_identity(&live,&review.computer)?;
+    update(&id,"installing","Pushing verified service components; preserving existing enrollment, configuration, keys and staged backups",false,false);
+    invoke(&json!({"action":"install","target":target,"options":options,"confirmed":true,"check_controller":false,"machine_id":review.machine,"computer_name":review.computer,"package":package,"sha256":sha,"version":version,"existing_sha":review.existing_sha}),900).await?;
+   } else {
+    update(&id,"enrolling","Reserving a dedicated enrollment for this SQL host",false,false);
+    let enrolled={let _configuration=crate::configuration::GATE.write().await;crate::relay::management::enroll(options.name.clone(), options.controller.clone(), true).await?};
+    update(&id,"installing","Transferring verified components and installing the backup service",false,false);
+    invoke(&json!({"action":"install","target":target,"options":options,"confirmed":true,"check_controller":true,"machine_id":review.machine,"computer_name":review.computer,"package":package,"sha256":sha,"version":version,"enrollment":enrolled["enrollment"]}),900).await?;
+   }
    update(&id,"connecting","Service installed. Waiting for its authenticated relay connection",false,false);
    for _ in 0..30{
-    let connected=crate::relay::setup::agent_infos().into_iter().any(|a|a.name==options.name&&a.connected&&a.managed&&a.host.as_deref()==Some(review.computer.as_str()));
+    let connected=crate::relay::setup::agent_infos().into_iter().any(|a|a.name==options.name&&a.connected&&a.managed&&a.host.as_deref().is_some_and(|host|host.eq_ignore_ascii_case(&review.computer))&&(!upgrade||a.version.as_deref().and_then(super::version)==super::version(current())));
     if connected{
      if !options.writer_identities.is_empty(){crate::relay::server::global().context("Relay listener is unavailable")?.manage(&options.name,crate::relay::proto::ManagedAction::Configure{writer_identities:options.writer_identities.clone()}).await?;}
-     return Ok::<_,anyhow::Error>("Service installed and connected. Configure its SQL connection and backup jobs in PBSGui.");
+     return Ok::<_,anyhow::Error>(if upgrade {"Relay upgraded and reconnected at the controller version. Existing configuration, keys, enrollment and staged backups were preserved."}else{"Service installed and connected. Configure its SQL connection and backup jobs in PBSGui."});
     }
     tokio::time::sleep(Duration::from_secs(1)).await;
    }
@@ -392,7 +519,11 @@ pub async fn start(
             }
             Err(e) => {
                 let message = format!("{e:#}").replace(&target.credentials.password, "[redacted]");
-                let message=format!("{message}. Inspect the target and reserved enrollment {} before retrying. Existing backups were not removed.",options.name);
+                let message = if upgrade {
+                    format!("{message}. Inspect the existing relay {} before retrying. Configuration, encryption keys, enrollment and staged backups were retained; installation is never replayed automatically.",options.name)
+                } else {
+                    format!("{message}. Inspect the target and reserved enrollment {} before retrying. Existing backups were not removed.",options.name)
+                };
                 update(&id, "needs_attention", &message, true, false);
                 let _ = task.finish(false, &message);
             }
@@ -406,6 +537,7 @@ mod tests {
     #[test]
     fn review_is_bound_to_target_options_source_and_expiry() {
         let target = RemoteServiceTarget {
+            upgrade_agent: None,
             server: "db.example.test".into(),
             credentials: pbsgui_ipc::DestCredentials {
                 username: "DOMAIN\\admin".into(),
@@ -425,6 +557,7 @@ mod tests {
         let mut r = Review {
             binding: binding(&target),
             machine: "machine".into(),
+            existing_sha: None,
             computer: "DB01".into(),
             options: options.clone(),
             repository: "owner/repo".into(),
@@ -435,8 +568,35 @@ mod tests {
         changed.add_to_path = true;
         assert!(inspected(&r, &target, &changed, "owner/repo").is_err());
         assert!(inspected(&r, &target, &options, "other/repo").is_err());
+        let mut upgrade_target = target.clone();
+        upgrade_target.upgrade_agent = Some("DB01".into());
+        assert_ne!(binding(&target), binding(&upgrade_target));
+        assert!(inspected(&r, &upgrade_target, &options, "owner/repo").is_err());
         r.expires = 0;
         assert!(inspected(&r, &target, &options, "owner/repo").is_err());
         assert!(!format!("{target:?}").contains("DO-NOT-LOG"));
+    }
+    #[test]
+    fn push_upgrade_requires_the_connected_relay_host_identity() {
+        let agent = pbsgui_ipc::RelayAgentInfo {
+            name: "relay".into(),
+            host: Some("DB01".into()),
+            version: Some("0.4.0-cs.rc.31".into()),
+            connected: true,
+            managed: true,
+            update_capable: false,
+            incompatible: false,
+            update_status: None,
+        };
+        assert!(upgrade_identity(&agent, "db01").is_ok());
+        assert!(upgrade_identity(&agent, "OTHER").is_err());
+        assert!(upgrade_identity(
+            &pbsgui_ipc::RelayAgentInfo {
+                host: None,
+                ..agent
+            },
+            "DB01"
+        )
+        .is_err());
     }
 }
