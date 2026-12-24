@@ -232,6 +232,7 @@ function isBrowsable(job) {
 
 function showView(which) {
   if(which==="notify")which="settings";
+  if(which==="relays")which="services";
   if (["jobs", "browse", "sql", "services", "pbs", "notify", "settings", "reports"].includes(which) && location.hash !== `#${which}`) {
     history.pushState(null, "", `#${which}`);
   }
@@ -2170,45 +2171,6 @@ async function loadSqlConnections() {
   }
 }
 
-// Show the relay agents configured on this machine (the proxy role) and
-// whether each is connected right now. Empty unless this install is a proxy.
-async function loadRelayAgents() {
-  const host = el("relay-agents");
-  if (!host) return;
-  let agents = [];
-  try {
-    agents = await invoke("list_relay_agents");
-  } catch (err) {
-    /* engine offline */
-  }
-  host.innerHTML = "";
-  if (!agents.length) {
-    host.innerHTML =
-      '<div class="muted">This machine is not configured as a relay proxy. ' +
-      "Run <code>pbsgui-engine relay add-agent &lt;name&gt;</code> to add one.</div>";
-    return;
-  }
-  for (const a of agents) {
-    const row = document.createElement("div");
-    row.className = "job-row";
-    const icon = document.createElement("div");
-    icon.className = "row-avatar avatar-sql";
-    icon.textContent = a.connected ? "ON" : "--";
-    const main = document.createElement("div");
-    main.className = "job-main";
-    const status = a.connected
-      ? `<span class="badge">connected</span> ${escapeHtml(a.host || "")}${
-          a.version ? ` <span class="dot-sep"></span> ${escapeHtml(a.version)}` : ""
-        }`
-      : '<span class="muted">offline (agent not connected)</span>';
-    main.innerHTML =
-      `<div class="job-name">${escapeHtml(a.name)}</div>` +
-      `<div class="job-meta">${status}</div>`;
-    row.append(icon, main);
-    host.append(row);
-  }
-}
-
 // --- PBS servers --------------------------------------------------------
 
 let editingPbs = null; // id of the server being edited, or null
@@ -2774,7 +2736,7 @@ function renderSqlInstances(instances) {
 
 async function discoverSql() {
   const list = el("sql-list");
-  const btn = el("discover-sql");
+  const btn = el("sql-discover-run");
   const includeNetwork = el("sql-search-network").checked;
   const targets = el("sql-targets")
     .value.split(/[\s,]+/)
@@ -3033,7 +2995,6 @@ window.addEventListener("DOMContentLoaded", async () => {
   el("tab-sql").onclick = () => {
     showView("sql");
     loadSqlConnections();
-    loadRelayAgents();
   };
   el("tab-services").onclick = () => { showView("services"); window.BackupServices.load(); };
   el("tab-pbs").onclick = () => {
@@ -3056,7 +3017,8 @@ window.addEventListener("DOMContentLoaded", async () => {
     el("settings-firewall-copy").onclick = copyWebFirewallCommand;
     el("settings-firewall-enable").onclick = enableWebFirewall;
   }
-  el("discover-sql").onclick = discoverSql;
+  el("discover-sql").onclick = () => window.FormDialogs.open("sql-discovery");
+  el("sql-discovery").onsubmit = event => { event.preventDefault(); return discoverSql(); };
   el("add-sql-conn").onclick = () => openSqlConnForm(null, null);
   el("sqlc-form").onsubmit = submitSqlConnForm;
   el("sqlc-auth").onchange = updateSqlAuthFields;
@@ -3150,7 +3112,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   window.ComponentVersions?.refresh();
   loadJobs();
   const restoreView = () => {
-    const view = location.hash.slice(1);
+    const view = location.hash.slice(1)==="relays"?"services":location.hash.slice(1);
     const tab = el(`tab-${view}`);
     if (tab) tab.click();
     else showView("jobs");

@@ -236,12 +236,16 @@ pub fn agent_infos() -> Vec<pbsgui_ipc::RelayAgentInfo> {
         .into_iter()
         .map(|name| {
             let live = connected.iter().find(|a| a.name == name);
+            crate::updates::relays::observe(&name,live.map(|a|a.version.as_str()));
             pbsgui_ipc::RelayAgentInfo {
                 connected: live.is_some(),
                 host: live.map(|a| a.host.clone()),
                 version: live.map(|a| a.version.clone()),
-                name,
+                name: name.clone(),
                 managed: live.is_some_and(|a| a.managed),
+                update_capable: live.is_some_and(|a| a.update_capable),
+                incompatible: live.is_some_and(|a| a.incompatible),
+                update_status: crate::updates::relays::message(&name),
             }
         })
         .collect()

@@ -11,7 +11,7 @@
     "list_snapshots", "list_files", "restore", "discover_sql", "probe_sql", "check_sql", "preview_sql_certificate",
     "list_sql_snapshots", "get_sql_restore_window", "restore_sql", "restore_sql_to_file",
     "list_sql_connections", "save_sql_connection", "delete_sql_connection", "list_relay_agents",
-    "get_backup_service_setup", "enroll_backup_service", "remove_backup_service", "get_backup_service_config", "configure_backup_service",
+    "update_relay_agent", "get_backup_service_setup", "enroll_backup_service", "remove_backup_service", "get_backup_service_config", "configure_backup_service",
     "list_pbs_servers", "save_pbs_server", "delete_pbs_server", "test_pbs_server", "preview_pbs_certificate", "browse_pbs", "parse_pbs_repository",
     "generate_encryption_key", "import_encryption_key", "get_encryption_key", "clear_encryption_key",
     "get_integrations", "save_integration", "set_integration_enabled", "discover_integration", "test_integration", "set_proxmox_access", "get_notifications", "save_notifications", "get_metrics", "save_metrics", "test_notification",
@@ -32,6 +32,7 @@
   const ready = new Promise((resolve) => { firstLogin = resolve; });
 
   async function api(path, options = {}) {
+    const requestUser=window.pbsgui?.user;
     if (native && path === "/api/session") {
       let result;
       if (options.method === "DELETE") { await native.invoke("app_auth", {request:{request:"auth_logout"}}); return new Response(null,{status:204}); }
@@ -51,7 +52,7 @@
     });
     if (!response.ok) {
       const problem = await response.json().catch(() => ({}));
-      if (response.status === 401 && path !== "/api/session") {
+      if (response.status === 401 && path !== "/api/session" && window.pbsgui?.user===requestUser && !window.UpgradeStatus?.active()) {
         // Never replay a mutating operation after re-authentication.
         showLogin();
       }
@@ -188,11 +189,12 @@
     await ready;
     if (loginPending) await loginPending;
     if (native) {
+      const requestUser=window.pbsgui.user;
       try {
         if (COMMANDS.has(command) && !STREAMING.has(command)) return resultFor(await native.invoke("app_request",{request:requestFor(command,args)}));
         return await native.invoke(command,args);
       } catch(error) {
-        if (/sign in|session expired|session is|account is unavailable|Proxmox VE is unreachable|Proxmox sign-in configuration/i.test(String(error))) showLogin();
+        if (window.pbsgui.user===requestUser && !window.UpgradeStatus?.active() && /sign in|session expired|session is|account is unavailable|Proxmox VE is unreachable|Proxmox sign-in configuration/i.test(String(error))) showLogin();
         throw error;
       }
     }
@@ -311,15 +313,19 @@
       catch (error) { document.getElementById("web-login-error").textContent = error.message; showLogin(); }
     };
     try {
+      let forceSignIn=typeof location!=="undefined"&&new URLSearchParams(location.search).get("signin")==="1";
+      const discardOldSession=async()=>{if(!forceSignIn)return;await api("/api/session",{method:"DELETE"});forceSignIn=false;const clean=new URL(location.href);clean.searchParams.delete("signin");history.replaceState(null,"",clean.href);};
       let initialState;
       if(window.StartupHealth) initialState=await window.StartupHealth.wait(async report=>{
         report("engine","Checking backup engine…");
         if(native){await native.invoke("engine_ping");}else{await api("/health/ready",{signal:AbortSignal.timeout(10000)});}
         report("authentication","Checking local sign-in services…");
+        await discardOldSession();
         const value=await (await api("/api/session",native?{}:{signal:AbortSignal.timeout(30000)})).json();
         if(typeof value.initialized!=="boolean"&&!value.authenticated)throw new Error("Sign-in services are still starting");
         return value;
       });
+      if(!window.StartupHealth)await discardOldSession();
       let oidc=false;
       if(!native){const params=new URLSearchParams(location.search);if(params.has("code")||params.has("state")){oidc=true;const stored=sessionStorage.getItem("pbsgui-oidc");sessionStorage.removeItem("pbsgui-oidc");history.replaceState(null,"",location.pathname);const flow=stored?JSON.parse(stored):null;if(!flow || flow.state!==params.get("state") || flow.redirect_url!==location.origin || !Number.isFinite(flow.created) || Date.now()<flow.created || Date.now()-flow.created>600000)throw new Error("OpenID sign-in state is missing or expired. Start sign-in again.");await api("/api/session",{method:"POST",body:JSON.stringify({action:"openid_finish",state:flow.state,code:params.get("code"),redirect_url:flow.redirect_url})});}}
       const state=initialState&&!oidc?initialState:await (await api("/api/session")).json();provider=state.provider||null;window.pbsgui.provider=provider;

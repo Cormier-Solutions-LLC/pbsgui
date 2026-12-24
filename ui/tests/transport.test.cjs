@@ -6,12 +6,12 @@ const vm = require("node:vm");
 async function browser(responses = []) {
   const handlers = {};
   const elements = new Map();
-  const calls = [];
+  const calls = [];let lockCount=0;
   const context = {
     module: { exports: {} }, TextDecoder, Response, console, URLSearchParams,
     location:{origin:"https://pbsgui.example:8079",search:"",pathname:"/"},
     window: { addEventListener: (event, handler) => { handlers[event] = handler; }, dispatchEvent() {} },
-    document: { body:{classList:{remove(){},add(){}}}, getElementById(id) {
+    document: { body:{classList:{remove(){},add(){lockCount++;}}}, getElementById(id) {
       if (!elements.has(id)) elements.set(id, { classList: { remove() {}, add() {}, toggle() {} }, focus() {}, value: "" });
       return elements.get(id);
     } },
@@ -25,7 +25,7 @@ async function browser(responses = []) {
   };
   vm.runInNewContext(fs.readFileSync(require.resolve("../transport.js"), "utf8"), context);
   await handlers.DOMContentLoaded();
-  return { ...context.module.exports, calls };
+  return { ...context.module.exports, calls, window:context.window, locks:()=>lockCount };
 }
 
 function stream(chunks) {
@@ -151,4 +151,21 @@ test("desktop local administrator readiness survives unavailable Proxmox metadat
  const handlers={},elements=new Map();const el=id=>{if(!elements.has(id))elements.set(id,{classList:{remove(){},add(){},toggle(){}},focus(){},value:""});return elements.get(id);};
  const context={Response,TextDecoder,window:{addEventListener:(event,handler)=>handlers[event]=handler,__TAURI__:{core:{invoke:async(name,args)=>{if(args?.request?.request==="auth_provider")throw Error("provider unavailable");return {authenticated:true,user:{username:"admin",role:"admin"}};},Channel:class{}}}},document:{getElementById:el,body:{classList:{remove(){}}}}};
  vm.runInNewContext(fs.readFileSync(require.resolve("../transport.js"),"utf8"),context);await handlers.DOMContentLoaded();await context.window.pbsgui.ready;assert.equal(context.window.pbsgui.user.username,"admin");assert.equal(context.window.pbsgui.provider,null);
+});
+
+test("a late 401 from an old session cannot lock a newer sign-in",async()=>{
+ let finish;const api=await browser([new Promise(resolve=>finish=resolve)]);
+ const request=api.webSettings.save({revision:"old"});
+ for(let i=0;i<10&&api.calls.length<2;i++)await Promise.resolve();assert.equal(api.calls.length,2);
+ api.window.pbsgui.user={username:"new session",role:"admin"};
+ finish(new Response('{"error":"expired old session"}',{status:401}));
+ await assert.rejects(request,/expired old session/);assert.equal(api.locks(),0);assert.equal(api.calls.length,2);
+});
+test("cache-busted update sign-in discards the old session inside readiness before reading authentication",async()=>{
+ const handlers={},elements=new Map(),calls=[],navigations=[];
+ const el=id=>{if(!elements.has(id))elements.set(id,{classList:{remove(){},add(){},toggle(){}},focus(){},value:""});return elements.get(id);};
+ const context={Response,TextDecoder,AbortSignal,URL,URLSearchParams,location:{href:"https://host:8079/?ui=0.4.0-rc.29&signin=1",origin:"https://host:8079",pathname:"/",search:"?ui=0.4.0-rc.29&signin=1"},history:{replaceState:(_a,_b,url)=>navigations.push(url)},window:{addEventListener:(event,handler)=>handlers[event]=handler,StartupHealth:{wait:probe=>probe(()=>{})}},document:{getElementById:el,body:{classList:{remove(){},add(){}}}},fetch:async(url,options={})=>{calls.push([url,options.method||"GET"]);if(options.method==="DELETE")return new Response(null,{status:204});return new Response(JSON.stringify(url==="/health/ready"?{ready:true}:{initialized:true,authenticated:false,provider:{enabled:false}}));}};
+ vm.runInNewContext(fs.readFileSync(require.resolve("../transport.js"),"utf8"),context);await handlers.DOMContentLoaded();
+ assert.deepEqual(calls,[["/health/ready","GET"],["/api/session","DELETE"],["/api/session","GET"]]);
+ const url=new URL(navigations[0]);assert.equal(url.searchParams.get("ui"),"0.4.0-rc.29");assert.equal(url.searchParams.has("signin"),false);
 });

@@ -77,8 +77,8 @@ try {
     if (-not $Components) {
         if ($NonInteractive -or $PlanOnly -or [Console]::IsInputRedirected) { throw 'Specify -Components Service, Desktop, Web, Cli or All for unattended installation.' }
         Write-Host 'PBSGui installation (the shared backup engine is always installed)'
-        Write-Host '1. Original desktop   2. Web interface   3. CLI   4. All three   5. Backup service only (SQL host)'
-        if (-not (Test-Path -LiteralPath "$PSScriptRoot/pbsgui.exe")) { Write-Host 'This headless ZIP contains Web and CLI. Desktop/All need the unified Windows package.' }
+        Write-Host '1. Original desktop   2. Web interface   3. CLI   4. Install all compatible interfaces   5. Backup service only (SQL host)'
+        if (-not (Test-Path -LiteralPath "$PSScriptRoot/pbsgui.exe")) { Write-Host 'This headless ZIP contains Web and CLI. Install all selects Web and CLI; Desktop needs the unified Windows package.' }
         $choices=@{'1'='Desktop';'2'='Web';'3'='Cli';'4'='All';'5'='Service'}
         do { $choice=Read-Host 'Choose 1-5 (or Q to cancel)'; if ($choice -eq 'q') { return } } until ($choices.ContainsKey($choice))
         $Components=$choices[$choice]

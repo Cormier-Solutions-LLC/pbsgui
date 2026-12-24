@@ -54,3 +54,10 @@ test("pending SQL recovery is visible without blocking idle installation",async(
  app.view.installation_blockers=["backup job nightly is running: uploading"];app.events.poll();await app.flush();assert.match(app.el("updates-blockers").children[1].children[0].textContent,/nightly.*running/);
  app.view.recovery_notes=[];app.events.poll();await app.flush();assert.equal(app.el("updates-recovery-notes").children.length,0);
 });
+
+test("relay auto-updates default on and can be saved off independently",async()=>{
+ const app=await page();assert.equal(app.el("updates-relays-asap").checked,true);
+ app.el("updates-relays-asap").checked=false;
+ app.el("updates-form").onsubmit({preventDefault(){}});await app.flush();
+ assert.equal(app.calls.at(-1).args.settings.update_relay_agents_asap,false);
+});

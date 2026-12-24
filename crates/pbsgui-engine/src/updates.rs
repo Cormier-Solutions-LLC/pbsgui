@@ -23,6 +23,7 @@ pub fn jobs_completed() {
     JOBS_COMPLETED.notify_one();
 }
 pub mod components;
+pub mod relays;
 
 #[derive(Clone, Serialize, Deserialize)]
 struct Release {
@@ -713,6 +714,7 @@ pub async fn action(action: &str) -> anyhow::Result<Value> {
     status()
 }
 pub async fn run() {
+    tokio::spawn(relays::run());
     let mut tick = tokio::time::interval(Duration::from_secs(60));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {

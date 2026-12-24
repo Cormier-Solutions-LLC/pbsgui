@@ -113,6 +113,11 @@ fn view() -> anyhow::Result<Value> {
 pub async fn handle(request: Request) -> anyhow::Result<Value> {
     match request {
         Request::GetBackupServiceSetup => view(),
+        Request::UpdateRelayAgent { name } => {
+            let name = registered_name(&name)?;
+            crate::updates::relays::enqueue(&name)?;
+            Ok(json!({"message":"Relay update queued. It will begin when jobs and transfers are idle; staged backups and enrollment are preserved.","setup":view()?}))
+        }
         Request::EnrollBackupService {
             name,
             controller,

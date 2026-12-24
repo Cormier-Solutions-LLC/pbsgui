@@ -7,7 +7,7 @@ The unified Windows graphical installer offers these choices:
 | Original desktop | Original Tauri UI and shared backup engine |
 | Web | Browser UI host, web configuration console and shared engine |
 | CLI | Full interactive/scriptable terminal interface and shared engine |
-| All three | Desktop, web, CLI and shared engine |
+| Install all | All compatible packaged interfaces and shared engine; Web and CLI on Server Core |
 | Backup service only | SQL-host engine service and maintenance scripts; managed from PBSGui elsewhere |
 
 The independently downloadable `pbsgui-service_VERSION_x64-setup.exe` and service
@@ -16,7 +16,7 @@ approved staging roots, role permissions and the network connections required.
 
 Desktop needs Windows Desktop Experience and Microsoft Edge WebView2. It is
 unavailable on Windows Server Core. Web and CLI need neither WebView2 nor IIS.
-WebView2 is installed only for Desktop/All selections; the offline installer
+WebView2 is installed only when Desktop is selected on a compatible host; the offline installer
 includes its runtime, while the online installer downloads it when needed.
 Both verify the runtime installer's trusted Microsoft Authenticode signature
 before running it. See [SECURITY-VALIDATION.md](SECURITY-VALIDATION.md) for scan
@@ -47,7 +47,8 @@ The ZIP's console installer presents the same choices:
 .\Install-PBSGui.ps1 -Components Web -NonInteractive -AddToPath -OpenFirewall
 ```
 
-The smaller Server Core ZIP contains Web and CLI payloads. Desktop/All require
+The smaller Server Core ZIP contains Web and CLI payloads. Install all selects both;
+on Server Core it also omits Desktop when using the unified package. Explicit Desktop requires
 the unified installer or unified `pbsgui-windows-*-windows-x64.zip`, which includes
 `pbsgui.exe`. `Install-ServerCore.ps1` forwards to the same installer; its existing
 `-CliOnly` option remains an alias for `-Components Cli`.
@@ -76,7 +77,7 @@ set `-FirewallRemoteAddress '10.20.30.0/24'` to restrict access to an administra
 subnet instead of the default local subnet.
 `-PlanOnly -Components All` validates the package and shows the selected files
 without changing services or requiring elevation. The ZIP does not install
-WebView2 itself; Desktop/All require an existing runtime or the graphical installer.
+WebView2 itself; Explicit Desktop requires an existing runtime or the graphical installer.
 
 ## First web configuration
 

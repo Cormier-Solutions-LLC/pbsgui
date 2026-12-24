@@ -19,7 +19,8 @@ use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 /// Protocol revision, sent in `Register`; the proxy refuses agents that do not
-/// match. Bump on any incompatible frame or message change.
+/// match for backup work; mismatches retain management-only access. Bump on
+/// incompatible backup/restore/staging changes and preserve update management.
 pub const RELAY_PROTO_VERSION: u32 = 2;
 
 /// The proxy's default relay listener port.
@@ -75,6 +76,8 @@ pub enum ControlMsg {
         proto: u32,
         #[serde(default)]
         managed: bool,
+        #[serde(default)]
+        update_capable: bool,
     },
     /// A device session finished on the agent (its device-loop outcome; the
     /// byte count lets the proxy cross-check the stream it received).
@@ -133,6 +136,7 @@ pub enum ControlMsg {
 pub enum ManagedAction {
     Status,
     Configure { writer_identities: Vec<String> },
+    Update { repository: String, tag: String },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -258,6 +262,7 @@ mod tests {
                 version: "0.2.0".into(),
                 proto: RELAY_PROTO_VERSION,
                 managed: false,
+                update_capable: false,
             }),
             Frame::Data(vec![0u8; 65536]),
             Frame::Data(Vec::new()), // empty data frames are legal

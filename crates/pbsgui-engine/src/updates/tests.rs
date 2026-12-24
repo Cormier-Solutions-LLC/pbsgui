@@ -197,6 +197,7 @@ fn first_install_checks_automatically_without_downloading_or_installing() {
     let settings: UpdateSettings = serde_json::from_str("{}").unwrap();
     assert!(settings.enabled);
     assert!(!settings.auto_download && !settings.auto_install && !settings.auto_install_when_idle);
+    assert!(settings.update_relay_agents_asap);
     assert!(validate(&UpdateSettings {
         auto_install_when_idle: true,
         ..settings

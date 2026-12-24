@@ -188,6 +188,7 @@ fn consume_enrollment() -> anyhow::Result<()> {
 }
 pub async fn run() -> anyhow::Result<()> {
     policy()?;
+    crate::updates::initialize();
     consume_enrollment()?;
     if let Some(f) = setup::load_agent_file() {
         let token = crate::secrets::get(setup::AGENT_TOKEN_KEY)?.context(
@@ -270,7 +271,9 @@ pub async fn serve(
     stream: &mut tokio_rustls::client::TlsStream<tokio::net::TcpStream>,
     action: ManagedAction,
 ) -> anyhow::Result<u64> {
-    let view = query(action).await?;
+    let view = if let ManagedAction::Update { repository, tag } = action {
+        crate::updates::relays::install(&repository, &tag).await?
+    } else { query(action).await? };
     super::proto::write_control(stream, &ControlMsg::ManagedInfo { view }).await?;
     super::proto::write_control(
         stream,
