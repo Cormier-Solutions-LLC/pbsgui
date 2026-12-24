@@ -1,5 +1,11 @@
 # Automatic application updates
 
+Starting with RC32, this fork publishes only the online setup and service EXEs.
+Install RC32 manually once on RC31-or-older controllers and relays; their old
+updaters require ZIP assets. RC32 supports verified installer-only releases for
+subsequent updates, remote installation and CLI downloads. See the
+[fork release policy](../.github/FORK-RELEASE.md) for the compatibility transition.
+
 Open **Settings > Application updates** as a PBSGui administrator. The engine
 checks the published releases in `Cormier-Solutions-LLC/pbsgui`; it does not require
 the desktop or web browser to stay open. Checks are enabled every six hours by

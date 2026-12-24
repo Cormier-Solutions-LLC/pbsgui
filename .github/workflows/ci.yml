@@ -45,6 +45,8 @@ jobs:
         run: cargo test --manifest-path vendor/tiberius/Cargo.toml --lib command_timeout_tests --no-default-features --features native-tls,tds73,winauth --target-dir target
 
   build-windows:
+    # The fork's Windows tests build the two installers once in headless.yml.
+    if: github.repository != 'Cormier-Solutions-LLC/pbsgui'
     name: Build app + installer (Windows)
     runs-on: windows-latest
     steps:

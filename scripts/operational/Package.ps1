@@ -49,6 +49,18 @@ function Test-OperationalPackage([string]$ArchivePath) {
     $engine=$null
     try {
     Assert-Operational $IsWindows 'Native Windows package checks must run on Windows.'
+    $fromInstaller=[IO.Path]::GetExtension($ArchivePath) -ieq '.exe'
+    if ($fromInstaller) {
+        $inputFolder=Join-Path $script:OperationalOutput 'installer'
+        New-Item -ItemType Directory -Path $inputFolder | Out-Null
+        $installer=Join-Path $inputFolder 'setup-online.exe'
+        Copy-Item -LiteralPath $ArchivePath -Destination $installer
+        $sha=(Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+        $ArchivePath=Join-Path $inputFolder 'payload.zip'
+        & (Join-Path $script:OperationalRepo 'scripts/Expand-PBSGuiInstaller.ps1') -Installer $installer -Sha256 $sha -Archive $ArchivePath
+        $digest=(Get-FileHash -LiteralPath $ArchivePath -Algorithm SHA256).Hash.ToLowerInvariant()
+        "$digest  payload.zip" | Set-Content -LiteralPath "$ArchivePath.sha256" -Encoding ascii
+    }
     Assert-Operational (Test-Path -LiteralPath $ArchivePath -PathType Leaf) 'Package archive is missing.'
     Assert-Operational (Test-Path -LiteralPath "$ArchivePath.sha256" -PathType Leaf) 'Package checksum file is missing.'
     $expected = ((Get-Content -LiteralPath "$ArchivePath.sha256" -Raw).Trim() -split '\s+')[0]
@@ -57,11 +69,13 @@ function Test-OperationalPackage([string]$ArchivePath) {
     $package = Join-Path $script:OperationalOutput 'package'
     Assert-Operational (-not (Test-Path -LiteralPath $package)) 'Package extraction directory already exists; use a fresh output directory.'
     $required = @('pbsgui-engine.exe','pbsgui-web.exe','pbsgui-config.exe','pbsgui-cli.exe','Install-ServerCore.ps1','Install-PBSGui.ps1','PBSGui.Installer.psm1','Manage-PBSGui.ps1','PBSGui.Maintenance.psm1','INSTALLATION.md','SECURITY-VALIDATION.md','SERVER-CORE.md','CLI.md','LICENSE','LOCAL-ACCOUNTS.md','SQL-CREDENTIALS.md','SERVICE.md','CONFIGURATION-BACKUP.md','UPDATES.md','New-PBSGuiSqlCredentialScript.ps1','sql-metadata/metadata-state.sql','sql-metadata/metadata-backup.sql','sql-metadata/metadata-topology.sql')
+    if ($fromInstaller) { $required=@($required | Where-Object { $_ -ne 'Install-ServerCore.ps1' }) }
     $zip = [IO.Compression.ZipFile]::OpenRead($ArchivePath)
     try {
         $names = @($zip.Entries | ForEach-Object { $_.FullName.Replace('\','/') })
         foreach ($name in $required) { Assert-Operational ($name -cin $names) "Package is missing $name." }
         $allowed=$required+@('pbsgui.exe','sql-metadata/')
+        if ($fromInstaller) { $allowed+=@('Verify-WebViewInstaller.ps1') }
         Assert-Operational (@($names | Where-Object { $_ -notin $allowed }).Count -eq 0) 'Package contains unexpected files.'
         Assert-Operational (@($names | Select-Object -Unique).Count -eq $names.Count) 'Package contains duplicate entries.'
     } finally { $zip.Dispose() }

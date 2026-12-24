@@ -226,12 +226,27 @@ fn package_path(release: &Release) -> anyhow::Result<PathBuf> {
         "Invalid release tag"
     );
     ensure!(
-        release.asset == format!("pbsgui-windows-{}-windows-x64.zip", release.tag),
+        release.asset == format!("pbsgui-windows-{}-windows-x64.zip", release.tag)
+            || release.asset == online_asset(&release.tag),
         "Unexpected update package"
     );
     let root = directory().join(&release.tag);
     crate::sql::native::no_reparse(&root)?;
     Ok(root.join(&release.asset))
+}
+fn online_asset(tag: &str) -> String {
+    format!(
+        "pbsgui_{}_x64-setup-online.exe",
+        tag.trim_start_matches('v')
+    )
+}
+fn github_digest(value: &str) -> Option<&str> {
+    value.strip_prefix("sha256:").filter(|hash| {
+        hash.len() == 64
+            && hash
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    })
 }
 fn choose_release(releases: &Value, settings: &UpdateSettings, installed: &str) -> Option<Release> {
     let installed = version(installed)?;
@@ -251,14 +266,26 @@ fn choose_release(releases: &Value, settings: &UpdateSettings, installed: &str) 
             {
                 return None;
             }
-            let asset = format!("pbsgui-windows-{tag}-windows-x64.zip");
             let assets = release["assets"].as_array()?;
+            let online = online_asset(tag);
+            let legacy = format!("pbsgui-windows-{tag}-windows-x64.zip");
             let file = assets
                 .iter()
-                .find(|a| a["name"] == asset && a["state"] == "uploaded")?;
-            assets
-                .iter()
-                .find(|a| a["name"] == format!("{asset}.sha256") && a["state"] == "uploaded")?;
+                .find(|a| {
+                    a["name"] == online
+                        && a["state"] == "uploaded"
+                        && a["digest"].as_str().and_then(github_digest).is_some()
+                })
+                .or_else(|| {
+                    let file = assets
+                        .iter()
+                        .find(|a| a["name"] == legacy && a["state"] == "uploaded")?;
+                    assets.iter().find(|a| {
+                        a["name"] == format!("{legacy}.sha256") && a["state"] == "uploaded"
+                    })?;
+                    Some(file)
+                })?;
+            let asset = file["name"].as_str()?.to_owned();
             let size = file["size"].as_u64()?;
             if size == 0 || size > MAX_PACKAGE {
                 return None;
@@ -399,10 +426,19 @@ async fn download_inner(settings: &UpdateSettings, state: &mut State) -> anyhow:
         "https://github.com/{}/releases/download/{}/{}",
         settings.repository, release.tag, release.asset
     );
-    let expected = checksum(
-        &bytes(&format!("{base}.sha256"), 4096).await?,
-        &release.asset,
-    )?;
+    let expected = if release.asset == online_asset(&release.tag) {
+        release
+            .digest
+            .as_deref()
+            .and_then(github_digest)
+            .context("Installer is missing its GitHub SHA-256 digest")?
+            .to_owned()
+    } else {
+        checksum(
+            &bytes(&format!("{base}.sha256"), 4096).await?,
+            &release.asset,
+        )?
+    };
     if let Some(digest) = &release.digest {
         ensure!(
             digest == &format!("sha256:{expected}"),
@@ -410,7 +446,7 @@ async fn download_inner(settings: &UpdateSettings, state: &mut State) -> anyhow:
         );
     }
     std::fs::create_dir_all(path.parent().unwrap())?;
-    let temporary = path.with_extension("zip.partial");
+    let temporary = path.with_extension("partial");
     crate::sql::native::no_reparse(&temporary)?;
     crate::sql::native::no_reparse(&path)?;
     let mut file = std::fs::File::create(&temporary)?;
@@ -445,6 +481,61 @@ async fn download_inner(settings: &UpdateSettings, state: &mut State) -> anyhow:
     state.downloaded_sha256 = Some(expected);
     state.message = format!("{} downloaded and SHA-256 verified", release.tag);
     save_state(state)
+}
+/// Preserve the existing rollback/remote transport without publishing ZIP assets.
+/// Only a SHA-256 verified installer with our extraction-only marker is executed.
+async fn transport_package(state: &State) -> anyhow::Result<(PathBuf, String)> {
+    let release = state.available.as_ref().context("No prepared release")?;
+    let package = package_path(release)?;
+    let sha = state
+        .downloaded_sha256
+        .as_ref()
+        .context("Download the release first")?;
+    ensure!(
+        file_hash(&package)? == *sha,
+        "Downloaded package changed; download it again"
+    );
+    if release.asset.ends_with(".zip") {
+        return Ok((package, sha.clone()));
+    }
+    ensure!(cfg!(windows), "Installer extraction requires Windows");
+    let helper = directory().join("Expand-PBSGuiInstaller.ps1");
+    crate::sql::native::no_reparse(&helper)?;
+    crate::signed::write_atomic(
+        &helper,
+        include_bytes!("../../../scripts/Expand-PBSGuiInstaller.ps1"),
+    )?;
+    let archive = package.with_extension("payload.zip");
+    crate::sql::native::no_reparse(&archive)?;
+    let mut command = tokio::process::Command::new(
+        std::env::var_os("SystemRoot")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(r"C:\Windows"))
+            .join(r"System32\WindowsPowerShell\v1.0\powershell.exe"),
+    );
+    command
+        .args(["-NoProfile", "-NonInteractive", "-File"])
+        .arg(&helper)
+        .arg("-Installer")
+        .arg(&package)
+        .arg("-Sha256")
+        .arg(sha)
+        .arg("-Archive")
+        .arg(&archive)
+        .kill_on_drop(true);
+    #[cfg(windows)]
+    command.creation_flags(0x08000000);
+    let output = tokio::time::timeout(Duration::from_secs(180), command.output())
+        .await
+        .context("Installer extraction timed out")??;
+    ensure!(
+        output.status.success(),
+        "Verified installer payload could not be extracted: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    crate::sql::native::no_reparse(&archive)?;
+    let digest = file_hash(&archive)?;
+    Ok((archive, digest))
 }
 fn install_directory() -> anyhow::Result<PathBuf> {
     ensure!(
@@ -561,15 +652,7 @@ async fn install_inner(
         settings.include_prereleases || !release.prerelease,
         "This release is outside the selected update channel"
     );
-    let package = package_path(release)?;
-    let sha = state
-        .downloaded_sha256
-        .as_ref()
-        .context("Download and verify the update first")?;
-    ensure!(
-        file_hash(&package)? == *sha,
-        "Downloaded update changed; download it again"
-    );
+    let (package, sha) = transport_package(state).await?;
     std::fs::create_dir_all(directory())?;
     let helper = directory().join("Update-PBSGui.ps1");
     crate::signed::write_atomic(
