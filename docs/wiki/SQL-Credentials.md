@@ -152,3 +152,10 @@ Proxmox and outbound relay connections immediately. Encryption remains enabled;
 server certificates and fingerprints are not verified. Individual certificate
 acceptance is unnecessary while enabled. Disabling restores normal validation.
 The setting is off by default and is included in configuration backups.
+
+Interrupted backups with no completed SQL history can be inspected from SQL
+Servers > Refresh / repair metadata > Recover an interrupted backup. An explicit
+Admin confirmation retains the original signed journal/checkpoint under
+`%ProgramData%\pbsgui\pending-sql\retained`, leaves every staging file in place,
+and requires a fresh full backup for that database on the next job run. Active
+operations, completed backups and unavailable SQL activity evidence are refused.

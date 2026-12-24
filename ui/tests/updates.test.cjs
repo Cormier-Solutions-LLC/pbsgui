@@ -44,12 +44,13 @@ test("idle installation is an explicit option and one-click update uses a single
 });
 
 
-test("update blockers name the retained operation and pending inspection is read only",async()=>{
- const app=await page();app.view.installation_blockers=["SQL backup ARGOSY_SITE (job nightly, operation fixture-operation) is pending SQL completion verification"];
- app.events.poll();await app.flush();const list=app.el("updates-blockers").children[1];
- assert.match(list.children[0].textContent,/ARGOSY_SITE.*fixture-operation.*verification/);
- await app.el("updates-pending").onclick();assert.equal(app.calls.at(-1).name,"list_sql_pending");
- assert.match(app.el("updates-pending-output").textContent,/ARGOSY_SITE/);
- assert.equal(app.calls.some(call=>/delete|discard|cancel|install_update/.test(call.name)),false);
- app.view.installation_blockers=[];app.events.poll();await app.flush();assert.equal(app.el("updates-blockers").children.length,0);
+test("pending SQL recovery is visible without blocking idle installation",async()=>{
+ const app=await page();app.view.installation_blockers=[];app.view.recovery_notes=["SQL backup ARGOSY_SITE (job nightly, operation fixture-operation) awaits completion verification. Staged files and recovery records are preserved across updates; resume the job afterward."];
+ app.events.poll();await app.flush();assert.equal(app.el("updates-blockers").children.length,0);
+ const list=app.el("updates-recovery-notes").children[1];assert.match(list.children[0].textContent,/ARGOSY_SITE.*fixture-operation.*preserved/);
+ assert.equal(app.el("updates-install-now").disabled,false);await app.el("updates-install-now").onclick();assert.equal(app.calls.at(-1).name,"install_update");
+ await app.el("updates-pending").onclick();assert.equal(app.calls.at(-1).name,"list_sql_pending");assert.match(app.el("updates-pending-output").textContent,/ARGOSY_SITE/);
+ assert.equal(app.calls.some(call=>/delete|discard|cancel/.test(call.name)),false);
+ app.view.installation_blockers=["backup job nightly is running: uploading"];app.events.poll();await app.flush();assert.match(app.el("updates-blockers").children[1].children[0].textContent,/nightly.*running/);
+ app.view.recovery_notes=[];app.events.poll();await app.flush();assert.equal(app.el("updates-recovery-notes").children.length,0);
 });

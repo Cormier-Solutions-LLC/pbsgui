@@ -64,6 +64,8 @@ struct Checkpoint {
     #[serde(default)]
     full_uploaded: bool,
     #[serde(default)]
+    recovery_full_required: bool,
+    #[serde(default)]
     fork: String,
     #[serde(default)]
     last_time: i64,
@@ -78,6 +80,9 @@ pub struct State {
     pub can_log: bool,
 }
 
+mod reconciliation;
+pub use reconciliation::reconcile;
+
 fn root() -> PathBuf {
     crate::config::config_dir().join("pending-sql")
 }
@@ -89,6 +94,22 @@ fn journal_path(connection: &str, database: &str) -> PathBuf {
 }
 fn checkpoint_path(connection: &str, database: &str) -> PathBuf {
     root().join(format!("{}.checkpoint.json", key(connection, database)))
+}
+/// A retained interrupted operation requires a new full even if its job switches
+/// from SQL staging to VDI. Missing legacy checkpoints do not force VDI fulls.
+pub(super) fn recovery_requires_full(connection: &str, database: &str) -> anyhow::Result<bool> {
+    Ok(load::<Checkpoint>(&checkpoint_path(connection, database))?
+        .is_some_and(|checkpoint| checkpoint.recovery_full_required))
+}
+pub(super) fn recovery_full_committed(connection: &str, database: &str) -> anyhow::Result<()> {
+    let path = checkpoint_path(connection, database);
+    if let Some(mut checkpoint) = load::<Checkpoint>(&path)? {
+        if checkpoint.recovery_full_required {
+            checkpoint.recovery_full_required = false;
+            save(&path, &checkpoint)?;
+        }
+    }
+    Ok(())
 }
 fn load<T: serde::de::DeserializeOwned>(path: &Path) -> anyhow::Result<Option<T>> {
     match std::fs::read(path) {
@@ -601,6 +622,11 @@ pub fn setup_commands(stage: &SqlStaging) -> String {
     text
 }
 
+fn activity_flag(count:Option<i32>)->anyhow::Result<bool> {
+    let count=count.context("SQL did not return operation activity; reconciliation cannot establish that the backup stopped")?;
+    ensure!(count>=0,"SQL returned invalid operation activity");
+    Ok(count>0)
+}
 async fn read_meta(client: &mut SqlClient, j: &Journal) -> anyhow::Result<(Option<Value>, bool)> {
     let operation = format!("PBSGui/{}", j.operation);
     let results = module(
@@ -614,12 +640,7 @@ async fn read_meta(client: &mut SqlClient, j: &Journal) -> anyhow::Result<(Optio
         ],
     )
     .await?;
-    let active = results
-        .get(2)
-        .and_then(|r| r.first())
-        .and_then(|r| r.get::<i32, _>("active_operations"))
-        .unwrap_or(0)
-        > 0;
+    let active = activity_flag(results.get(2).and_then(|rows|rows.first()).and_then(|row|row.get::<i32,_>("active_operations")))?;
     let Some(row) = results.first().and_then(|r| r.first()) else {
         return Ok((None, active));
     };
@@ -667,7 +688,7 @@ async fn complete_metadata(
         !active,
         "The previous SQL BACKUP operation is still running; no additional backup will be started"
     );
-    anyhow::bail!("Pending SQL operation {} has no exact completed history metadata. Its staging files were preserved and no new backup will be started. Reconcile this operation before resuming the log chain",j.operation)
+    anyhow::bail!("Pending SQL operation {} has no exact completed history metadata. Its staging files were preserved and no new backup will be started. Open SQL Servers > Refresh / repair metadata > Recover an interrupted backup to inspect and retain this operation before taking a fresh full backup",j.operation)
 }
 async fn issue(
     connection: &SqlConnection,
@@ -933,6 +954,7 @@ async fn finish(j: &Journal) -> anyhow::Result<()> {
         .map(|p| p.to_string_lossy().into_owned());
     if j.kind == SqlBackupType::Full {
         checkpoint.full_uploaded = true;
+        checkpoint.recovery_full_required = false;
         checkpoint.fork = j
             .meta
             .as_ref()

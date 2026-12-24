@@ -5,3 +5,19 @@ test("metadata repair previews and applies with temporary credentials then clear
 test("closing metadata repair clears secrets and plain HTTP never sends temporary credentials",async()=>{const app=page(()=>({}),true);app.el("sqlmr-mode").value="temporary";app.el("sqlmr-user").value="admin";app.el("sqlmr-password").value="secret";await app.submit();assert.equal(app.calls.length,0);assert.match(app.el("sqlmr-status").textContent,/HTTPS/);app.el("sqlmr-cancel").onclick();assert.equal(app.el("sqlmr-password").value,"");});
 
 test("pending metadata refresh uses the chosen login without provisioning or a new backup",async()=>{const app=page(()=>"ARGOSY_SITE: completion metadata refreshed; resume its job");await app.el("sqlmr-refresh").onclick();assert.equal(app.calls.length,1);assert.equal(app.calls[0].args.refreshPending,true);assert.equal(app.calls[0].args.confirmed,false);assert.equal(app.calls[0].args.provision,null);assert.match(app.el("sqlmr-status").textContent,/completion metadata refreshed/);assert.equal(app.el("sqlmr-apply").disabled,true);});
+
+
+test("interrupted recovery filters pending operations and requires preview plus explicit confirmation",async()=>{
+ const app=page(args=>args?.operation?(args.confirmed?"Retained operation; staging files untouched; next run full":{can_apply:true,preview_token:"review-one",database:"ARGOSY_SITE",operation:args.operation,source:"SQL02",file:{state:"missing"},archive_path:"retained/original.json",reason:"No completed history or active backup"}):[{connection_id:"other",operation:"unrelated",database:"Other"},{connection_id:"saved",operation:"old-one",database:"ARGOSY_SITE",source:"SQL02"}]);
+ await app.el("sqlmr-load-operations").onclick();assert.equal(app.el("sqlmr-operation").children.length,1);assert.equal(app.el("sqlmr-operation").value,"old-one");
+ await app.el("sqlmr-reconcile-apply").onclick();assert.equal(app.calls.length,1);
+ await app.el("sqlmr-inspect-operation").onclick();assert.equal(app.calls[1].args.confirmed,false);assert.equal(app.el("sqlmr-reconcile-apply").disabled,true);
+ app.el("sqlmr-reconcile-confirm").checked=true;app.el("sqlmr-reconcile-confirm").onchange();assert.equal(app.el("sqlmr-reconcile-apply").disabled,false);
+ await app.el("sqlmr-reconcile-apply").onclick();assert.equal(app.calls[2].args.previewToken,"review-one");assert.equal(app.calls[2].args.confirmed,true);assert.match(app.el("sqlmr-status").textContent,/staging files untouched/);assert.equal(app.el("sqlmr-reconcile-apply").disabled,true);
+});
+test("active or completed SQL backups never enable retaining the operation",async()=>{
+ for(const reason of ["SQL backup still active","Completed history exists; resume upload"]){const app=page(args=>args?.operation?{can_apply:false,operation:args.operation,reason,file:{state:"present"}}:[{connection_id:"saved",operation:"old",database:"ARGOSY_SITE"}]);await app.el("sqlmr-load-operations").onclick();await app.el("sqlmr-inspect-operation").onclick();app.el("sqlmr-reconcile-confirm").checked=true;await app.el("sqlmr-reconcile-apply").onclick();assert.equal(app.calls.length,2);assert.equal(app.el("sqlmr-reconcile-apply").disabled,true);assert.equal(app.el("sqlmr-status").textContent,reason);}
+});
+test("changing credentials invalidates an interrupted-operation preview",async()=>{
+ const app=page(args=>args?.operation?{can_apply:true,preview_token:"old",operation:args.operation,reason:"eligible",file:{state:"missing"}}:[{connection_id:"saved",operation:"old",database:"ARGOSY_SITE"}]);await app.el("sqlmr-load-operations").onclick();await app.el("sqlmr-inspect-operation").onclick();app.el("sqlmr-reconcile-confirm").checked=true;app.el("sqlmr-password").value="changed";app.el("sqlmr-password").oninput();await app.el("sqlmr-reconcile-apply").onclick();assert.equal(app.calls.length,2);assert.equal(app.el("sqlmr-reconcile-confirm").checked,false);
+});

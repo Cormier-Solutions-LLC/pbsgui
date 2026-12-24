@@ -223,14 +223,31 @@ async fn idle_installation_defers_until_active_work_has_released_the_engine() {
 }
 
 #[test]
-fn update_blockers_name_retained_sql_work_even_after_cancellation() {
+fn pending_sql_recovery_is_informational_and_idle_updates_are_allowed() {
     let pending = vec![
         json!({"database":"ARGOSY_SITE","job_id":"nightly","operation":"pending-one","completed":false,"uploaded":false}),
+        json!({"database":"ASPState","job_id":"nightly","operation":"pending-two","completed":true,"uploaded":false}),
     ];
-    let reasons = describe_blockers(&[], false, &pending);
-    assert_eq!(reasons.len(), 1);
-    assert!(reasons[0].contains("ARGOSY_SITE"));
-    assert!(reasons[0].contains("pending-one"));
-    assert!(reasons[0].contains("completion verification"));
-    assert!(describe_blockers(&[], false, &[]).is_empty());
+    assert!(describe_blockers(&[], false).is_empty());
+    let notes = describe_pending_recovery(&pending);
+    assert_eq!(notes.len(), 2);
+    assert!(
+        notes[0].contains("ARGOSY_SITE")
+            && notes[0].contains("pending-one")
+            && notes[0].contains("completion verification")
+    );
+    assert!(notes[1].contains("upload/confirmation"));
+    assert!(notes
+        .iter()
+        .all(|note| note.contains("preserved across updates") && note.contains("resume the job")));
+    let active = pbsgui_ipc::RunningJob {
+        job_id: "nightly".into(),
+        run_id: "running-one".into(),
+        started: 1,
+        fraction: 0.5,
+        message: "uploading".into(),
+    };
+    let blockers = describe_blockers(&[active], true);
+    assert_eq!(blockers.len(), 2);
+    assert!(blockers[0].contains("nightly") && blockers[1].contains("restore"));
 }

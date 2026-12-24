@@ -494,6 +494,7 @@ async fn reports_unavailable_engine_and_serves_bundled_ui_without_desktop_depend
         "/",
         "/transport.js",
         "/main.js",
+        "/sql-metadata-repair.js",
         "/styles.css",
         "/health/live",
     ] {
@@ -520,4 +521,11 @@ async fn temporary_metadata_repair_credentials_require_https() {
     let (config,key,_engine)=configuration();let app=router(config);let cookie=login(&app,&key).await;
     let result=app.oneshot(request("POST","/api/request",Some(&cookie),json!({"request":"repair_sql_metadata","connection_id":"saved","provision":{"auth":{"kind":"sql_login","username":"fixture"},"password":"fixture-secret"},"confirmed":false}))).await.unwrap();
     assert_eq!(result.status(),StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn interrupted_sql_reconciliation_requires_https() {
+ let (config,key,_engine)=configuration();let app=router(config);let cookie=login(&app,&key).await;
+ let result=app.oneshot(request("POST","/api/request",Some(&cookie),json!({"request":"reconcile_sql_pending","connection_id":"saved","operation":"fixture","confirmed":false}))).await.unwrap();
+ assert_eq!(result.status(),StatusCode::FORBIDDEN);
 }
