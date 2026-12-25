@@ -67,7 +67,7 @@
       "order": 5,
       "title": "Select Original or CS releases without version collisions",
       "branch": "codex/release-channels-original-installers",
-      "head_sha": "8bd4813ead3433f868401923ad2ca0d20b814c6a",
+      "head_sha": "6e9f1336524b3eb4f614848e6e1e8ade1e0912b9",
       "old_parent_sha": "b970e416b328195b82b2e62cc0346fcb691e6ee0",
       "status": "blocked_upstream_prerequisites",
       "reason": "Prepared on the fork. Upstream has no application updater or web settings foundation. Extract those as separately agreed feature contributions before proposing this channel patch; never submit the full fork diff.",
@@ -135,6 +135,21 @@
   ],
   "retired_ruleset_id": 30455730,
   "notification_state": {
-    "last_reported_event": null
-  }
+    "last_reported_event": "channels-ci-51684443723-failed-followup-51692540603"
+  },
+  "preparation_checks": [
+    {
+      "repo": "Cormier-Solutions-LLC/pbsgui",
+      "entry_order": 5,
+      "head_sha": "6e9f1336524b3eb4f614848e6e1e8ade1e0912b9",
+      "run_id": 51692540603,
+      "url": "https://github.com/Cormier-Solutions-LLC/pbsgui/actions/runs/51692540603",
+      "status": "in_progress",
+      "conclusion": null,
+      "previous_failure": {
+        "run_id": 51684443723,
+        "reason": "Release validator rejected the headless CI suffix; CI also staged the retired two-file layout. Fixed by explicit CI validation and the restored seven-file build."
+      }
+    }
+  ]
 }
