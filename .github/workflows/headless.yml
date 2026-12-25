@@ -69,7 +69,7 @@ jobs:
         if: runner.os == 'Windows' && github.repository != 'Cormier-Solutions-LLC/pbsgui'
         shell: pwsh
         run: ./scripts/build-server-core.ps1 -SkipBuild -Version $env:GITHUB_SHA
-      - name: Build selectable Windows installer
+      - name: Build Windows desktop and service packages
         if: runner.os == 'Windows'
         shell: pwsh
         env:
@@ -80,16 +80,25 @@ jobs:
           foreach ($binary in @('pbsgui-engine', 'pbsgui-web', 'pbsgui-config', 'pbsgui-cli')) {
             Copy-Item "target/release/$binary.exe" "src-tauri/binaries/$binary-x86_64-pc-windows-msvc.exe"
           }
-          ./.github/tools/node_modules/.bin/tauri build --config src-tauri/engine-sidecar.conf.json --config build-version.json --config src-tauri/webview-online.conf.json
-          if ($LASTEXITCODE -ne 0) { throw 'Selectable installer build failed.' }
-          ./scripts/Test-NsisPayload.ps1
           $short=$env:GITHUB_SHA.Substring(0,7)
           $base=(Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
-          ./scripts/Export-WindowsInstaller.ps1 -Version "$base-headless.$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT-g$short" -Variant Online
-          if ($env:GITHUB_REPOSITORY -ne 'Cormier-Solutions-LLC/pbsgui') {
+          $packageVersion="$base-headless.$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT-g$short"
+          if ($env:GITHUB_REPOSITORY -eq 'Cormier-Solutions-LLC/pbsgui') {
+            ./.github/tools/node_modules/.bin/tauri build --config src-tauri/engine-sidecar.conf.json --config build-version.json
+            if ($LASTEXITCODE -ne 0) { throw 'Offline installer build failed.' }
+            ./scripts/Export-WindowsInstaller.ps1 -Version $packageVersion -Variant Offline
+          }
+          ./.github/tools/node_modules/.bin/tauri build --config src-tauri/engine-sidecar.conf.json --config build-version.json --config src-tauri/webview-online.conf.json
+          if ($LASTEXITCODE -ne 0) { throw 'Online installer build failed.' }
+          ./scripts/Test-NsisPayload.ps1
+          ./scripts/Export-WindowsInstaller.ps1 -Version $packageVersion -Variant Online
+          if ($env:GITHUB_REPOSITORY -eq 'Cormier-Solutions-LLC/pbsgui') {
+            ./scripts/build-server-core.ps1 -SkipBuild -IncludeDesktop -Version "v$packageVersion"
+          } else {
             ./scripts/build-server-core.ps1 -SkipBuild -IncludeDesktop -Version $env:GITHUB_SHA
           }
-          ./scripts/build-service.ps1 -SkipBuild -SkipArchive:($env:GITHUB_REPOSITORY -eq 'Cormier-Solutions-LLC/pbsgui') -Version "$base-headless.$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT-g$short"
+          $serviceVersion=if ($env:GITHUB_REPOSITORY -eq 'Cormier-Solutions-LLC/pbsgui') { "v$packageVersion" } else { $packageVersion }
+          ./scripts/build-service.ps1 -SkipBuild -Version $serviceVersion
       - name: Test native Windows package lifecycle and HTTPS
         if: runner.os == 'Windows' && github.repository != 'Cormier-Solutions-LLC/pbsgui'
         shell: pwsh
@@ -104,7 +113,7 @@ jobs:
         run: |
           $short=$env:GITHUB_SHA.Substring(0,7)
           $base=(Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
-          ./scripts/Test-CsRelease.ps1 -Version "$base-headless.$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT-g$short"
+          ./scripts/Test-CsRelease.ps1 -Version "$base-headless.$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT-g$short" -CiBuild
       - name: Upload operational reports
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

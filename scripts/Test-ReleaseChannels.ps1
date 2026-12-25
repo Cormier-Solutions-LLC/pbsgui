@@ -27,4 +27,17 @@ Remove-Item -LiteralPath $wrong
 [IO.File]::WriteAllBytes((Join-Path $fixture $names[3]),[byte[]](9,8,7))
 Expect-Failure {& $validate -Version $version -DistributionDirectory $fixture -ArtifactsOnly}
 Expect-Failure {& $validate -Version '0.4.0' -DistributionDirectory $fixture -ArtifactsOnly}
+Expect-Failure {& $validate -Version $version -DistributionDirectory $fixture -ArtifactsOnly -CiBuild}
+$ciVersion="$version-headless.12345.1-gabcdef0"
+$ciFixture=Join-Path $fixture 'ci'
+New-Item -ItemType Directory -Path $ciFixture -Force | Out-Null
+$ciNames=@("pbsgui_${ciVersion}_x64-setup.exe","pbsgui_${ciVersion}_x64-setup-online.exe","pbsgui-service_${ciVersion}_x64-setup.exe","pbsgui-windows-v$ciVersion-windows-x64.zip","pbsgui-service-v$ciVersion-windows-x64.zip")
+foreach($name in $ciNames){[IO.File]::WriteAllBytes((Join-Path $ciFixture $name),[byte[]](0,1,2,3,4,5))}
+foreach($name in $ciNames | Where-Object {$_ -like '*.zip'}){
+    $hash=(Get-FileHash -LiteralPath (Join-Path $ciFixture $name) -Algorithm SHA256).Hash.ToLowerInvariant()
+    "$hash  $name" | Set-Content -LiteralPath (Join-Path $ciFixture "$name.sha256") -Encoding ascii
+}
+& $validate -Version $ciVersion -DistributionDirectory $ciFixture -ArtifactsOnly -CiBuild
+Expect-Failure {& $validate -Version $ciVersion -DistributionDirectory $ciFixture -ArtifactsOnly}
 Write-Output 'PASS missing offline asset, conflicting source name, corrupt archive and unqualified CS version rejection.'
+Write-Output 'PASS complete CI package layout and explicit CI/release version separation.'

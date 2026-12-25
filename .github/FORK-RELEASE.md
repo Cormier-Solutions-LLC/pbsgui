@@ -25,6 +25,9 @@ checksums to filenames, and compares GitHub asset digests to the local files.
 Both desktop installers and both ZIPs undergo native package lifecycle checks.
 `Test-ReleaseChannels.ps1` separately checks synthetic layout, missing assets,
 conflicting names and corrupt checksums without installing software.
+The headless CI workflow builds the same seven-file layout with a unique
+`-headless.<run>.<attempt>-g<commit>` suffix. Its validator requires `-CiBuild`;
+ordinary release validation continues to require a plain `0.4.0-cs.rc.N` version.
 
 The Original release channel is the default in new settings, while existing CS
 selections are preserved. Channel selection, cross-channel version handling and

@@ -1,12 +1,14 @@
 #requires -Version 7.0
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidatePattern('^0\.4\.0-cs\.rc\.[1-9][0-9]*$')][string]$Version,
+    [Parameter(Mandatory)][ValidatePattern('^0\.4\.0-cs\.rc\.[1-9][0-9]*(?:-headless\.[1-9][0-9]*\.[1-9][0-9]*-g[a-f0-9]{7})?$')][string]$Version,
     [string]$DistributionDirectory,
-    [switch]$ArtifactsOnly
+    [switch]$ArtifactsOnly,
+    [switch]$CiBuild
 )
 # Validate the original installer downloads and separate CS deployment packages.
 $ErrorActionPreference='Stop'
+if ($CiBuild.IsPresent -ne ($Version -match '-headless\.')) { throw 'CI package versions require -CiBuild; release validation requires a plain 0.4.0-cs.rc.N version.' }
 $repo=Split-Path $PSScriptRoot -Parent
 $dist=if($DistributionDirectory){[IO.Path]::GetFullPath($DistributionDirectory)}else{Join-Path $repo 'dist'}
 $offline=Join-Path $dist "pbsgui_${Version}_x64-setup.exe"
