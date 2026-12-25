@@ -371,3 +371,16 @@ fn a_cancellable_or_pausing_job_still_blocks_installation() {
     }
     assert!(describe_blockers(&[], false).is_empty());
 }
+
+#[test]
+fn timestamp_versions_preserve_public_tags_and_order() {
+    let now = "2028.02.29-23-59-59";
+    assert_eq!(version(now), version("2028.6023.5959"));
+    assert!(version(now) > version("2028.02.29-23-59-58"));
+    assert!(version(now) < version("2028.03.01-00-00-00"));
+    assert!(version("2027.02.29-23-59-59").is_none());
+    assert_eq!(
+        release_tag("2028.02.29-23-59-59 (hash)"),
+        Some(format!("v{now}"))
+    );
+}

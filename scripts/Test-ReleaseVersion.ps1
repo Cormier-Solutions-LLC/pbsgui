@@ -27,3 +27,11 @@ Write-Host 'Release version stamping updated all workspace packages and remained
 $ui=[IO.File]::ReadAllText((Join-Path $fixture 'ui/index.html'))
 foreach($match in [regex]::Matches($ui,'(?:src|href)="[A-Za-z0-9./_-]+\.(?:js|css)([^"]*)"')){if($match.Groups[1].Value -ne '?v=0.4.0-cs.rc.999'){throw 'UI asset cache key did not match the release.'}}
 Write-Host 'Shared UI asset URLs carry the stamped release version.'
+
+& "$PSScriptRoot/Set-ReleaseVersion.ps1" -RepositoryRoot $fixture -Version v2028.02.29-23-59-59
+if ((Get-Content (Join-Path $fixture 'src-tauri/tauri.conf.json') -Raw | ConvertFrom-Json).version -ne '2028.6023.5959') {
+    throw 'Timestamp was not converted to a valid Tauri package version.'
+}
+if (![IO.File]::ReadAllText((Join-Path $fixture 'ui/index.html')).Contains('?v=2028.02.29-23-59-59')) {
+    throw 'Public version lost timestamp precision.'
+}

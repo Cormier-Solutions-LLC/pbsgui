@@ -4,6 +4,11 @@ $ErrorActionPreference='Stop'
 $releaseVersion=$Version -replace '^v',''
 if ($releaseVersion -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$') {throw 'Enter a semantic release version, for example 0.4.0-cs.rc.20.'}
 if($releaseVersion -match '-cs\.' -and $releaseVersion -notmatch '^0\.4\.0-cs\.rc\.[1-9][0-9]*$'){throw 'Release candidates use 0.4.0-cs.rc.N with one whole-number counter.'}
+$displayVersion=$releaseVersion
+if ($releaseVersion -match '^\d{4}\.\d{2}\.\d{2}(-\d{2}){3}$') {
+    $utc=[DateTime]::ParseExact($releaseVersion,'yyyy.MM.dd-HH-mm-ss',[Globalization.CultureInfo]::InvariantCulture)
+    $releaseVersion='{0}.{1}.{2}' -f $utc.Year,($utc.DayOfYear*100+$utc.Hour),($utc.Minute*100+$utc.Second)
+}
 $utf8=[Text.UTF8Encoding]::new($false)
 $manifestPath=Join-Path $RepositoryRoot 'Cargo.toml'
 $lockPath=Join-Path $RepositoryRoot 'Cargo.lock'
@@ -33,7 +38,7 @@ $tauri=[regex]::Replace($tauri,'("version"\s*:\s*")[^"]*"+',{param($m) $m.Groups
 [IO.File]::WriteAllText($tauriPath,$tauri,$utf8)
 $uiPath=Join-Path $RepositoryRoot 'ui/index.html'
 $ui=[IO.File]::ReadAllText($uiPath)
-$ui=[regex]::Replace($ui,'((?:src|href)="[A-Za-z0-9./_-]+\.(?:js|css))(?:\?v=[^"]*)?("+)',{param($m) $m.Groups[1].Value+'?v='+$releaseVersion+$m.Groups[2].Value})
-$ui=[regex]::Replace($ui,'(<meta name="pbsgui-ui-version" content=")[^"]*("+)',{param($m) $m.Groups[1].Value+$releaseVersion+$m.Groups[2].Value})
+$ui=[regex]::Replace($ui,'((?:src|href)="[A-Za-z0-9./_-]+\.(?:js|css))(?:\?v=[^"]*)?("+)',{param($m) $m.Groups[1].Value+'?v='+$displayVersion+$m.Groups[2].Value})
+$ui=[regex]::Replace($ui,'(<meta name="pbsgui-ui-version" content=")[^"]*("+)',{param($m) $m.Groups[1].Value+$displayVersion+$m.Groups[2].Value})
 [IO.File]::WriteAllText($uiPath,$ui,$utf8)
-Write-Host "PBSGui package version: $releaseVersion ($($names.Count) workspace packages)."
+Write-Host "PBSGui package version: $displayVersion ($($names.Count) workspace packages)."

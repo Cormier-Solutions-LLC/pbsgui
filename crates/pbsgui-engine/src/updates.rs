@@ -83,7 +83,39 @@ fn bind_source(state: &mut State, repository: &str) {
     }
 }
 fn version(value: &str) -> Option<semver::Version> {
-    semver::Version::parse(value.split_whitespace().next()?.trim_start_matches('v')).ok()
+    let text = value.split_whitespace().next()?;
+    let text = text.strip_prefix('v').unwrap_or(text);
+    if text.len() == 19 && text.as_bytes()[10] == b'-' && text.as_bytes()[13] == b'-' {
+        let bytes = text.as_bytes();
+        if bytes[4] != b'.' || bytes[7] != b'.' || bytes[16] != b'-' {
+            return None;
+        }
+        let mut fields = text.split(['.', '-']);
+        let mut field = || fields.next()?.parse::<u64>().ok();
+        let (year, month, day) = (field()?, field()?, field()?);
+        let (hour, minute, second) = (field()?, field()?, field()?);
+        let date = Date::new(
+            year.try_into().ok()?,
+            month.try_into().ok()?,
+            day.try_into().ok()?,
+        )
+        .ok()?;
+        if hour > 23 || minute > 59 || second > 59 {
+            return None;
+        }
+        // Match the three numeric Tauri components, but never use this key as an asset name.
+        return Some(semver::Version::new(
+            year,
+            date.day_of_year() as u64 * 100 + hour,
+            minute * 100 + second,
+        ));
+    }
+    semver::Version::parse(text).ok()
+}
+fn release_tag(value: &str) -> Option<String> {
+    version(value)?;
+    let text = value.split_whitespace().next()?;
+    Some(format!("v{}", text.strip_prefix('v').unwrap_or(text)))
 }
 fn directory() -> PathBuf {
     crate::config::config_dir().join("updates")
@@ -779,7 +811,7 @@ pub fn status() -> anyhow::Result<Value> {
         &state.message
     };
     Ok(
-        json!({"repository":format!("https://github.com/{}",settings.repository),"current_version":current(),"current_changelog":version(current()).map(|v|format!("https://github.com/{}/releases/tag/v{v}",settings.repository)),"settings":settings,
+        json!({"repository":format!("https://github.com/{}",settings.repository),"current_version":current(),"current_changelog":release_tag(current()).map(|v|format!("https://github.com/{}/releases/tag/{v}",settings.repository)),"settings":settings,
         "server_time":Timestamp::now().to_zoned_datetime(TimeZone::system()).to_string(),"available":state.available,
         "checked_at":state.checked_at,"downloaded":state.downloaded_sha256.is_some(),"installing":state.installing,
         "message":message,"installation_blockers":blockers,"recovery_notes":recovery_notes,"can_install":support.is_ok(),"installation_note":support.err().map(|e|e.to_string())}),

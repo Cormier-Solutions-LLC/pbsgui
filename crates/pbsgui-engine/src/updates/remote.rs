@@ -368,11 +368,8 @@ async fn package() -> anyhow::Result<(PathBuf, String, String)> {
     let _operation = OPERATIONS.lock().await;
     let mut settings = load::<UpdateSettings>(SETTINGS)?;
     settings.include_prereleases = true;
-    let tag = format!(
-        "v{}",
-        version(current())
-            .context("Remote installation requires a published controller release")?
-    );
+    let tag = release_tag(current())
+        .context("Remote installation requires a published controller release")?;
     let metadata: Value = serde_json::from_slice(
         &bytes(
             &format!(

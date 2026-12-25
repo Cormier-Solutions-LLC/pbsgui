@@ -115,7 +115,7 @@ pub async fn install(source: &str, tag: &str) -> anyhow::Result<Value> {
     let repository = repository(source)?;
     let target = version(tag).context("Invalid controller release")?;
     ensure!(
-        tag == format!("v{target}") && version(current()).is_some_and(|v| target > v),
+        Some(tag) == release_tag(tag).as_deref() && version(current()).is_some_and(|v| target > v),
         "Relay updates require a newer exact release tag"
     );
     install_directory()?; // Validate Windows service ownership before downloading.
@@ -242,7 +242,7 @@ pub async fn run() {
                     "Downloading and installing the controller version; waiting for reconnection"
                         .into();
             }
-            let tag = format!("v{}", version(current()).unwrap());
+            let tag = release_tag(current()).unwrap();
             let result = match crate::relay::server::global() {
                 Some(server) => {
                     server

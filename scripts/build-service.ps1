@@ -7,6 +7,12 @@ Push-Location $repo
 try {
     $versionName=$Version.TrimStart('v')
     $numeric=($versionName -split '-')[0]
+    $revision=0
+    if ($versionName -match '^\d{4}\.\d{2}\.\d{2}(-\d{2}){3}$') {
+        $date=[DateTime]::ParseExact($versionName,'yyyy.MM.dd-HH-mm-ss',[Globalization.CultureInfo]::InvariantCulture)
+        $numeric='{0}.{1}.{2}' -f $date.Year,($date.Month*100+$date.Day),($date.Hour*100+$date.Minute)
+        $revision=$date.Second
+    }
     if(-not $SkipInstaller -and $numeric -notmatch '^\d+\.\d+\.\d+$'){throw 'A service installer requires a numeric semantic version with an optional suffix'}
     if (-not $SkipBuild) {
         $oldRustFlags=$env:RUSTFLAGS;$oldBuild=$env:PBSGUI_BUILD;$oldVersion=$env:PBSGUI_VERSION
@@ -41,8 +47,7 @@ try {
         if(-not $MakeNsis -or -not (Test-Path -LiteralPath $MakeNsis)){throw 'NSIS was not found. Build the main installer first, or pass -MakeNsis.'}
         $output=Join-Path $repo "dist/pbsgui-service_${versionName}_x64-setup.exe"
         if(Test-Path -LiteralPath $output){throw 'Refusing to overwrite a versioned service installer'}
-        $numeric=($versionName -split '-')[0]
-        $compilerArguments=@("/DPAYLOAD=$stage","/DOUTFILE=$output","/DFULLVERSION=$versionName","/DPRODUCTVERSION=$numeric.0")
+        $compilerArguments=@("/DPAYLOAD=$stage","/DOUTFILE=$output","/DFULLVERSION=$versionName","/DPRODUCTVERSION=$numeric.$revision")
         $signScript=Join-Path $repo 'src-tauri/sign-windows.ps1'
         if($env:SIGNING_ENABLED -eq 'true'){$compilerArguments+=('/DUNINSTALLER_SIGN=powershell.exe -NoProfile -ExecutionPolicy Bypass -File "'+$signScript+'" "%1"')}
         & $MakeNsis @compilerArguments (Join-Path $repo 'src-tauri/service-installer.nsi')
