@@ -135,7 +135,7 @@
   ],
   "retired_ruleset_id": 30455730,
   "notification_state": {
-    "last_reported_event": "channels-ci-51684443723-failed-followup-51692540603"
+    "last_reported_event": "channels-ci-51692540603-success"
   },
   "preparation_checks": [
     {
@@ -144,8 +144,8 @@
       "head_sha": "6e9f1336524b3eb4f614848e6e1e8ade1e0912b9",
       "run_id": 51692540603,
       "url": "https://github.com/Cormier-Solutions-LLC/pbsgui/actions/runs/51692540603",
-      "status": "in_progress",
-      "conclusion": null,
+      "status": "completed",
+      "conclusion": "success",
       "previous_failure": {
         "run_id": 51684443723,
         "reason": "Release validator rejected the headless CI suffix; CI also staged the retired two-file layout. Fixed by explicit CI validation and the restored seven-file build."
