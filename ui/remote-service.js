@@ -1,4 +1,4 @@
-// Administrator-only service bootstrap; a conditional diagnostics step never performs mutations.
+// Administrator-only service bootstrap and manual enrollment.
 (()=>{
  "use strict";
  const $=id=>document.getElementById(id),invoke=(...args)=>window.pbsgui.invoke(...args);
@@ -16,12 +16,20 @@
   {code:'DEPLOY_REVIEW_EXPIRED',match:/review (?:expired|has expired)|changed or expired|start again|start a new access review/i,title:'Access review expired or changed',guide:'Return to Server and credentials and run a fresh verification. The previous review cannot authorize an installation.',commands:[]},
  ];
  const fallback={code:'DEPLOY_PREFLIGHT_FAILED',title:'Access verification failed',guide:'Review the reported error and target configuration. Correct the issue using your approved local administration process, then retry the read-only access check. Installation has not started.',commands:[]};
- const alternate=(method,isUpgrade)=>({code:'LOCAL_INSTALLATION',title:method==='managed'?'Install through your approved management platform':'Install locally or through an existing administrator session',guide:isUpgrade?'No WinRM connection is required. Ensure jobs and transfers are idle; obtain the verified service installer matching this controller version and run the supported local upgrade on the existing relay. Preserve the service enrollment, configuration, keys and staging data. Refresh Relay agents and verify that the original relay reconnects at the expected version. Do not create a new enrollment.':'No WinRM credentials or connection attempt are required. In Relay agents as Admin, create a unique service enrollment and download the private enrollment file. Obtain the checksum-verified service-only installer matching this controller release. Run it elevated on the designated SQL host or use your existing approved deployment platform. Review and compare the controller fingerprint during enrollment. Delete the private enrollment download after pairing; refresh Relay agents and verify the connection. For an existing relay, follow the documented local upgrade procedure without replacing enrollment or staged backups.',commands:[]});
+ const alternate=(method,isUpgrade)=>({
+  code:'LOCAL_INSTALLATION',
+  title:method==='managed'?'Install through your approved management platform':'Install locally or through an existing administrator session',
+  guide:isUpgrade
+   ?'Wait for jobs and transfers to finish, then run the service installer on the existing relay. Refresh Relay agents and verify it reconnects at the expected version. Do not create a new enrollment.'
+   :'Run the service installer as an administrator on the SQL host and select the enrollment JSON. Compare the displayed fingerprint with the controller before accepting it. Refresh Relay agents to verify the connection, then delete the downloaded JSON.',
+  commands:[]
+ });
  function diagnosticScript(d){
   if(!d?.commands.length)return '';
   return ['# PBSGui local read-only diagnostics','# Version: 1.0.0 (RC36) | Updated: 2026-12-25','# Windows PowerShell 5.1+; run on the indicated authorized host.','# Output: console; no credentials, persistent files, policy or service changes.','[CmdletBinding()]','param()','Set-StrictMode -Version Latest',"$ErrorActionPreference = 'Stop'",'try {',...d.commands.flatMap(c=>['    '+c,...(/^(?:icacls\.exe|winrm |whoami\.exe)/.test(c)?["    if ($LASTEXITCODE -ne 0) { throw ('Native diagnostic failed (exit {0}).' -f $LASTEXITCODE) }"]:[])]),"    Write-Output '[INFO] Diagnostic collection completed. Review the output before making any changes.'",'    exit 0','} catch {','    Write-Error -ErrorAction Continue $_.Exception.Message','    exit 1','}'].join('\r\n')+'\r\n';
  }
  let step=0,review=null,busy=false,operation=null,timer=null,epoch=0,polling=false,upgradeAgent=null,diagnostic=null,failedStep=0;
+ let handoffReady=false, handoffCreated=false;
  window.addEventListener('DOMContentLoaded',()=>{
   const form=document.createElement('form');form.id='remote-service-form';form.noValidate=true;form.className='hidden';
   form.innerHTML=`<h2 id="remote-heading">Install a remote backup service</h2>
@@ -35,12 +43,25 @@
     <label>Password<input id="remote-password" type="password" autocomplete="off"></label>
     <p class="help muted">HTTPS validates the server certificate. Kerberos requires the DNS name and domain trust. For self-signed certificates, use a trusted CA or the manual enrollment path with fingerprint verification. PBSGui does not change TrustedHosts, UAC, remoting or firewall policies.</p></div>
    </section>
-   <section id="remote-step-3" class="hidden"><h3>2. Diagnostics and remediation</h3>
+   <section id="remote-step-3" class="hidden"><h3 id="remote-diagnostic-heading">2. Diagnostics and remediation</h3>
     <p id="remote-diagnostic-target" class="muted"></p><h4 id="remote-diagnostic-title"></h4><p id="remote-diagnostic-code" class="muted"></p>
     <p id="remote-diagnostic-guide"></p><p id="remote-diagnostic-original" role="alert"></p>
     <div id="remote-script-tools" class="hidden"><label>Local diagnostic script<textarea id="remote-diagnostic-script" readonly rows="10"></textarea></label>
     <button id="remote-copy-script" type="button">Copy script</button> <button id="remote-download-script" type="button">Download script</button><p id="remote-script-status" role="status"></p></div>
-    <p id="remote-handoff-note" class="hidden">Nothing has been installed by this wizard.</p><button id="remote-change-method" type="button">Change connection method</button>
+    <div id="remote-handoff" class="hidden">
+     <p><a id="remote-service-installer" class="hidden" target="_blank" rel="noopener">Download service-only installer</a></p>
+     <p id="remote-handoff-status" role="status"></p>
+     <button id="remote-handoff-retry" class="hidden" type="button">Retry loading setup</button>
+     <fieldset id="remote-handoff-enrollment">
+      <legend>Private service enrollment</legend>
+      <label>Service name<input id="remote-handoff-name" required maxlength="64" pattern="[A-Za-z0-9-]+"></label>
+      <label>Controller address reachable from the SQL host<input id="remote-handoff-controller" required placeholder="backup-manager:8317"></label>
+      <label class="check"><input id="remote-handoff-confirm" type="checkbox" role="switch"> Create a private enrollment for this service.</label>
+      <button id="remote-handoff-create" class="primary" type="submit">Create enrollment JSON</button>
+     </fieldset>
+     <p id="remote-handoff-download"></p>
+    </div>
+    <button id="remote-change-method" type="button">Change connection method</button>
    </section>
    <section id="remote-step-1" class="hidden"><h3 id="remote-options-heading">2. Verify access and select options</h3><div id="remote-access"></div>
     <label>Relay name<input id="remote-name" maxlength="64"></label>
@@ -56,7 +77,7 @@
     <p id="remote-progress" role="status" aria-live="polite"></p><p id="remote-process-description">The installer transfers a checksum-verified package matching this controller, enrolls the service, then checks its connection. No SQL login, backup job, certificate trust or firewall setting is changed. Installation continues if this dialog is closed. After reloading the page, open Tasks to review its progress.</p>
    </section><p id="remote-error" role="alert"></p>`;
   $('services-view').append(form);
-  const record=window.FormDialogs.register(form,{title:'Remote backup service',onClose:()=>{$('remote-password').value='';if(!operation){review=null;diagnostic=null;step=0;}epoch++;}});
+  const record=window.FormDialogs.register(form,{title:'Remote backup service',onClose:()=>{$('remote-password').value='';resetHandoff();if(!operation){review=null;diagnostic=null;step=0;}epoch++;}});
   record.dialog.classList.add('settings-editor');
   const footer=document.createElement('footer');footer.className='settings-editor-footer';
   footer.innerHTML='<button id="remote-back" type="button">Back</button><button id="remote-close" type="button">Cancel</button><button id="remote-next" type="button" class="primary">Verify access</button><button id="remote-install" type="button" class="primary">Install service</button><button id="remote-another" type="button">Install on another server</button>';
@@ -65,6 +86,65 @@
   function error(text){$('remote-error').textContent=text||'';}
   const method=()=>$('remote-transport').value;
   const handoff=()=>['manual','managed'].includes(method());
+  const onHandoff=()=>step===3&&diagnostic?.code==='LOCAL_INSTALLATION';
+  function resetHandoff() {
+   handoffReady=false;
+   handoffCreated=false;
+   $('remote-handoff-confirm').checked=false;
+   $('remote-handoff-download').replaceChildren();
+  }
+  async function loadHandoff() {
+   busy=true;
+   handoffReady=false;
+   const generation=epoch;
+   const status=$('remote-handoff-status'),retry=$('remote-handoff-retry');
+   status.textContent='Loading controller setup…';
+   retry.classList.add('hidden');
+   state();
+   try {
+    const setup=await invoke('get_backup_service_setup');
+    if(generation!==epoch||!role())return;
+    const hasInstaller=window.BackupServices.showInstaller($('remote-service-installer'), setup.build);
+    const controller=$('remote-handoff-controller');
+    if(!controller.value)controller.value=window.BackupServices.controllerAddress(setup.port);
+    handoffReady=true;
+    status.textContent=hasInstaller?'':'A service installer is unavailable for this controller build.';
+   } catch(e) {
+    if(generation!==epoch||!role())return;
+    status.textContent=e?.message||String(e);
+    retry.classList.remove('hidden');
+    await window.BackupServices.showControllerInstaller($('remote-service-installer'));
+   } finally {
+    busy=false;
+    state();
+   }
+  }
+  async function createHandoffEnrollment() {
+   if(!onHandoff()||busy||!role()||upgradeAgent||!handoffReady||handoffCreated)return;
+   const name=$('remote-handoff-name'),controller=$('remote-handoff-controller');
+   if(!name.reportValidity()||!controller.reportValidity())return;
+   const generation=epoch;
+   busy=true;
+   const status=$('remote-handoff-status');
+   status.textContent='Creating enrollment…';
+   state();
+   try {
+    const link=await window.BackupServices.enroll({
+     name:name.value.trim(), controller:controller.value.trim(), confirmed:$('remote-handoff-confirm').checked
+    });
+    if(generation!==epoch||!role())return;
+    if(!link){status.textContent='An enrollment is already in progress.';return;}
+    $('remote-handoff-download').replaceChildren(link);
+    $('remote-handoff-confirm').checked=false;
+    handoffCreated=true;
+    status.textContent='Enrollment created. Keep the JSON private.';
+   } catch(e) {
+    if(generation===epoch)status.textContent=e?.message||String(e);
+   } finally {
+    busy=false;
+    state();
+   }
+  }
   function showDiagnostic(d,message=''){
    diagnostic=d;step=3;
    $('remote-diagnostic-target').textContent='Target: '+$('remote-server').value.trim();
@@ -74,7 +154,6 @@
    $('remote-diagnostic-original').textContent=message;
    $('remote-diagnostic-script').value=diagnosticScript(d);
    $('remote-script-tools').classList.toggle('hidden',!$('remote-diagnostic-script').value);
-   $('remote-handoff-note').classList.toggle('hidden',d.code!=='LOCAL_INSTALLATION');
    $('remote-script-status').textContent='';
   }
   function state(){
@@ -87,15 +166,22 @@
    $('remote-path').disabled=!!upgradeAgent;$('remote-staging-access').classList.toggle('hidden',!!upgradeAgent);
 
    $('remote-winrm-fields').classList.toggle('hidden',handoff());
+   const local=onHandoff();
+   $('remote-handoff').classList.toggle('hidden',!local);
+   $('remote-diagnostic-code').classList.toggle('hidden',local);
+   $('remote-diagnostic-heading').textContent=local?'2. Manual installation':'2. Diagnostics and remediation';
+   $('remote-indicator-3').textContent=$('remote-diagnostic-heading').textContent;
+   $('remote-handoff-enrollment').classList.toggle('hidden',!!upgradeAgent);
+   $('remote-handoff-enrollment').disabled=busy||!handoffReady||handoffCreated||!!upgradeAgent;
    for(let i=0;i<4;i++)$('remote-step-'+i).classList.toggle('hidden',step!==i);
    $('remote-indicator-3').classList.toggle('hidden',!diagnostic);
    const offset=diagnostic?1:0;
    $('remote-indicator-1').textContent=(2+offset)+'. Access and options';$('remote-options-heading').textContent=(2+offset)+'. Verify access and select options';
    $('remote-indicator-2').textContent=(3+offset)+'. Confirm and install';$('remote-confirm-heading').textContent=(3+offset)+'. Confirm and install';
    for(let i=0;i<4;i++){const tab=$('remote-indicator-'+i);tab.disabled=busy||!!operation||(i===3?!diagnostic||step!==3:step===3?i!==0&&i!==failedStep:i>step);tab.setAttribute('aria-current',i===step?'step':'false');}
-   $('remote-step-title').textContent=['Server and credentials','Access and options','Confirm and install','Diagnostics and remediation'][step];
+   $('remote-step-title').textContent=['Server and credentials','Access and options','Confirm and install',local?'Manual installation':'Diagnostics and remediation'][step];
    $('remote-back').hidden=step===0||!!operation;$('remote-back').disabled=busy;
-   $('remote-next').hidden=step===2||(step===3&&handoff());$('remote-next').textContent=step===0?(handoff()?'Show installation instructions':'Verify access'):step===3?'Retry verification':'Review installation';$('remote-next').disabled=busy;
+   $('remote-next').hidden=step===2||(step===3&&handoff());$('remote-next').textContent=step===0?(handoff()?'Open manual installation':'Verify access'):step===3?'Retry verification':'Review installation';$('remote-next').disabled=busy;
    $('remote-install').hidden=step!==2||!!operation;$('remote-install').disabled=busy||!$('remote-confirm').checked||!review;
    $('remote-confirm-label').classList.toggle('hidden',!!operation);$('remote-another').hidden=!operation||!operation.done;
    $('remote-close').textContent=operation?'Close':'Cancel';
@@ -117,7 +203,14 @@
    if(step===3&&handoff())return;
    if(step===0&&handoff()){
     if(!$('remote-server').value.trim()){error('Enter the designated server DNS name.');return;}
-    $('remote-password').value='';review=null;failedStep=0;showDiagnostic(alternate(method(),!!upgradeAgent));state();return;
+    $('remote-password').value='';review=null;failedStep=0;
+    resetHandoff();
+    const targetName=$('remote-server').value.trim().split('.')[0];
+    $('remote-handoff-name').value=/^[A-Za-z0-9-]{1,64}$/.test(targetName)?targetName:'';
+    $('remote-handoff-controller').value='';
+    showDiagnostic(alternate(method(),!!upgradeAgent));
+    await loadHandoff();
+    return;
    }
    const attempt=step===3?failedStep:step;
    const t=target();if(!t.server||!t.credentials.username||!t.credentials.password){step=0;error('Enter the server and one-time Windows credentials.');state();return;}
@@ -163,15 +256,16 @@
   for(let i=0;i<4;i++)$('remote-indicator-'+i).onclick=()=>{if(!busy&&!operation&&!$('remote-indicator-'+i).disabled){step=i;$('remote-confirm').checked=false;state();}};
   $('remote-close').onclick=()=>window.FormDialogs.close(form.id);$('remote-transport').onchange=()=>{$('remote-port').value=method()==='kerberos'?'5985':'5986';review=null;diagnostic=null;$('remote-confirm').checked=false;if(handoff())$('remote-password').value='';state();};
   $('remote-change-method').onclick=()=>{if(busy||operation)return;step=0;review=null;diagnostic=null;$('remote-confirm').checked=false;state();};
+  $('remote-handoff-retry').onclick=()=>{if(onHandoff()&&!busy&&role())return loadHandoff();};
   $('remote-copy-script').onclick=async()=>{const script=$('remote-diagnostic-script').value;if(!script)return;try{await navigator.clipboard.writeText(script);$('remote-script-status').textContent='Copied.';}catch{ $('remote-diagnostic-script').select();$('remote-script-status').textContent='Select and copy the script manually.';}};
   $('remote-download-script').onclick=()=>{const script=$('remote-diagnostic-script').value;if(!script||!diagnostic)return;const href=URL.createObjectURL(new Blob([script],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=href;a.download='PBSGui-'+diagnostic.code+'.ps1';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),1000);};
 
   for(const id of ['remote-server','remote-user','remote-password','remote-port'])$(id).oninput=()=>{review=null;diagnostic=null;$('remote-confirm').checked=false;state();};
   $('remote-another').onclick=()=>{operation=null;review=null;diagnostic=null;upgradeAgent=null;step=0;$('remote-password').value='';$('remote-confirm').checked=false;state();};
-  form.onsubmit=e=>{e.preventDefault();if(step!==2)next();else install();};
+  form.onsubmit=e=>{e.preventDefault();if(onHandoff())return createHandoffEnrollment();if(step!==2)return next();return install();};
   const permission=()=>{$('services-remote').classList.toggle('hidden',!role());};
   window.pbsgui.ready.then(()=>{permission();});
-  window.addEventListener('pbsgui-signed-in',()=>{epoch++;$('remote-password').value='';review=null;diagnostic=null;permission();if(!role())window.FormDialogs.close(form.id);else if(!operation){step=0;state();}});
+  window.addEventListener('pbsgui-signed-in',()=>{epoch++;$('remote-password').value='';resetHandoff();review=null;diagnostic=null;permission();if(!role())window.FormDialogs.close(form.id);else if(!operation){step=0;state();}});
   state();
  });
 })();

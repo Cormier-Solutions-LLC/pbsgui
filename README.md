@@ -33,7 +33,15 @@ a moment in time.
 
 > Early release. Test against non-production data first, and please report issues.
 
-## What’s new in RC36
+## What’s new in RC37
+
+Upgrade the controller to restore access to encrypted relay registrations from
+**Relay agents** and the SQL Servers **Backup service** picker. The manual
+installation wizard now offers the matching service installer and private
+enrollment JSON. Use **Delete registration** to clear an offline enrollment
+before retrying. See the [RC37 release notes](https://github.com/Cormier-Solutions-LLC/pbsgui/releases/tag/v0.4.0-cs.rc.37).
+
+## Remote service installation
 
 Open **Relay agents > Install on a server** to install the backup service on a SQL
 host. If a read-only WinRM check fails, **Diagnostics and remediation** shows the
@@ -43,10 +51,9 @@ verification** repeats the failed check. Installation still requires confirmatio
 
 ![RC36 diagnostics for a sample WinRM connection failure](docs/screenshots/rc36-remote-service-diagnostics.jpg)
 
-Choose **Manual** or **Existing authorized management platform** for instructions
-on installing through an existing administrator session or deployment tool. These
-options require no WinRM credentials. The wizard also now distinguishes ordinary
-read and execute permissions from unsafe write access during installs and push upgrades.
+Choose **Manual** or **Existing authorized management platform** to download the
+installer and enroll a new service through an existing administrator session
+or deployment tool. These options require no WinRM credentials.
 
 See the [remote installation guide](docs/REMOTE-SERVICE-INSTALL.md) and
 [GitHub wiki](https://github.com/Cormier-Solutions-LLC/pbsgui/wiki/Remote-Service-Installation)
@@ -123,7 +130,7 @@ progress, and the roadmap.
 ## Install
 
 For a Windows installation, get the matching EXE from the
-[RC36 release](https://github.com/Cormier-Solutions-LLC/pbsgui/releases/tag/v0.4.0-cs.rc.36).
+[RC37 release](https://github.com/Cormier-Solutions-LLC/pbsgui/releases/tag/v0.4.0-cs.rc.37).
 Use the **online setup** for the controller (Desktop, Web, or CLI). Use the
 **service setup** for a [SQL-host relay](docs/SERVICE.md). The online setup
 downloads WebView2 if needed for the Desktop component.

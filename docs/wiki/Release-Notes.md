@@ -1,9 +1,28 @@
 # PBSGui fork release notes
 
-This page covers RC20, the baseline for the previous wiki refresh, through RC36.
+This page covers RC20, the baseline for the previous wiki refresh, through RC37.
 These are prereleases. Use the published release page for installer downloads
 and the full change list. See [Getting started]({{wiki}}/Getting-Started) for
 package selection.
+
+## RC37 · Manual installation and encrypted relay registry
+
+- Read the existing encrypted controller service registry through PBSGui's
+  configuration storage. This restores Relay agents, enrollment and the SQL
+  Servers **Backup service** picker for affected controllers.
+- Download the matching service-only installer and create and download the
+  private enrollment JSON from the manual or managed installation screen.
+  Existing relays use the installer with their current enrollment.
+- Use **Delete registration** on an offline relay to revoke a failed enrollment.
+  Remove any SQL connection or replica bindings first. Remote software and
+  staged backups are retained.
+
+Upgrade the controller with the online installer while jobs, restores and
+transfers are idle. Keep the current configuration and machine key. Sign in
+again, confirm the relay inventory loads, then retry the SQL service picker or
+manual installation. Verify installation and pairing on the intended SQL host.
+
+[RC37 release]({{repo}}/releases/tag/v0.4.0-cs.rc.37) · [Remote service installation]({{wiki}}/Remote-Service-Installation) · [Service enrollment and cleanup]({{wiki}}/Backup-Services)
 
 ## RC36 · Remote service diagnostics
 

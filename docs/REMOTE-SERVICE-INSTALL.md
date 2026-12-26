@@ -6,7 +6,9 @@ SQL hosts. Automated installation uses an existing secure WinRM listener; the wi
 1. **Server and credentials:** enter the server DNS name, WinRM transport/port and a
    Windows administrator. HTTPS (5986) validates the remote certificate. Domain Kerberos
    (5985) provides authenticated, encrypted remoting and requires DNS/domain trust.
-   The browser must use HTTPS; local desktop/CLI IPC remains available. Manual (local console, existing RDP or SSH session) and approved management platform choices provide a guided handoff with no WinRM connection or Windows credential submission. See [SERVICE.md](SERVICE.md) for the service installer and private enrollment file.
+   The browser must use HTTPS. Local desktop and CLI can use local IPC.
+   For local console, an existing RDP or SSH session, or an approved management
+   platform, select the corresponding connection method and **Open manual installation**.
 2. **Diagnostics and remediation (conditional):** if either read-only verification fails, the wizard classifies the error, shows the target and sanitized original message, and provides local instructions, copyable/downloadable diagnostic PowerShell where applicable, Retry verification or Change connection method. Correct the reported issue through approved local administration before retrying. A successful check skips this step. A genuine unsafe directory remains blocking; the corrected ACL mask distinguishes read/list/execute rights from actual mutation rights.
 3. **Verify access and options:** read-only checks report the actual Windows identity,
    elevated administrator token, x64/PowerShell compatibility, SQL services and free
@@ -21,6 +23,22 @@ SQL hosts. Automated installation uses an existing secure WinRM listener; the wi
    verifies its checksum, transfers it over WinRM, verifies it again, extracts only the
    service components into a private temporary folder, and installs/enrolls the service.
    Selected staging writer permissions are applied only after authenticated reconnection.
+
+## Manual or managed installation
+
+1. Select **Download service-only installer** for the controller's release.
+2. For a new relay, review its service name and the controller address reachable
+   from the SQL host. Confirm enrollment, select **Create enrollment JSON**, and
+   download the private file.
+3. Run the installer elevated on the SQL host. Select the file and verify the
+   controller certificate fingerprint. Refresh **Relay agents**, confirm the
+   service connects, and delete the downloaded JSON.
+
+![RC37 manual installation after creating a sample enrollment, showing both download links](screenshots/rc37-manual-installation.jpg)
+
+Manual and managed installation use no WinRM connection. For an existing relay,
+use the installer after jobs and transfers are idle and retain its enrollment.
+See [service enrollment and failed registration cleanup](SERVICE.md).
 
 The supplied Windows password is kept only in attempt memory and sent to the local
 PowerShell helper through stdin, never command arguments or a credential file. Request
@@ -40,20 +58,13 @@ application folders are refused, and enrollment is retained after uncertain fail
 Temporary payload cleanup is confined to the uniquely named private installation folder.
 A controller restart loses runtime status/reviews; inspect the host before another attempt.
 
-## RC36 examples
+## WinRM diagnostics example
 
 The screenshots use a sample SQL host. After a connection failure, review the
 target and error before running any read-only diagnostics. If you correct the issue,
 select **Retry verification** to repeat the failed check.
 
 ![Diagnostics and remediation after a sample WinRM connection failure](screenshots/rc36-remote-service-diagnostics.jpg)
-
-Select **Change connection method** to choose **Manual** or **Existing authorized
-management platform**, then select **Show installation instructions**. For a new
-relay, verify the controller fingerprint during enrollment. For an existing relay,
-use the matching [service installer](SERVICE.md) and retain its enrollment.
-
-![Manual installation instructions for a sample SQL host](screenshots/rc36-remote-service-manual.jpg)
 
 ## Related fixes
 

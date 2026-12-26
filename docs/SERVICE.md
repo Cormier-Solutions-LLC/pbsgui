@@ -12,6 +12,9 @@ for verification, diagnostics and manual options.
 
 ## Pair a SQL host
 
+Use **Relay agents > Install on a server > Manual** to download the matching
+service installer and create the private enrollment JSON in one place.
+
 1. In PBSGui, open **Relay agents** as Admin. Enter a unique service name and
    the reachable controller hostname and relay port (normally `proxy:8317`).
 2. Review and download the private enrollment file. Browser enrollment requires
@@ -51,10 +54,22 @@ controller. A protected temporary enrollment copy is removed after vault import.
 
 Use [Push upgrade or Push upgrade all](RELAY-UPDATES.md#push-upgrades-from-the-controller)
 for existing enrolled relays with approved WinRM access. For a local upgrade,
-run the matching service installer after jobs and transfers are idle and preserve
+run the matching service installer after jobs and transfers are idle and retain
 the existing enrollment. Use the local service controls for restart or uninstall.
-Unlinking a registration revokes its controller access and leaves the software and
-staged files on the host. Remove connection and replica bindings before unlinking.
+
+## Delete a failed registration
+
+If an installation failed after enrollment, inspect the SQL host and wait for
+any installation attempt to finish. In **Relay agents**, select **Delete
+registration** for the offline entry and confirm the service name. This
+revokes the old enrollment, so create a new JSON before retrying. Registered
+services that are connected use **Unlink**. Remove any SQL connection or replica
+bindings before deleting a registration. Remote software and staged files are
+retained.
+
+If **Relay agents** or **SQL Servers > Backup service** reports an invalid
+controller registry after configuration encryption was enabled, upgrade the
+controller to RC37. Keep the existing configuration and machine key.
 
 For local removal, use the installed uninstaller or
 `Manage-PBSGui.ps1 -Operation Uninstall`. Add `-Wipe` only when you intend to
