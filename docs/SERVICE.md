@@ -33,9 +33,14 @@ service installer and create the private enrollment JSON in one place.
    .\Install-PBSGui.ps1 -Components Service -NonInteractive -EnrollmentFile .\DB01-enrollment.json
    ```
 
-   Optional `-ServiceStagingDirectory D:\PBSGuiSqlStaging` approves a new dedicated
-   local staging folder. Upgrades preserve this root. An existing management
-   installation cannot be silently converted to a service-only SQL host.
+   On a fresh install, use **Browse…** beside the staging field to choose an
+   existing local parent folder. Setup suggests a new `PBSGuiSqlStaging` child
+   folder. Edit the full path if you want a different name, or leave the field
+   blank to use the default. For scripted setup, use
+   `-ServiceStagingDirectory D:\PBSGuiSqlStaging`.
+
+   On an upgrade, leave staging blank to retain the saved location. An existing
+   management installation cannot be silently converted to a service-only SQL host.
 4. Refresh **Relay agents**, select the connected service and load its setup.
    Select the discovered local SQL Database Engine service identities allowed to
    write. Saving creates/protects the dedicated staging directory. It cannot
