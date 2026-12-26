@@ -69,10 +69,27 @@ Function ChooseEnrollment
  ${NSD_CreateBrowseButton} 80% 28u 20% 14u "Browse..."
  Pop $BrowseButton
  ${NSD_OnClick} $BrowseButton BrowseEnrollment
- ${NSD_CreateLabel} 0 58u 100% 22u "New dedicated local staging folder (blank preserves the current/default folder):"
- Pop $0
- ${NSD_CreateText} 0 84u 100% 14u "$Staging"
- Pop $StagingInput
+ ReadEnvStr $0 "ProgramData"
+ ${If} $0 == ""
+  StrCpy $0 "$APPDATA"
+ ${EndIf}
+ ${If} ${FileExists} "$0\pbsgui\managed-service.json"
+  ${NSD_CreateLabel} 0 58u 100% 22u "This service has a staging folder. Leave the field blank to keep it during the upgrade."
+  Pop $0
+  ${NSD_CreateText} 0 84u 100% 14u "$Staging"
+  Pop $StagingInput
+  ${If} $Staging == ""
+   EnableWindow $StagingInput 0
+  ${EndIf}
+ ${Else}
+  ${NSD_CreateLabel} 0 58u 100% 22u "New local staging folder. Browse for a parent folder or leave blank for the default."
+  Pop $0
+  ${NSD_CreateText} 0 84u 78% 14u "$Staging"
+  Pop $StagingInput
+  ${NSD_CreateBrowseButton} 80% 84u 20% 14u "Browse..."
+  Pop $BrowseButton
+  ${NSD_OnClick} $BrowseButton BrowseStaging
+ ${EndIf}
  ${NSD_CreateLabel} 0 112u 100% 36u "The SQL host connects outbound using pinned TLS. No inbound web listener or firewall rule is created. Configure SQL service write access from PBSGui after pairing."
  Pop $0
  nsDialogs::Show
@@ -83,6 +100,25 @@ Function BrowseEnrollment
  Pop $0
  ${If} $0 != ""
   ${NSD_SetText} $EnrollmentInput $0
+ ${EndIf}
+FunctionEnd
+Function BrowseStaging
+ Pop $0
+ ${NSD_GetText} $StagingInput $1
+ ${GetParent} "$1" $2
+ nsDialogs::SelectFolderDialog "Choose the parent for the new staging folder" "$2"
+ Pop $0
+ ${If} $0 != "error"
+ ${AndIf} $0 != ""
+  ${GetFileName} "$1" $2
+  ${If} $2 == ""
+   StrCpy $2 "PBSGuiSqlStaging"
+  ${EndIf}
+  StrCpy $3 $0 1 -1
+  ${If} $3 != "\"
+   StrCpy $0 "$0\"
+  ${EndIf}
+  ${NSD_SetText} $StagingInput "$0$2"
  ${EndIf}
 FunctionEnd
 Function LeaveEnrollment
@@ -111,11 +147,12 @@ Function ReviewCertificate
  !insertmacro MUI_HEADER_TEXT "Trust the controller certificate" "Review this identity against PBSGui on the controller before pairing."
  nsDialogs::Create 1018
  Pop $0
- ${NSD_CreateLabel} 0 0 100% 85u "$CertificateReview"
+ ; Keep the consent controls within the page and allow long identities to wrap.
+ nsDialogs::CreateControl EDIT ${DEFAULT_STYLES}|${WS_TABSTOP}|${WS_VSCROLL}|${ES_MULTILINE}|${ES_AUTOVSCROLL}|${ES_READONLY} ${WS_EX_CLIENTEDGE} 0 0 100% 54% "$CertificateReview"
  Pop $0
- ${NSD_CreateLabel} 0 88u 100% 32u "A self-signed certificate can be trusted by its fingerprint. The service will still reject any certificate that does not match this exact fingerprint."
+ ${NSD_CreateLabel} 0 59% 100% 19% "PBSGui verifies this exact fingerprint when pairing, including for self-signed certificates."
  Pop $0
- ${NSD_CreateCheckbox} 0 126u 100% 28u "I accept this controller certificate, including if it is self-signed."
+ ${NSD_CreateCheckbox} 0 81% 100% 16% "I accept this controller certificate."
  Pop $CertificateCheckbox
  nsDialogs::Show
 FunctionEnd

@@ -1,9 +1,24 @@
 # PBSGui fork release notes
 
-This page covers RC20, the baseline for the previous wiki refresh, through RC37.
+This page covers RC20, the baseline for the previous wiki refresh, through RC38.
 These are prereleases. Use the published release page for installer downloads
 and the full change list. See [Getting started]({{wiki}}/Getting-Started) for
 package selection.
+
+## RC38 · Service installer staging and certificate review
+
+- Browse for the local parent folder for a new service staging directory. Setup
+  suggests an editable path with a new `PBSGuiSqlStaging` child folder. Leave
+  the staging field blank during an upgrade to keep the saved location.
+- Review and copy the complete SHA-256 fingerprint from the read-only,
+  wrapping certificate details. The acceptance checkbox fits above the footer.
+
+For an existing SQL host, run the service-only installer while jobs, restores
+and transfers are idle. Retain its enrollment and saved staging folder. For a
+new SQL host, select the enrollment JSON and verify the controller fingerprint
+before accepting it. Verify pairing on the intended SQL host.
+
+[RC38 release]({{repo}}/releases/tag/v0.4.0-cs.rc.38) · [Backup-service setup]({{wiki}}/Backup-Services)
 
 ## RC37 · Manual installation and encrypted relay registry
 

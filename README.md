@@ -130,7 +130,7 @@ progress, and the roadmap.
 ## Install
 
 For a Windows installation, get the matching EXE from the
-[RC37 release](https://github.com/Cormier-Solutions-LLC/pbsgui/releases/tag/v0.4.0-cs.rc.37).
+[RC38 release](https://github.com/Cormier-Solutions-LLC/pbsgui/releases/tag/v0.4.0-cs.rc.38).
 Use the **online setup** for the controller (Desktop, Web, or CLI). Use the
 **service setup** for a [SQL-host relay](docs/SERVICE.md). The online setup
 downloads WebView2 if needed for the Desktop component.

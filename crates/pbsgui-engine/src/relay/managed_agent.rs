@@ -164,7 +164,8 @@ pub fn prepare(
     if let Some(old) = &old {
         ensure!(
             Path::new(&old.staging_root) == root,
-            "Preserve the existing service staging root during upgrades"
+            "This service already uses staging folder {}. Leave the staging field blank to keep it during an upgrade",
+            old.staging_root
         );
     }
     let bundle = if let Some(path) = enrollment {
