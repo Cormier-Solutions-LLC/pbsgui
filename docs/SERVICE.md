@@ -24,7 +24,7 @@ for verification, diagnostics and manual options.
    accepting one does not disable verification of the exact fingerprint. Both
    colon-separated and compact SHA-256 fingerprints are accepted. If the file
    changes after review, installation stops before applying the enrollment.
-   Alternatively extract the service ZIP and run:
+   Alternatively, if you built a service ZIP, extract it and run:
 
    ```powershell
    .\Install-PBSGui.ps1 -Components Service -NonInteractive -EnrollmentFile .\DB01-enrollment.json

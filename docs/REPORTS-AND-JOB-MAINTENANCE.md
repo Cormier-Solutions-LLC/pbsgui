@@ -12,6 +12,8 @@ Job History supports outcome and inclusive local-date filters, 10/25/50 rows per
 
 ## Reports
 
+![Reports showing sample backup outcomes, runtimes and sizes](screenshots/rc36-backup-reports.jpg)
+
 Reports summarize outcomes, runtimes, measured phases and committed backup sizes. Failed or cancelled runs can include sizes of databases that actually committed. Older missing measurements remain unknown. Logical bytes, bytes transferred and new stored bytes have different meanings; PBS reuse means new stored bytes are not a snapshot's total physical allocation. Run summaries survive detailed-log cleanup, and deleted jobs retain their signed descriptor and history for reports.
 
 Storage collection is read-only and bounded. It samples PBSGui fixed volumes, SQL volumes for the saved staging/job database scope on approved endpoints, and saved PBS datastores. SQL capacity can be unavailable with a scoped backup account; reporting never grants server-state or sysadmin privileges. PBS uses the saved token and certificate trust. Overlapping engine, SQL and PBS capacity must not be added together. Unavailable capacity is not zero. Retained SQL staging shows actual file sizes where readable and cleanup results, including deferred operations and reclaimed bytes.

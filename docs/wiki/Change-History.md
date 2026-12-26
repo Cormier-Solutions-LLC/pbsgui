@@ -3,14 +3,8 @@
 These changes are available on [{{branch}}]({{repo}}/tree/{{branch}}).
 This page describes implementation and test evidence, not a production deployment.
 
-RC36 adds guided diagnostics after failed remote service checks, a read-only retry,
-and instructions for manual or managed installation. Installation and push upgrade
-checks now accept ordinary read and execute rights while still blocking unsafe
-write access. See the [remote service guide with screenshots]({{wiki}}/Remote-Service-Installation).
-
-RC27 adds a persistent pause request and database commit checkpoints for updates, plus explicit engine/interface/UI version diagnostics. See [pause/resume]({{repo}}/blob/{{branch}}/docs/JOB-PAUSE.md).
-
-RC26 adds shared logging settings, SQL INFO/progress capture, runtime estimates, background syslog forwarding and detailed-log retention. History outcomes and duration summaries survive log cleanup. See [logging documentation]({{repo}}/blob/{{branch}}/docs/LOGGING.md).
+For RC20 and later, see [Release notes]({{wiki}}/Release-Notes). This page
+keeps the earlier Core development history.
 
 Core 15 fixes nested SQL resource extraction in graphical installers and adds a
 native extraction regression. Saved local Admin passwords work after joining

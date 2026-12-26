@@ -52,6 +52,24 @@ See the [remote installation guide](docs/REMOTE-SERVICE-INSTALL.md) and
 [GitHub wiki](https://github.com/Cormier-Solutions-LLC/pbsgui/wiki/Remote-Service-Installation)
 for both paths and screenshots.
 
+### Recent releases
+
+- [Relay updates](docs/RELAY-UPDATES.md) supports upgrading one or several enrolled
+  relays from the controller. [Automatic updates](docs/UPDATES.md) verifies the
+  matching online installer before extracting it.
+- [Configuration encryption](docs/CONFIGURATION-ENCRYPTION.md) protects settings,
+  jobs, connections, account records and managed TLS keys at rest and documents
+  how to recover them on another Windows installation.
+- [SQL restore and Tasks](docs/RESTORE-WIZARD.md) guides target selection, file
+  placement and post-restore work. Overwrite requires a verified safety copy.
+- [Reports and job maintenance](docs/REPORTS-AND-JOB-MAINTENANCE.md) documents live
+  output, filtered history, storage reports and reviewed staging cleanup.
+  [Pause and resume](docs/JOB-PAUSE.md) lets SQL jobs reach a safe boundary before
+  an update.
+
+See [release notes from RC20 onward](https://github.com/Cormier-Solutions-LLC/pbsgui/wiki/Release-Notes)
+for the feature history, upgrade steps and links to the published installers.
+
 ## Features
 
 - **SQL Server backup, done right.** Stream backups straight to PBS over the
@@ -197,4 +215,6 @@ a day of the month, or patterns such as first Monday. The Windows updater retain
 the installed interfaces and waits for active backup/restore work. See
 [automatic update settings and CLI commands](docs/UPDATES.md).
 
-Machine configuration is encrypted at rest using a persistent machine-protected key. See [configuration encryption and key recovery](docs/CONFIGURATION-ENCRYPTION.md) before upgrading, moving hosts or reinstalling Windows.
+Machine configuration is encrypted at rest with a persistent machine-protected key.
+See [configuration encryption and key recovery](docs/CONFIGURATION-ENCRYPTION.md)
+before upgrading, moving hosts or reinstalling Windows.

@@ -1,0 +1,198 @@
+# PBSGui fork release notes
+
+This page covers RC20, the baseline for the previous wiki refresh, through RC36.
+These are prereleases. Use the published release page for installer downloads
+and the full change list. See [Getting started]({{wiki}}/Getting-Started) for
+package selection.
+
+## RC36 · Remote service diagnostics
+
+- After a failed WinRM verification, the wizard shows the target, the error category,
+  a sanitized message and remediation help. Copy or download the read-only script
+  when offered. Retry repeats verification and preserves reviewed options when
+  applicable. Rejected credentials or an expired review require fresh verification.
+- Manual and managed installation guide the operator through verified service
+  setup and certificate fingerprint review. The permission check now distinguishes
+  read and execute access from rights that can change installation files or permissions.
+- The Windows release workflow passed installer extraction, update staging, and
+  package lifecycle checks. Both downloads matched their published SHA-256 digests.
+  The installers are unsigned. Production WinRM installation still requires testing
+  in the intended environment.
+
+[RC36 release]({{repo}}/releases/tag/v0.4.0-cs.rc.36) · [Remote service installation with screenshots]({{wiki}}/Remote-Service-Installation)
+
+## RC35 · Upstream sync and installer selection
+
+- Sync seven upstream commits through `4f53e24` while retaining fork behavior.
+  CI uses the checked-in dependency lockfile.
+- App and relay updates, CLI component setup and controller deployments use the
+  release packaging documented in the [updates guide]({{wiki}}/Automatic-Updates).
+  RC35 prefers the matching online installer when an EXE and a legacy ZIP are both
+  available. A changed asset or digest invalidates the cached download.
+
+[RC35 release]({{repo}}/releases/tag/v0.4.0-cs.rc.35)
+
+## RC34 · Push upgrade all
+
+- Review and queue up to 64 existing, connected, managed relays in one maintenance
+  window. Review host DNS names and access checks individually before confirming.
+  The controller prepares one verified package and upgrades the ready relays
+  sequentially, with a separate result for each relay.
+- The queue continues if the browser closes. After a controller restart or a
+  timeout, inspect Tasks and the target before retrying.
+
+[RC34 release]({{repo}}/releases/tag/v0.4.0-cs.rc.34) · [Relay updates]({{wiki}}/Relay-Updates)
+
+## RC33 · Push upgrade an existing relay
+
+- Push the controller's published version to an existing enrolled relay, including
+  an older relay that previously required ZIP assets. Verify the enrolled host,
+  existing binary and service path using approved WinRM HTTPS or domain Kerberos.
+  One-time Windows administrator credentials are required.
+- Upgrade with jobs, restores and transfers idle. Configuration, enrollment,
+  keys and staging data are preserved. Success requires the relay to reconnect
+  at the expected version.
+
+[RC33 release]({{repo}}/releases/tag/v0.4.0-cs.rc.33) · [Relay updates]({{wiki}}/Relay-Updates)
+
+## RC32 · Two-installer releases
+
+- The fork publishes the online controller setup EXE and the SQL-host service EXE.
+  The controller setup downloads WebView2 only when Desktop needs it. Updaters
+  verify the GitHub SHA-256 digest before extracting the online installer.
+- For a controller or relay on RC31 or earlier, install a current matching EXE
+  manually once to move to installer-only releases. RC33 or newer controllers can
+  also push the update to enrolled older relays with approved WinRM access.
+- Authentication diagnostics omit usernames, and remote install responses are kept
+  out of browser session storage. Authorized users can find operation history in Tasks.
+
+[RC32 release]({{repo}}/releases/tag/v0.4.0-cs.rc.32) · [Automatic updates]({{wiki}}/Automatic-Updates)
+
+## RC31 · Configuration encryption and recovery
+
+- Encrypt settings, jobs, connections, user records, relay configuration and
+  managed TLS private keys at rest. Windows protects the configuration key using
+  machine-scope DPAPI and restricted directory permissions. Normal upgrades and
+  uninstall/reinstall retain the key.
+- Save a password-encrypted configuration backup after upgrading and store the
+  password separately. Recovery to a different Windows installation uses the
+  protected export and documented key recovery commands.
+
+[RC31 release]({{repo}}/releases/tag/v0.4.0-cs.rc.31) · [Configuration encryption]({{wiki}}/Configuration-Encryption)
+
+## RC30 · Remote service setup, guided SQL restore and Tasks
+
+- Bootstrap a fresh SQL-host service over an existing approved WinRM listener.
+  Manual enrollment accepts the controller's reviewed SHA-256 fingerprint.
+- The five-step SQL restore wizard covers target credentials, destination, recovery
+  model, file placement and a post-restore action. Overwrite requires a verified,
+  retained safety copy. Task history retains exact-run logs, outcomes and recovery
+  details. Full and point-in-time restore still require live environment testing.
+- Update handoff uses startup readiness to return to fresh sign-in, with Reconnect
+  now available. Current phases show historical, elapsed, live total and remaining
+  time. The release also hardens update links and Windows snapshot handling.
+
+[RC30 release]({{repo}}/releases/tag/v0.4.0-cs.rc.30) · [SQL restore and Tasks]({{wiki}}/SQL-Restore-and-Tasks) · [Security review]({{wiki}}/Security-Alert-Review)
+
+## RC29 · Compatible installation and relay updates
+
+- Install all selects the available compatible interfaces, including Web and CLI
+  on Server Core. SQL discovery opens in a separate dialog.
+- Add automatic and manual relay updates. Older protocol-compatible relays keep
+  working with a version warning. A pre-RC29 relay needs a service installer or
+  the controller push upgrade introduced in RC33.
+- Preserve the update progress screen during restart and return to a fresh sign-in
+  with the new versioned assets.
+
+[RC29 release]({{repo}}/releases/tag/v0.4.0-cs.rc.29) · [Installation choices]({{wiki}}/Installation-Choices) · [Relay updates]({{wiki}}/Relay-Updates)
+
+## RC28 · Reports, live jobs and staging maintenance
+
+- Add a resizable live-job dock, paged run history with filters and exact-run log
+  downloads, plus Reports for outcomes, runtimes, committed sizes, capacity and
+  retained staging.
+- Add opt-in recovery with a fresh full and guarded staging cleanup after a
+  verified replacement full. Cancel and delete include explicit retention choices.
+  Deleting a job keeps destination backups, keys and run history.
+- Upgrade waits for every active or pausing job. The update handoff remains visible
+  while services restart.
+
+[RC28 release]({{repo}}/releases/tag/v0.4.0-cs.rc.28) · [Reports and job maintenance]({{wiki}}/Reports-and-Job-Maintenance)
+
+## RC27 · Pause for updates and component versions
+
+- Pause SQL jobs at a database boundary after the current database and its upload
+  finish. Resume skips committed databases and retains the requested backup kind.
+  File and configuration jobs finish the current backup before pausing.
+- Show engine, interface and loaded UI versions separately, with a warning when
+  they differ.
+
+[RC27 release]({{repo}}/releases/tag/v0.4.0-cs.rc.27) · [Pause and resume]({{wiki}}/Pause-and-Resume)
+
+## RC26 · Job logging and runtime estimates
+
+- Settings adds SQL INFO output, percentage thresholds, quiet-period heartbeats,
+  estimated durations and configurable detailed-log retention. Run outcomes and
+  duration summaries survive log cleanup.
+- Send logs to a UDP, TCP or certificate-verified TLS syslog receiver. A test
+  action and counters help verify delivery.
+
+[RC26 release]({{repo}}/releases/tag/v0.4.0-cs.rc.26) · [Job logging]({{wiki}}/Job-Logging)
+
+## RC25 · Day-zero reset and startup readiness
+
+- Reset a job's local tracking after preview and typing `CONFIRM`. The next run
+  requires a full. Staged payloads, destination backups and run history are retained.
+- Web and desktop share startup readiness. Shared assets are versioned, and the
+  job editor uses a persistent footer.
+
+[RC25 release]({{repo}}/releases/tag/v0.4.0-cs.rc.25) · [Application workflows]({{wiki}}/Application-Workflows)
+
+## RC24 · Recover an interrupted SQL backup
+
+- Review and retain an interrupted operation when exact history and live activity
+  checks confirm it qualifies. Preserve the payload, journal and checkpoint, then
+  require a new full for that database. Completed backups awaiting upload remain
+  eligible for normal reconciliation.
+
+[RC24 release]({{repo}}/releases/tag/v0.4.0-cs.rc.24) · [SQL credentials and recovery]({{wiki}}/SQL-Credentials)
+
+## RC23 · Update while SQL uploads are pending
+
+- Install updates once active jobs and restores stop, even when SQL uploads remain
+  pending. Resume the affected job after updating to reconcile completion and
+  finish the retained upload.
+
+[RC23 release]({{repo}}/releases/tag/v0.4.0-cs.rc.23) · [Automatic updates]({{wiki}}/Automatic-Updates)
+
+## RC22 · Reopen live job output and repair SQL metadata
+
+- Reopen retained output for manual or scheduled jobs after a reload or from a
+  second session. Run identifiers keep output and cancellation tied to the exact job
+  attempt. Metadata requests have deadlines and separate capacity from live controls.
+- Refresh pending SQL metadata with saved or one-time credentials. Preview a scoped
+  helper repair and explicitly apply it for a saved SQL connection when needed.
+
+[RC22 release]({{repo}}/releases/tag/v0.4.0-cs.rc.22) · [SQL credentials and recovery]({{wiki}}/SQL-Credentials)
+
+## RC21 · Sign-in recovery and conditional SQL staging
+
+- Local users with a recovery email can request a single-use password reset or
+  sign-in link over configured SMTP and an HTTPS public URL. Links expire after
+  ten minutes. Proxmox users recover through Proxmox.
+- SQL setup puts Backup Options second and shows Staging when selected or when
+  VDI fallback is enabled. Settings and update notices refresh across tabs after sign-in.
+
+[RC21 release]({{repo}}/releases/tag/v0.4.0-cs.rc.21) · [Local accounts]({{wiki}}/Local-Accounts) · [Application workflows]({{wiki}}/Application-Workflows)
+
+## RC20 · Shared Settings and SQL backup options
+
+- Restore shared listener, firewall and certificate settings, and add guided
+  notification integrations and the users grid. New SQL connections default to
+  VDI with optional SQL staging fallback.
+- Introduce the whole-number `0.4.0-cs.rc.N` release tags, shared version stamping,
+  and a single release version in the interface.
+
+[RC20 release]({{repo}}/releases/tag/v0.4.0-cs.rc.20) · [Application workflows]({{wiki}}/Application-Workflows)
+
+Earlier release and test history is available in [Change history]({{wiki}}/Change-History).
