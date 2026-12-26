@@ -4,6 +4,7 @@
 //! database server. Design: research/notes/12-relay-design.md.
 
 pub mod agent;
+pub(crate) mod firewall;
 pub(crate) mod managed_agent;
 pub(crate) mod management;
 pub mod proto;

@@ -697,12 +697,16 @@ pub async fn run() -> anyhow::Result<()> {
             Services::Unlink { name } => {
                 execute(&client, Request::RemoveBackupService { name }, args.yes).await?;
             }
-            Services::Enroll { name, controller } => {
+            Services::Enroll {
+                name,
+                controller,
+                sql_host,
+            } => {
                 if !client.reveal {
                     bail!("Enrollment credentials are private. Use --reveal explicitly, or download a private enrollment file from the web/desktop Backup Services page");
                 }
                 if args.yes || interactive::confirm("Create and display this private service enrollment? Save only the view.enrollment object to a private file")? {
-                    client.execute(Request::EnrollBackupService{name,controller,confirmed:true}).await?;
+                    client.execute(Request::EnrollBackupService{name,controller,sql_host,confirmed:true}).await?;
                 }
             }
         },

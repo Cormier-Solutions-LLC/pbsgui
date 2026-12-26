@@ -829,6 +829,8 @@ pub struct RemoteServiceTarget {
 pub struct RemoteServiceOptions {
     pub name: String,
     pub controller: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sql_host: Option<String>,
     pub install_directory: String,
     pub staging_directory: String,
     pub add_to_path: bool,
@@ -1386,6 +1388,8 @@ pub enum Request {
     EnrollBackupService {
         name: String,
         controller: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sql_host: Option<String>,
         confirmed: bool,
     },
     RemoveBackupService {

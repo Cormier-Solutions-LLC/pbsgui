@@ -1,9 +1,10 @@
 //! Authenticated controller-side enrollment and bounded service configuration.
-use super::{proto::ManagedAction, server, setup};
+use super::{firewall, proto::ManagedAction, server, setup};
 use anyhow::{ensure, Context};
 use pbsgui_ipc::Request;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::net::IpAddr;
 
 static GATE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
@@ -70,7 +71,7 @@ fn read_registry(path: &std::path::Path) -> anyhow::Result<setup::ServerFile> {
     match pbsgui_core::storage::read(path) {
         Ok(bytes) => {
             ensure!(
-                bytes.len() <= 65536,
+                bytes.len() <= 131072,
                 "Controller service registry is too large"
             );
             let file: setup::ServerFile = serde_json::from_slice(&bytes)
@@ -87,6 +88,12 @@ fn read_registry(path: &std::path::Path) -> anyhow::Result<setup::ServerFile> {
                     "Duplicate service names in the controller registry"
                 );
             }
+            ensure!(
+                file.firewall_rules
+                    .keys()
+                    .all(|name| file.agents.contains(name)),
+                "Controller firewall rule has no corresponding relay registration"
+            );
             Ok(file)
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(setup::ServerFile {
@@ -94,6 +101,7 @@ fn read_registry(path: &std::path::Path) -> anyhow::Result<setup::ServerFile> {
             bind: "0.0.0.0".into(),
             port: 8317,
             agents: vec![],
+            firewall_rules: Default::default(),
         }),
         Err(e) => Err(e).context(
             "Could not read the controller service registry; existing settings were preserved",
@@ -113,7 +121,7 @@ fn registered_name(name: &str) -> anyhow::Result<String> {
 fn view() -> anyhow::Result<Value> {
     let f = file()?;
     Ok(
-        json!({"bind":f.bind,"port":f.port,"enabled":f.enabled,"listening":server::global().is_some(),"agents":setup::agent_infos(),"build":option_env!("PBSGUI_BUILD").unwrap_or("development")}),
+        json!({"bind":f.bind,"port":f.port,"enabled":f.enabled,"listening":server::global().is_some(),"agents":setup::agent_infos(),"build":option_env!("PBSGUI_BUILD").unwrap_or("development"),"controller_firewall":cfg!(windows)}),
     )
 }
 pub(crate) fn check_enrollment(name: &str, controller: &str) -> anyhow::Result<()> {
@@ -135,6 +143,7 @@ pub(crate) async fn enroll(
     name: String,
     controller: String,
     confirmed: bool,
+    sql_host_address: Option<IpAddr>,
 ) -> anyhow::Result<Value> {
     ensure!(confirmed, "Review and confirm this service enrollment");
     validate_name(&name)?;
@@ -169,12 +178,26 @@ pub(crate) async fn enroll(
         uuid::Uuid::new_v4().simple(),
         uuid::Uuid::new_v4().simple()
     );
-    crate::secrets::set(&setup::agent_token_key(&name), &token)?;
+    let token_key = setup::agent_token_key(&name);
+    crate::secrets::set(&token_key, &token)?;
     f.agents.push(name.clone());
-    if let Err(error) =
+    let rule = sql_host_address.map(firewall::Grant::new);
+    let persist = async {
+        if let Some(rule) = &rule {
+            rule.install(port).await?;
+            f.firewall_rules.insert(name.clone(), rule.clone());
+        }
         crate::signed::write_atomic(&setup::server_file_path(), &serde_json::to_vec_pretty(&f)?)
-    {
-        let _ = crate::secrets::delete(&setup::agent_token_key(&name));
+    };
+    if let Err(error) = persist.await {
+        if let Err(cleanup) = crate::secrets::delete(&token_key) {
+            tracing::warn!("Failed to discard unused relay credential: {cleanup:#}");
+        }
+        if let Some(rule) = &rule {
+            rule.remove(port).await.with_context(|| {
+                format!("{error:#}. The attempted controller firewall rule also needs cleanup")
+            })?;
+        }
         return Err(error);
     }
     server::global()
@@ -187,7 +210,7 @@ pub(crate) async fn enroll(
         proxy_fingerprint: tls.fingerprint,
         token,
     };
-    Ok(json!({"enrollment":enrollment,"setup":view()?}))
+    Ok(json!({"enrollment":enrollment,"setup":view()?,"firewall_address":sql_host_address}))
 }
 
 pub async fn handle(request: Request) -> anyhow::Result<Value> {
@@ -219,8 +242,21 @@ pub async fn handle(request: Request) -> anyhow::Result<Value> {
         Request::EnrollBackupService {
             name,
             controller,
+            sql_host,
             confirmed,
-        } => enroll(name, controller, confirmed).await,
+        } => {
+            ensure!(confirmed, "Review and confirm this service enrollment");
+            let address = if let Some(host) = sql_host {
+                ensure!(
+                    cfg!(windows),
+                    "Automatic relay firewall rules require a Windows controller"
+                );
+                Some(firewall::resolve_sql_host(&host).await?)
+            } else {
+                None
+            };
+            enroll(name, controller, confirmed, address).await
+        }
         Request::RemoveBackupService { name } => {
             validate_name(&name)?;
             let _guard = GATE.lock().await;
@@ -236,15 +272,37 @@ pub async fn handle(request: Request) -> anyhow::Result<Value> {
                 "Remove this service's SQL connection/replica bindings before unlinking it"
             );
             let mut f = file()?;
-            if let Some(server) = server::global() {
+            let listener = server::global();
+            let token_key = setup::agent_token_key(&name);
+            let token = crate::secrets::get(&token_key)?;
+            if let Some(server) = &listener {
                 server.remove_credential(&name)?;
             }
             f.agents.retain(|n| n != &name);
-            crate::signed::write_atomic(
-                &setup::server_file_path(),
-                &serde_json::to_vec_pretty(&f)?,
-            )?;
-            crate::secrets::delete(&setup::agent_token_key(&name))?;
+            let rule = f.firewall_rules.remove(&name);
+            let mut removed_rule = false;
+            let persist = async {
+                if let Some(rule) = &rule {
+                    rule.remove(f.port).await?;
+                    removed_rule = true;
+                }
+                crate::signed::write_atomic(
+                    &setup::server_file_path(),
+                    &serde_json::to_vec_pretty(&f)?,
+                )
+            };
+            if let Err(error) = persist.await {
+                if let (Some(server), Some(token)) = (listener, token) {
+                    server.add_credential(name, token)?;
+                }
+                if let Some(rule) = rule.filter(|_| removed_rule) {
+                    rule.install(f.port).await.with_context(|| {
+                        format!("{error:#}. The controller firewall rule also needs restoration")
+                    })?;
+                }
+                return Err(error);
+            }
+            crate::secrets::delete(&token_key)?;
             Ok(
                 json!({"message":"Service registration revoked. No remote software or staged backup files were removed.","setup":view()?}),
             )

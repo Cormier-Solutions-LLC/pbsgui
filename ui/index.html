@@ -4,10 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>pbsgui</title><link rel="icon" href="/favicon.ico" type="image/x-icon">
-    <meta name="pbsgui-ui-version" content="0.4.0-cs.rc.38" />
-    <link rel="stylesheet" href="styles.css?v=0.4.0-cs.rc.38" />
-    <link rel="stylesheet" href="password.css?v=0.4.0-cs.rc.38" />
-    <script defer src="password.js?v=0.4.0-cs.rc.38"></script>
+    <meta name="pbsgui-ui-version" content="0.4.0-cs.rc.39" />
+    <link rel="stylesheet" href="styles.css?v=0.4.0-cs.rc.39" />
+    <link rel="stylesheet" href="password.css?v=0.4.0-cs.rc.39" />
+    <script defer src="password.js?v=0.4.0-cs.rc.39"></script>
   </head>
   <body class="app-locked">
     <div id="app-startup" class="startup-overlay" role="status" aria-live="polite">
@@ -422,6 +422,10 @@
           <h2>Add a SQL-host service</h2>
           <label>Service name<input id="services-name" required maxlength="64" pattern="[A-Za-z0-9-]+" placeholder="DB01"></label>
           <label>Controller address reachable from the SQL host<input id="services-address" required placeholder="backup-manager:8317"></label>
+          <div id="services-firewall" class="hidden">
+            <label>SQL host address for controller firewall<input id="services-sql-host" maxlength="253" disabled placeholder="db01.example.com"></label>
+            <p>Use the source IP the controller sees, or a hostname that resolves to one IP. Enrollment allows that address to reach the relay port.</p>
+          </div>
           <p>Each service receives its own credential and pinned controller certificate. Browser enrollment requires HTTPS.</p>
           <label><input id="services-confirm" type="checkbox" required> Create a private enrollment file for this service.</label>
           <button id="services-enroll-submit" class="primary" type="submit">Create enrollment file</button>
@@ -796,40 +800,40 @@
         <div class="actions"><button class="primary" type="submit">Use paths</button><button id="server-path-cancel" type="button">Cancel</button></div>
       </form>
     </div>
-    <script src="startup-health.js?v=0.4.0-cs.rc.38"></script>
-    <script src="transport.js?v=0.4.0-cs.rc.38"></script>
-    <script src="login-recovery.js?v=0.4.0-cs.rc.38"></script>
-      <script src="accounts.js?v=0.4.0-cs.rc.38"></script>
-    <script src="integrations.js?v=0.4.0-cs.rc.38"></script>
-    <script src="sql-setup-guide.js?v=0.4.0-cs.rc.38"></script>
-    <script src="sql-native.js?v=0.4.0-cs.rc.38"></script>
-    <script src="sql-metadata-repair.js?v=0.4.0-cs.rc.38"></script>
-    <script src="services.js?v=0.4.0-cs.rc.38"></script>
-  <script src="configuration.js?v=0.4.0-cs.rc.38"></script>
-  <script src="tls-settings.js?v=0.4.0-cs.rc.38"></script>
-  <script src="updates.js?v=0.4.0-cs.rc.38"></script>
-  <script src="runtime-settings.js?v=0.4.0-cs.rc.38"></script>
-  <script src="cli-component.js?v=0.4.0-cs.rc.38"></script>
-    <script src="main.js?v=0.4.0-cs.rc.38"></script>
-    <script src="component-versions.js?v=0.4.0-cs.rc.38"></script>
-    <script src="job-pause.js?v=0.4.0-cs.rc.38"></script>
-    <script src="job-run-log.js?v=0.4.0-cs.rc.38"></script>
-    <script src="upgrade-status.js?v=0.4.0-cs.rc.38"></script>
-    <script src="job-actions.js?v=0.4.0-cs.rc.38"></script>
-    <script src="running-dock.js?v=0.4.0-cs.rc.38"></script>
-    <script src="job-timing.js?v=0.4.0-cs.rc.38"></script>
-    <script src="logging.js?v=0.4.0-cs.rc.38"></script>
-    <script src="reports.js?v=0.4.0-cs.rc.38"></script>
-    <script src="run-history.js?v=0.4.0-cs.rc.38"></script>
-    <script src="job-details.js?v=0.4.0-cs.rc.38"></script>
-    <script src="job-reset.js?v=0.4.0-cs.rc.38"></script>
-    <script src="sql-connection-wizard.js?v=0.4.0-cs.rc.38"></script>
-    <script src="pbs-connection-wizard.js?v=0.4.0-cs.rc.38"></script>
-    <script src="settings-editors.js?v=0.4.0-cs.rc.38"></script>
-    <script src="restore-wizard.js?v=0.4.0-cs.rc.38"></script>
-    <script src="tasks.js?v=0.4.0-cs.rc.38"></script>
-    <script src="form-dialogs.js?v=0.4.0-cs.rc.38"></script>
-    <script src="remote-service.js?v=0.4.0-cs.rc.38"></script>
-    <script src="relay-upgrades.js?v=0.4.0-cs.rc.38"></script>
+    <script src="startup-health.js?v=0.4.0-cs.rc.39"></script>
+    <script src="transport.js?v=0.4.0-cs.rc.39"></script>
+    <script src="login-recovery.js?v=0.4.0-cs.rc.39"></script>
+      <script src="accounts.js?v=0.4.0-cs.rc.39"></script>
+    <script src="integrations.js?v=0.4.0-cs.rc.39"></script>
+    <script src="sql-setup-guide.js?v=0.4.0-cs.rc.39"></script>
+    <script src="sql-native.js?v=0.4.0-cs.rc.39"></script>
+    <script src="sql-metadata-repair.js?v=0.4.0-cs.rc.39"></script>
+    <script src="services.js?v=0.4.0-cs.rc.39"></script>
+  <script src="configuration.js?v=0.4.0-cs.rc.39"></script>
+  <script src="tls-settings.js?v=0.4.0-cs.rc.39"></script>
+  <script src="updates.js?v=0.4.0-cs.rc.39"></script>
+  <script src="runtime-settings.js?v=0.4.0-cs.rc.39"></script>
+  <script src="cli-component.js?v=0.4.0-cs.rc.39"></script>
+    <script src="main.js?v=0.4.0-cs.rc.39"></script>
+    <script src="component-versions.js?v=0.4.0-cs.rc.39"></script>
+    <script src="job-pause.js?v=0.4.0-cs.rc.39"></script>
+    <script src="job-run-log.js?v=0.4.0-cs.rc.39"></script>
+    <script src="upgrade-status.js?v=0.4.0-cs.rc.39"></script>
+    <script src="job-actions.js?v=0.4.0-cs.rc.39"></script>
+    <script src="running-dock.js?v=0.4.0-cs.rc.39"></script>
+    <script src="job-timing.js?v=0.4.0-cs.rc.39"></script>
+    <script src="logging.js?v=0.4.0-cs.rc.39"></script>
+    <script src="reports.js?v=0.4.0-cs.rc.39"></script>
+    <script src="run-history.js?v=0.4.0-cs.rc.39"></script>
+    <script src="job-details.js?v=0.4.0-cs.rc.39"></script>
+    <script src="job-reset.js?v=0.4.0-cs.rc.39"></script>
+    <script src="sql-connection-wizard.js?v=0.4.0-cs.rc.39"></script>
+    <script src="pbs-connection-wizard.js?v=0.4.0-cs.rc.39"></script>
+    <script src="settings-editors.js?v=0.4.0-cs.rc.39"></script>
+    <script src="restore-wizard.js?v=0.4.0-cs.rc.39"></script>
+    <script src="tasks.js?v=0.4.0-cs.rc.39"></script>
+    <script src="form-dialogs.js?v=0.4.0-cs.rc.39"></script>
+    <script src="remote-service.js?v=0.4.0-cs.rc.39"></script>
+    <script src="relay-upgrades.js?v=0.4.0-cs.rc.39"></script>
   </body>
 </html>

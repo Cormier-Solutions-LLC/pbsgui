@@ -1,9 +1,27 @@
 # PBSGui fork release notes
 
-This page covers RC20, the baseline for the previous wiki refresh, through RC38.
+This page covers RC20, the baseline for the previous wiki refresh, through RC39.
 These are prereleases. Use the published release page for installer downloads
 and the full change list. See [Getting started]({{wiki}}/Getting-Started) for
 package selection.
+
+## RC39 · Per-host controller firewall rules
+
+- When an admin enrolls a relay on a Windows controller, PBSGui allows its
+  confirmed source IP to reach the engine on the relay TCP port, on Domain and
+  Private profiles. Use one IP or a DNS name that resolves to one IP.
+- Manual and managed setup can specify that source address. WinRM setup reviews
+  the resolved source IP before confirmation and checks reachability before
+  copying files. Unlinking removes the PBSGui-owned rule for that enrollment.
+- Offline registrations display **Offline**. PBSGui identifies a legacy relay
+  after it connects and reports its capabilities.
+
+Upgrade the Windows controller with the online installer when jobs, restores
+and transfers are idle. Supply the IP the controller actually sees if the SQL
+host has multiple addresses or uses NAT. Local Group Policy can still block
+relay traffic. Verify the first connection from the intended SQL host.
+
+[RC39 release]({{repo}}/releases/tag/v0.4.0-cs.rc.39) · [Service enrollment]({{wiki}}/Backup-Services) · [Remote installation]({{wiki}}/Remote-Service-Installation)
 
 ## RC38 · Service installer staging and certificate review
 

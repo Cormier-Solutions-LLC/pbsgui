@@ -198,6 +198,7 @@ mod tests {
         let options = RemoteServiceOptions {
             name: name.into(),
             controller: String::new(),
+            sql_host: None,
             install_directory: "C:\\Program Files\\PBSGui".into(),
             staging_directory: "D:\\Staging".into(),
             add_to_path: false,
@@ -208,6 +209,7 @@ mod tests {
             machine: name.into(),
             existing_sha: Some("a".repeat(64)),
             computer: name.into(),
+            firewall_address: None,
             options: options.clone(),
             repository: "owner/repo".into(),
             expires: crate::config::unix_now() + 600,

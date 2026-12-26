@@ -1569,7 +1569,12 @@ async fn backup_services_menu(client: &Client) -> anyhow::Result<()> {
             }
             let name = required("Unique SQL-host service name", "")?;
             let controller = required("Controller reachable hostname:port", "")?;
-            if confirm("Create and display this private enrollment? Save only view.enrollment to the SQL-host enrollment file")?{client.execute(Request::EnrollBackupService{name,controller,confirmed:true}).await?;}
+            let source = ask(
+                "SQL host IP or DNS name for the Windows controller firewall (optional)",
+                "",
+            )?;
+            let sql_host = (!source.is_empty()).then_some(source);
+            if confirm("Create this private enrollment and the requested firewall rule? Save only view.enrollment to the SQL-host enrollment file")?{client.execute(Request::EnrollBackupService{name,controller,sql_host,confirmed:true}).await?;}
         }
         "6" => {
             let name = required("Service to unlink", "")?;
