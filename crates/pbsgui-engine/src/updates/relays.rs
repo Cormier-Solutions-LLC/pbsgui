@@ -10,6 +10,7 @@ struct Progress {
     queued: bool,
     running: bool,
     attempted: i64,
+    expected: Option<semver::Version>,
 }
 static PROGRESS: OnceLock<Mutex<BTreeMap<String, Progress>>> = OnceLock::new();
 static RESERVED: AtomicBool = AtomicBool::new(false);
@@ -32,20 +33,57 @@ pub fn updating(name: &str) -> bool {
 }
 pub fn observe(name: &str, remote: Option<&str>) {
     if let Some(p) = progress().lock().unwrap().get_mut(name) {
-        if p.running && remote.and_then(version) == version(current()) {
-            p.running = false;
-            p.queued = false;
-            p.message = "Relay updated and reconnected".into();
-            if let Some(task) = p.task.take() {
-                let _ = task.finish(true, &p.message);
-            }
-        } else if p.running && crate::config::unix_now() - p.attempted > 1200 {
-            p.running = false;
-            p.message="Relay did not reconnect with the expected version. Review its installer result or retry.".into();
-            if let Some(task) = p.task.take() {
-                let _ = task.finish(false, &p.message);
-            }
+        observe_progress(p, remote, crate::config::unix_now());
+    }
+}
+fn observe_progress(progress: &mut Progress, remote: Option<&str>, now: i64) {
+    if progress.expected.is_some() && remote.and_then(version) == progress.expected {
+        progress.running = false;
+        progress.queued = false;
+        progress.expected = None;
+        progress.message = "Relay updated and reconnected".into();
+        if let Some(task) = progress.task.take() {
+            let _ = task.finish(true, &progress.message);
         }
+    } else if progress.running && now - progress.attempted > 1200 {
+        progress.running = false;
+        progress.message = "Relay did not reconnect with the expected version. Review its installer result or retry.".into();
+        if let Some(task) = progress.task.take() {
+            let _ = task.finish(false, &progress.message);
+        }
+    }
+}
+fn record_install_reply(progress: &mut Progress, result: anyhow::Result<Value>) {
+    if !progress.running {
+        return; // Reconnection may have already completed the task.
+    }
+    progress.message = match result {
+        Ok(_) => "Installer started; waiting for the updated relay to reconnect".into(),
+        Err(error)
+            if error.downcast_ref::<std::io::Error>().is_some_and(|io| {
+                matches!(
+                    io.kind(),
+                    std::io::ErrorKind::ConnectionReset
+                        | std::io::ErrorKind::ConnectionAborted
+                        | std::io::ErrorKind::BrokenPipe
+                        | std::io::ErrorKind::UnexpectedEof
+                )
+            }) =>
+        {
+            "Update session closed; waiting for the relay to reconnect at the expected version"
+                .into()
+        }
+        Err(error) => {
+            progress.running = false;
+            format!("Relay update failed/deferred: {error:#}")
+        }
+    };
+    if progress.running {
+        if let Some(task) = &progress.task {
+            task.stage("reconnect", &progress.message);
+        }
+    } else if let Some(task) = progress.task.take() {
+        let _ = task.finish(false, &progress.message);
     }
 }
 pub fn busy() -> bool {
@@ -238,6 +276,7 @@ pub async fn run() {
                 p.running = true;
                 p.queued = false;
                 p.attempted = now;
+                p.expected = version(current());
                 p.message =
                     "Downloading and installing the controller version; waiting for reconnection"
                         .into();
@@ -258,19 +297,7 @@ pub async fn run() {
                 None => Err(anyhow::anyhow!("Relay listener is unavailable")),
             };
             let mut entries = progress().lock().unwrap();
-            let p = entries.get_mut(&agent.name).unwrap();
-            p.running = result.is_ok();
-            p.message = match result {
-                Ok(_) => "Installer started; waiting for the updated relay to reconnect".into(),
-                Err(e) => format!("Relay update failed/deferred: {e:#}"),
-            };
-            if p.running {
-                if let Some(task) = &p.task {
-                    task.stage("reconnect", &p.message);
-                }
-            } else if let Some(task) = p.task.take() {
-                let _ = task.finish(false, &p.message);
-            }
+            record_install_reply(entries.get_mut(&agent.name).unwrap(), result);
         }
     }
 }
@@ -278,6 +305,55 @@ pub async fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn pending() -> Progress {
+        Progress {
+            running: true,
+            attempted: 100,
+            expected: version("0.4.0-cs.rc.40"),
+            ..Progress::default()
+        }
+    }
+
+    #[test]
+    fn reset_waits_for_the_expected_relay_version() {
+        let mut progress = pending();
+        let reset = std::io::Error::new(std::io::ErrorKind::ConnectionReset, "test reset");
+        record_install_reply(&mut progress, Err(reset.into()));
+        assert!(progress.running);
+        assert!(progress.message.contains("waiting for the relay"));
+        observe_progress(&mut progress, None, 110);
+        observe_progress(&mut progress, Some("0.4.0-cs.rc.39"), 120);
+        assert!(progress.running);
+        observe_progress(&mut progress, Some("0.4.0-cs.rc.40 (test build)"), 130);
+        assert!(!progress.running);
+        assert_eq!(progress.message, "Relay updated and reconnected");
+    }
+
+    #[test]
+    fn late_reply_and_old_failure_do_not_override_verified_reconnection() {
+        let mut progress = pending();
+        observe_progress(&mut progress, Some("0.4.0-cs.rc.40"), 110);
+        record_install_reply(&mut progress, Err(anyhow::anyhow!("late failure")));
+        assert_eq!(progress.message, "Relay updated and reconnected");
+
+        let mut progress = pending();
+        record_install_reply(&mut progress, Err(anyhow::anyhow!("installer refused")));
+        assert!(!progress.running);
+        assert!(progress.message.contains("installer refused"));
+        observe_progress(&mut progress, Some("0.4.0-cs.rc.40"), 120);
+        assert_eq!(progress.message, "Relay updated and reconnected");
+    }
+
+    #[test]
+    fn uncertain_updates_still_expire_without_a_matching_reconnection() {
+        let mut progress = pending();
+        record_install_reply(&mut progress, Ok(json!({})));
+        observe_progress(&mut progress, Some("0.4.0-cs.rc.39"), 1301);
+        assert!(!progress.running);
+        assert!(progress.message.contains("did not reconnect"));
+    }
+
     #[test]
     fn only_older_relays_are_update_candidates() {
         assert!(older("0.4.0-cs.rc.28 (hash)", "0.4.0-cs.rc.29"));

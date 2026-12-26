@@ -4,9 +4,9 @@ PBSGui backs up Windows files and SQL Server databases to Proxmox Backup Server.
 This fork adds a standalone web interface, a complete terminal interface and
 repeatable operational validation for headless Windows Server Core use.
 
-**Current documented release** is [RC39]({{repo}}/releases/tag/v0.4.0-cs.rc.39).
-New relay enrollments on Windows create a controller firewall rule scoped to
-the SQL host's source address.
+**Current documented release** is [RC40]({{repo}}/releases/tag/v0.4.0-cs.rc.40).
+It verifies relay reconnection after an update and clears the service's saved
+installation state when the installer finishes.
 See [release notes]({{wiki}}/Release-Notes) for every release since RC20,
 including relay upgrades, encrypted configuration, guided SQL restore and job reports.
 

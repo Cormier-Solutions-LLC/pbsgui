@@ -1,9 +1,8 @@
-## PBSGui 0.4.0-cs.rc.39
+## PBSGui 0.4.0-cs.rc.40
 
-- New relay enrollments on Windows create a controller firewall rule restricted to the approved SQL host source IP, the engine executable and the relay TCP port on Domain and Private profiles. Removing the registration removes its PBSGui-owned rule.
-- Review the source IP before confirming WinRM deployment. The SQL host checks controller reachability before installer files are copied. Manual and managed enrollment accept an exact source IP or a hostname that resolves to one IP.
-- Identify legacy capabilities only after a relay connects and reports them.
+- Treat a connection reset during the relay update reply as an uncertain outcome and keep watching for the exact requested version. Verified reconnection completes the update and clears stale relay status.
+- Reconcile the saved installer result when a relay restarts and when it receives work. Configuration and backup sessions remain deferred while the installer still owes a result.
 
-Upgrade the Windows **controller** using the online installer while jobs, restores and transfers are idle. If the SQL host has several addresses or uses NAT, specify the single source IP the controller sees. Existing firewall policy still applies. Verify pairing and management on the intended SQL host.
+Upgrade the controller using the online installer while jobs and transfers are idle. If an older relay remains connected but reports an installation is blocking configuration, run the RC40 service-only installer locally with enrollment and staging blank. Verify that it reconnects and opens **Configure**.
 
-[Backup-service setup](https://github.com/Cormier-Solutions-LLC/pbsgui/wiki/Backup-Services) · [Remote service installation](https://github.com/Cormier-Solutions-LLC/pbsgui/wiki/Remote-Service-Installation)
+[Relay update and recovery guide](https://github.com/Cormier-Solutions-LLC/pbsgui/wiki/Relay-Updates)

@@ -702,8 +702,10 @@ async fn install_inner(
         command.creation_flags(0x08000000 | 0x00000200);
     }
     if let Err(error) = command.spawn() {
-        INSTALLING.store(false, Ordering::SeqCst);
         state.installing = false;
+        state.message = format!("Could not start the update helper: {error}");
+        save_state(state).context("Could not save the update helper startup failure")?;
+        INSTALLING.store(false, Ordering::SeqCst);
         return Err(error.into());
     }
     Ok(())
@@ -712,8 +714,22 @@ fn reconcile(state: &mut State) -> anyhow::Result<()> {
     if !state.installing {
         return Ok(());
     }
+    if reconcile_helper_result(state, &directory())? {
+        save_state(state)?;
+        INSTALLING.store(false, Ordering::SeqCst);
+    } else if crate::config::unix_now() - state.last_install_attempt > 1800 {
+        let message = "Update helper did not report completion within 30 minutes. Application operations remain paused; review the update log and helper process before recovery.";
+        if state.message != message {
+            state.message = message.into();
+            save_state(state)?;
+        }
+    }
+    Ok(())
+}
+
+fn reconcile_helper_result(state: &mut State, update_dir: &Path) -> anyhow::Result<bool> {
     let manifest: Value = serde_json::from_slice(&pbsgui_core::storage::read(
-        directory().join("install-manifest.json"),
+        update_dir.join("install-manifest.json"),
     )?)?;
     let result = PathBuf::from(
         manifest["result_path"]
@@ -721,34 +737,43 @@ fn reconcile(state: &mut State) -> anyhow::Result<()> {
             .context("Invalid updater result path")?,
     );
     ensure!(
-        result.parent() == Some(directory().as_path()),
+        result.parent() == Some(update_dir),
         "Invalid updater result directory"
     );
-    if let Ok(bytes) = pbsgui_core::storage::read(result) {
-        let result: Value = serde_json::from_slice(&bytes)?;
-        state.installing = false;
-        INSTALLING.store(false, Ordering::SeqCst);
-        state.message = result["message"]
-            .as_str()
-            .unwrap_or("Update helper finished")
-            .into();
-        if result["success"] == true {
-            state.available = None;
-            state.downloaded_sha256 = None;
-        }
-        if result["deferred"] == true {
-            state.last_install_slot = None;
-        }
-        save_state(state)?;
-    } else if crate::config::unix_now() - state.last_install_attempt > 1800 {
-        state.message = "Update helper did not report completion within 30 minutes. Application operations remain paused; review the update log and helper process before recovery.".into();
-        save_state(state)?;
+    let bytes = match pbsgui_core::storage::read(result) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error.into()),
+    };
+    let result: Value = serde_json::from_slice(&bytes)?;
+    let success = result["success"]
+        .as_bool()
+        .context("Invalid updater result status")?;
+    state.installing = false;
+    state.message = result["message"]
+        .as_str()
+        .unwrap_or("Update helper finished")
+        .into();
+    if success {
+        state.available = None;
+        state.downloaded_sha256 = None;
     }
-    Ok(())
+    if result["deferred"] == true {
+        state.last_install_slot = None;
+    }
+    Ok(true)
 }
 pub fn initialize() {
-    if let Ok(state) = load::<State>(STATE) {
+    let Ok(_operation) = OPERATIONS.try_lock() else {
+        return;
+    };
+    let result = (|| {
+        let mut state = load::<State>(STATE)?;
         INSTALLING.store(state.installing, Ordering::SeqCst);
+        reconcile(&mut state)
+    })();
+    if let Err(error) = result {
+        tracing::debug!("Could not reconcile update state: {error:#}");
     }
 }
 pub fn status() -> anyhow::Result<Value> {

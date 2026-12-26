@@ -255,13 +255,23 @@ impl RelayServer {
                     "{}",
                     error.unwrap_or_else(|| "Service configuration failed".into())
                 ),
+                None => {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::UnexpectedEof,
+                        "Relay closed the management session before replying",
+                    )
+                    .into())
+                }
                 _ => anyhow::bail!("Invalid service configuration response"),
             };
+            let end = read_frame(&mut stream).await?.ok_or_else(|| {
+                std::io::Error::new(
+                    std::io::ErrorKind::UnexpectedEof,
+                    "Relay closed the management session before completing its reply",
+                )
+            })?;
             anyhow::ensure!(
-                matches!(
-                    read_frame(&mut stream).await?,
-                    Some(Frame::Control(ControlMsg::End { ok: true, .. }))
-                ),
+                matches!(end, Frame::Control(ControlMsg::End { ok: true, .. })),
                 "Incomplete service configuration response"
             );
             Ok(view)

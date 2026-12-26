@@ -1,4 +1,41 @@
 use super::*;
+
+#[test]
+fn helper_completion_releases_an_installation_loaded_after_service_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let result = dir.path().join("result-test.json");
+    std::fs::write(
+        dir.path().join("install-manifest.json"),
+        serde_json::to_vec(&json!({"result_path":result})).unwrap(),
+    )
+    .unwrap();
+    let mut state = State {
+        installing: true,
+        downloaded_sha256: Some("downloaded".into()),
+        ..State::default()
+    };
+
+    assert!(!reconcile_helper_result(&mut state, dir.path()).unwrap());
+    assert!(state.installing);
+    std::fs::write(&result, br#"{"success":true,"message":"Updated"}"#).unwrap();
+    assert!(reconcile_helper_result(&mut state, dir.path()).unwrap());
+    assert!(!state.installing);
+    assert_eq!(state.message, "Updated");
+    assert!(state.downloaded_sha256.is_none());
+
+    state.installing = true;
+    state.last_install_slot = Some("maintenance window".into());
+    std::fs::write(
+        &result,
+        br#"{"success":false,"deferred":true,"message":"Deferred"}"#,
+    )
+    .unwrap();
+    assert!(reconcile_helper_result(&mut state, dir.path()).unwrap());
+    assert!(!state.installing);
+    assert!(state.last_install_slot.is_none());
+    assert_eq!(state.message, "Deferred");
+}
+
 #[tokio::test]
 #[ignore = "Read-only live GitHub release download into the isolated test configuration directory"]
 async fn live_github_download_verifies_the_canonical_repository_package() {
