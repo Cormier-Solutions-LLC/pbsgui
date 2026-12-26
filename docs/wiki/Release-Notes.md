@@ -1,9 +1,25 @@
 # PBSGui fork release notes
 
-This page covers RC20, the baseline for the previous wiki refresh, through RC39.
+This page covers RC20, the baseline for the previous wiki refresh, through RC40.
 These are prereleases. Use the published release page for installer downloads
 and the full change list. See [Getting started]({{wiki}}/Getting-Started) for
 package selection.
+
+## RC40 · Relay update completion
+
+- Keep watching for an authenticated relay to report the exact expected version
+  when the update session closes during restart. Verified reconnection clears
+  the pending update and stale status.
+- Read the installer result after the relay service restarts. The service
+  resumes accepting configuration and backup sessions after the helper reports
+  a result. An installation awaiting its result continues to defer work.
+
+Upgrade the controller with the online installer while jobs and transfers are
+idle. For an older relay stuck in the installing state, run the RC40 service
+installer locally with enrollment and staging blank. Verify that the relay
+reconnects and opens **Configure**.
+
+[RC40 release]({{repo}}/releases/tag/v0.4.0-cs.rc.40) · [Relay updates]({{wiki}}/Relay-Updates)
 
 ## RC39 · Per-host controller firewall rules
 

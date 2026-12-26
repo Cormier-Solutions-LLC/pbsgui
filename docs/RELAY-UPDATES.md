@@ -23,6 +23,17 @@ Updates verify the published ZIP and SHA-256 metadata before using the existing 
 installer and rollback helper. No SQL permissions are added. Only administrators can
 queue updates. Manual queues/status are runtime state; requeue after controller restart.
 
+Starting with RC40, a reset during the update response leaves the controller
+waiting for the relay to report the exact requested version. A verified
+reconnection completes the update. On the SQL host, the service reads the local
+installer result after restart and resumes accepting SQL work after the helper
+reports completion.
+
+If an older relay stays connected but **Configure** reports that an update is
+blocking the session, upgrade the controller and run the RC40 service-only
+installer locally on the affected SQL host. Leave enrollment and staging blank
+to retain their saved values.
+
 After a controller update, the browser waits for the target version and engine readiness,
 then opens a fresh sign-in page with the new version in its cache-busting URL. The previous
 session is discarded during the readiness check; late old-session responses cannot lock
