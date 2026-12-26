@@ -69,8 +69,9 @@ managed in Proxmox.
 A yellow banner identifies unsaved edits or saved web changes needing Apply
 Changes. A green banner identifies a pending update on any main tab. New installs
 check automatically without downloading/installing. Administrators can opt into
-installation after running jobs finish instead of maintenance windows. Existing
-operation, pending-SQL and locked-interface gates still apply.
+installation after running jobs finish instead of maintenance windows. Active
+operations and locked interfaces still block installation. Pending SQL uploads
+remain available for reconciliation and upload after an idle update.
 
 The CLI editor adds the matching Windows executable on the engine host or provides
 a verified browser download. A completed release for the running version must

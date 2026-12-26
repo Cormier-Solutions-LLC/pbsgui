@@ -62,9 +62,10 @@ CLI install command can exit before the helper checks for open windows. Web
 users can leave the browser open and reconnect after the services restart.
 
 The updater retains the installed interface combination, application settings,
-connections and credentials. It verifies the staged ZIP again, validates archive
-paths, preserves the previous program files, then runs the package's installer
-with `-Components Existing -NonInteractive`. If installation fails after services
+connections and credentials. It verifies the package, extracts the online
+installer into protected staging, validates paths, preserves the previous program
+files, then runs the package's installer with `-Components Existing -NonInteractive`.
+If installation fails after services
 stop, the helper attempts to restore those program files and restart services.
 Update status, the helper log and any rollback directory remain under
 `%ProgramData%\pbsgui\updates`. Program-file rollback does not replace a separate

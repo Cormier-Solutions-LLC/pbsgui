@@ -34,6 +34,8 @@ SQL hosts. Automated installation uses an existing secure WinRM listener; the wi
    controller certificate fingerprint. Refresh **Relay agents**, confirm the
    service connects, and delete the downloaded JSON.
 
+![RC37 manual installation after creating a sample enrollment, showing both download links](screenshots/rc37-manual-installation.jpg)
+
 Manual and managed installation use no WinRM connection. For an existing relay,
 use the installer after jobs and transfers are idle and retain its enrollment.
 See [service enrollment and failed registration cleanup](SERVICE.md).
@@ -55,6 +57,14 @@ registration before retrying. Installation is never automatically replayed. Exis
 application folders are refused, and enrollment is retained after uncertain failures.
 Temporary payload cleanup is confined to the uniquely named private installation folder.
 A controller restart loses runtime status/reviews; inspect the host before another attempt.
+
+## WinRM diagnostics example
+
+The screenshots use a sample SQL host. After a connection failure, review the
+target and error before running any read-only diagnostics. If you correct the issue,
+select **Retry verification** to repeat the failed check.
+
+![Diagnostics and remediation after a sample WinRM connection failure](screenshots/rc36-remote-service-diagnostics.jpg)
 
 ## Related fixes
 

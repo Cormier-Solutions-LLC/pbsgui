@@ -37,3 +37,14 @@ ZIP-based releases remain supported for other configured repositories.
 Repository guards prevent this workflow from running upstream even if its file
 is copied there accidentally. They cannot prevent someone deliberately copying
 commits; review the upstream PR file list and exclude the fork packaging commit.
+
+## Documentation for each release
+
+1. Update the user guides and screenshots for the release. Write the GitHub
+   release body in `.github/RELEASE_NOTES.md` and add the version to
+   `docs/wiki/Release-Notes.md`, including the release link, upgrade steps and
+   any validation limits. Update the current release link on the wiki home.
+2. After the release is verified, publish the wiki from the reviewed docs
+   checkout with `./scripts/Publish-Wiki.ps1 -Branch main`. Use
+   `-GenerateOnly -WikiDirectory <path>` to preview the generated pages.
+3. Verify the live wiki release entry, affected guide links and screenshots.

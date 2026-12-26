@@ -70,6 +70,8 @@ and existing destination backups are preserved.
 
 ## Tasks and history
 
+![Task details showing a sample verified SQL restore safety backup](screenshots/rc36-task-history.jpg)
+
 Tasks combines retained backup histories (including archived jobs) with new SQL
 restores, file restores, SQL exports, remote service installations and relay
 updates. Filter by text, type, outcome and start date; pages contain at most 25

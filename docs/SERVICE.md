@@ -6,6 +6,10 @@ The service package contains one runtime executable, `pbsgui-engine.exe`, plus
 installation/removal scripts and this guide. It installs no desktop, web host,
 configuration application, backup CLI application or WebView2 runtime.
 
+For guided WinRM installation or help choosing a manual deployment method, open
+**Relay agents > Install on a server**. See [remote service installation](REMOTE-SERVICE-INSTALL.md)
+for verification, diagnostics and manual options.
+
 ## Pair a SQL host
 
 Use **Relay agents > Install on a server > Manual** to download the matching
@@ -23,7 +27,7 @@ service installer and create the private enrollment JSON in one place.
    accepting one does not disable verification of the exact fingerprint. Both
    colon-separated and compact SHA-256 fingerprints are accepted. If the file
    changes after review, installation stops before applying the enrollment.
-   Alternatively extract the service ZIP and run:
+   Alternatively, if you built a service ZIP, extract it and run:
 
    ```powershell
    .\Install-PBSGui.ps1 -Components Service -NonInteractive -EnrollmentFile .\DB01-enrollment.json
@@ -48,6 +52,11 @@ firewall policies are preserved. The service holds only its own enrollment
 credential in the LocalSystem credential vault; SQL/PBS credentials stay on the
 controller. A protected temporary enrollment copy is removed after vault import.
 
+Use [Push upgrade or Push upgrade all](RELAY-UPDATES.md#push-upgrades-from-the-controller)
+for existing enrolled relays with approved WinRM access. For a local upgrade,
+run the matching service installer after jobs and transfers are idle and retain
+the existing enrollment. Use the local service controls for restart or uninstall.
+
 ## Delete a failed registration
 
 If an installation failed after enrollment, inspect the SQL host and wait for
@@ -57,6 +66,10 @@ revokes the old enrollment, so create a new JSON before retrying. Registered
 services that are connected use **Unlink**. Remove any SQL connection or replica
 bindings before deleting a registration. Remote software and staged files are
 retained.
+
+If **Relay agents** or **SQL Servers > Backup service** reports an invalid
+controller registry after configuration encryption was enabled, upgrade the
+controller to RC37. Keep the existing configuration and machine key.
 
 For local removal, use the installed uninstaller or
 `Manage-PBSGui.ps1 -Operation Uninstall`. Add `-Wipe` only when you intend to
