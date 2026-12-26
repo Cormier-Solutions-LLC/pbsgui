@@ -1,20 +1,21 @@
 # Remote backup service installation
 
 Open Relay agents > Install on a server. This is a fresh-install bootstrap for Windows
-SQL hosts, using the existing WinRM listener. It does not replace existing PBSGui roles.
+SQL hosts. Automated installation uses an existing secure WinRM listener; the wizard also guides manual and approved endpoint management installations. It does not replace existing PBSGui roles.
 
 1. **Server and credentials:** enter the server DNS name, WinRM transport/port and a
    Windows administrator. HTTPS (5986) validates the remote certificate. Domain Kerberos
    (5985) provides authenticated, encrypted remoting and requires DNS/domain trust.
-   The browser must use HTTPS; local desktop/CLI IPC remains available.
-2. **Verify access and options:** read-only checks report the actual Windows identity,
+   The browser must use HTTPS; local desktop/CLI IPC remains available. Manual (local console, existing RDP or SSH session) and approved management platform choices provide a guided handoff with no WinRM connection or Windows credential submission. See [SERVICE.md](SERVICE.md) for the service installer and private enrollment file.
+2. **Diagnostics and remediation (conditional):** if either read-only verification fails, the wizard classifies the error, shows the target and sanitized original message, and provides local instructions, copyable/downloadable diagnostic PowerShell where applicable, Retry verification or Change connection method. Correct the reported issue through approved local administration before retrying. A successful check skips this step. A genuine unsafe directory remains blocking; the corrected ACL mask distinguishes read/list/execute rights from actual mutation rights.
+3. **Verify access and options:** read-only checks report the actual Windows identity,
    elevated administrator token, x64/PowerShell compatibility, SQL services and free
    space. Choose a unique relay name, reachable controller address, a new dedicated
    staging folder, optional PATH registration and SQL staging writers. The application
    installs in the protected Program Files/PBSGui location. Custom application locations
    use the local installer. If the controller listener is not yet running, TCP reachability
    is explicitly deferred until enrollment starts it, before any remote files are copied.
-3. **Confirm and install:** review the machine, paths, version and permissions, then check
+4. **Confirm and install:** review the machine, paths, version and permissions, then check
    the confirmation box and install. The target identity/options are rechecked and the
    review token is consumed once. PBSGui downloads its matching published Windows package,
    verifies its checksum, transfers it over WinRM, verifies it again, extracts only the
@@ -29,7 +30,7 @@ status IDs may survive a browser reload in session storage; no password is store
 The controller serializes deployments, bounds helper time/output, and exposes phase status.
 
 Existing WinRM, certificate validation, TrustedHosts, UAC, execution policy and firewall
-rules are not relaxed. PowerShell policy must permit the bundled helper. The SQL host
+rules are not relaxed. The wizard does not disable remote endpoint certificate verification. For a service-only host without working WinRM certificate trust, the manual installer supports an explicit, independently verified controller TLS fingerprint. Diagnostic scripts do not modify ACLs, listeners, firewall rules or services. PowerShell policy must permit the bundled helper. The SQL host
 needs WinRM access from the controller and outbound access to its relay port; it does not
 need GitHub access for this initial transfer. SQL grants and backup jobs are unchanged.
 

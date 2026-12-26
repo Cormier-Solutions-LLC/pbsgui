@@ -31,7 +31,8 @@ $RemoteInspection={
  $trusted=@('S-1-5-18','S-1-5-32-544');try{$trusted+=([Security.Principal.NTAccount]'NT SERVICE\TrustedInstaller').Translate([Security.Principal.SecurityIdentifier]).Value}catch{}
  $parentAcl=Get-Acl -LiteralPath $env:ProgramFiles
  if($parentAcl.GetOwner([Security.Principal.SecurityIdentifier]).Value -notin $trusted){throw 'Program Files must have a trusted administrator or system owner.'}
- $writes=[Security.AccessControl.FileSystemRights]'Write,Modify,Delete,DeleteSubdirectoriesAndFiles,ChangePermissions,TakeOwnership'
+ # Composite Modify includes read/execute rights; test only mutation rights (and raw generic write/all).
+ $writes=([int]([Security.AccessControl.FileSystemRights]'WriteData,AppendData,WriteExtendedAttributes,WriteAttributes,Delete,DeleteSubdirectoriesAndFiles,ChangePermissions,TakeOwnership') -bor 0x50000000)
  foreach($rule in $parentAcl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){if($rule.AccessControlType -eq 'Allow' -and -not ($rule.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) -and $rule.IdentityReference.Value -notin $trusted -and ($rule.FileSystemRights -band $writes)){throw 'Program Files has untrusted write access; fix its policy locally before remote deployment.'}}
  if(Get-Service 'pbsgui-engine','pbsgui-web' -ErrorAction SilentlyContinue){throw 'PBSGui is already installed on this server. Existing services are not replaced by this wizard.'}
  if(Test-Path -LiteralPath (Join-Path $env:ProgramData 'pbsgui')){throw 'Existing PBSGui configuration needs local review before adopting this server. No files were changed.'}
@@ -68,7 +69,8 @@ $RemoteUpgradeInspection={
  if($service.ObjectName -and $service.ObjectName -ne 'LocalSystem'){
   $configurationTrusted+=([Security.Principal.NTAccount]$service.ObjectName).Translate([Security.Principal.SecurityIdentifier]).Value
  }
- $writes=[Security.AccessControl.FileSystemRights]'Write,Modify,Delete,DeleteSubdirectoriesAndFiles,ChangePermissions,TakeOwnership'
+ # Composite Modify includes read/execute rights; test only mutation rights (and raw generic write/all).
+ $writes=([int]([Security.AccessControl.FileSystemRights]'WriteData,AppendData,WriteExtendedAttributes,WriteAttributes,Delete,DeleteSubdirectoriesAndFiles,ChangePermissions,TakeOwnership') -bor 0x50000000)
  foreach($leaf in @($binary,$role)){
   $cursor=$leaf
   while($cursor){

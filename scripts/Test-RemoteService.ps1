@@ -48,3 +48,23 @@ $script:events.Clear();$upgrade.existing_sha='B'*64
 Expect-Failure {Invoke-RemoteServiceFlow $upgrade} 'installation changed'
 Assert (($script:events -join ',') -eq 'connect,inspect,close') 'Changed existing service received replacement files'
 Write-Output 'Passed existing-service upgrade and changed-binary rejection; no new enrollment or actual remote installation.'
+
+# Assert the real preflight expressions, including Windows default read/execute ACEs.
+foreach ($inspection in @($RemoteInspection, $RemoteUpgradeInspection)) {
+    $assignment = $inspection.Ast.Find({
+        param($node)
+        $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and
+        $node.Left.Extent.Text -eq '$writes'
+    }, $true)
+    Assert ($null -ne $assignment) 'Inspection mutation-rights mask was not found'
+    $mask = & ([scriptblock]::Create($assignment.Extent.Text + '; $writes'))
+    foreach ($rights in @('Read','ReadAndExecute','ReadPermissions','Synchronize','ListDirectory')) {
+        Assert (([int][Security.AccessControl.FileSystemRights]$rights -band $mask) -eq 0) ('Read-only rights were classified as write access: {0}' -f $rights)
+    }
+    foreach ($rights in @('WriteData','AppendData','WriteExtendedAttributes','WriteAttributes','Delete','DeleteSubdirectoriesAndFiles','ChangePermissions','TakeOwnership','Modify','FullControl')) {
+        Assert (([int][Security.AccessControl.FileSystemRights]$rights -band $mask) -ne 0) ('Mutation rights were missed: {0}' -f $rights)
+    }
+    Assert (($mask -band 0x40000000) -ne 0) 'Generic write was missed'
+    Assert (($mask -band 0x10000000) -ne 0) 'Generic all was missed'
+}
+Write-Output 'Passed read-only versus mutation ACL mask checks in both inspection modes.'
