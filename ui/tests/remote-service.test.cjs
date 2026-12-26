@@ -1,18 +1,34 @@
 const{test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 async function page(role='admin',protocol='https:'){
- const nodes=new Map(),events={},calls=[],storage=new Map();let poll,opened=false,closed,rejection=null,clipboard='';
+ const nodes=new Map(),events={},calls=[],storage=new Map(),blobs=[];let poll,opened=false,closed,rejection=null,registryError=null,clipboard='';
  class Element{
   constructor(tag='div'){this.tagName=tag;this.children=[];this.value='';this.checked=false;this.hidden=false;this.flags=new Set();this.classList={add:n=>this.flags.add(n),remove:n=>this.flags.delete(n),contains:n=>this.flags.has(n),toggle:(n,on)=>on?this.flags.add(n):this.flags.delete(n)};}
   set innerHTML(html){for(const match of html.matchAll(/<(\w+)[^>]*\bid="([^"]+)"[^>]*>/g)){const node=new Element(match[1]);const value=match[0].match(/value="([^"]*)"/);if(value)node.value=value[1];nodes.set(match[2],node);}}
   setAttribute(name,value){this[name]=value;}
+  removeAttribute(name){delete this[name];}
   append(...items){this.children.push(...items);}replaceChildren(...items){this.children=items;this.textContent='';}
+  cloneNode(){return Object.assign(new Element(this.tagName),this);}
+  reportValidity(){return !!this.value;}
   querySelectorAll(){return this.children.flatMap(c=>c.children||[]).filter(e=>e.tagName==='input'&&e.checked);}
  }
  const el=id=>{if(!nodes.has(id))nodes.set(id,new Element());return nodes.get(id);};
  const options={name:'DB01',controller:'',install_directory:'C:\\Program Files\\PBSGui',staging_directory:'D:\\PBSGuiSqlStaging',add_to_path:false,writer_identities:[]};
- const context={navigator:{clipboard:{writeText:async value=>{clipboard=value;}}},sessionStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},setInterval:fn=>{poll=fn;return 1;},clearInterval(){},location:{protocol,hostname:'manager'},document:{getElementById:el,createElement:t=>new Element(t),createTextNode:text=>({textContent:text})},window:{addEventListener:(e,fn)=>events[e]=fn,FormDialogs:{register:(_f,opts)=>{closed=opts.onClose;return{dialog:new Element()};},open:()=>opened=true,close:()=>{opened=false;closed();}},BackupServices:{load(){}},pbsgui:{web:true,user:{role},ready:Promise.resolve(),invoke:async(command,args)=>{calls.push({command,args});if(command==='preview_remote_service'&&rejection){const err=rejection;rejection=null;throw Error(err);}if(command==='preview_remote_service')return {preview_token:'review-'+calls.length,options:args.options||options,version:'0.4.0-cs.rc.30',inspection:{computer_name:'DB01',identity:'DOMAIN\\admin',administrator:true,installation_type:'Server Core',powershell:'5.1',sql_services:[{name:'MSSQLSERVER',account:'DOMAIN\\sql'}]}};return{id:'attempt',done:false,phase:'installing',message:'Installing fixture only'};}}}};
- vm.runInNewContext(fs.readFileSync(require.resolve('../remote-service.js'),'utf8'),context);events.DOMContentLoaded();await Promise.resolve();el('remote-transport').value='https';el('remote-port').value='5986';
- return{el,calls,context,storage,rejectNext:message=>{rejection=message;},clipboard:()=>clipboard,poll:()=>poll?.(),opened:()=>opened,open:()=>el('services-remote').onclick()};
+ const setup={build:'0.4.0-cs.rc.37 (fixture)',port:8431,agents:[]};
+ const context={Blob,URL:{createObjectURL:blob=>{blobs.push(blob);return 'blob:private';},revokeObjectURL(){}},navigator:{clipboard:{writeText:async value=>{clipboard=value;}}},sessionStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},setInterval:fn=>{poll=fn;return 1;},clearInterval(){},location:{protocol,hostname:'manager'},document:{getElementById:el,createElement:t=>new Element(t),createTextNode:text=>({textContent:text})},window:{addEventListener:(e,fn)=>(events[e]??=[]).push(fn),FormDialogs:{register:(f,opts)=>{nodes.set(f.id,f);closed=opts.onClose;return{dialog:new Element()};},open:()=>opened=true,close:()=>{opened=false;closed();}},pbsgui:{web:true,user:{role},ready:Promise.resolve(),invoke:async(command,args)=>{
+  calls.push({command,args});
+  if(command==='get_backup_service_setup'){
+   if(registryError)throw Error(registryError);
+   return setup;
+  }
+  if(command==='get_component_versions')return {engine_version:'0.4.0-cs.rc.37'};
+  if(command==='enroll_backup_service')return {enrollment:{agent_name:args.name,token:'PRIVATE-FIXTURE'},setup};
+  if(command==='preview_remote_service'&&rejection){const err=rejection;rejection=null;throw Error(err);}
+  if(command==='preview_remote_service')return {preview_token:'review-'+calls.length,options:args.options||options,version:'0.4.0-cs.rc.30',inspection:{computer_name:'DB01',identity:'DOMAIN\\admin',administrator:true,installation_type:'Server Core',powershell:'5.1',sql_services:[{name:'MSSQLSERVER',account:'DOMAIN\\sql'}]}};
+  return{id:'attempt',done:false,phase:'installing',message:'Installing fixture only'};
+ }}}};
+ vm.runInNewContext(fs.readFileSync(require.resolve('../services.js'),'utf8'),context);
+ vm.runInNewContext(fs.readFileSync(require.resolve('../remote-service.js'),'utf8'),context);events.DOMContentLoaded[0]();await Promise.resolve();el('remote-transport').value='https';el('remote-port').value='5986';
+ return{el,calls,context,storage,blobs,rejectNext:message=>{rejection=message;},registryError:message=>{registryError=message;},clipboard:()=>clipboard,poll:()=>poll?.(),opened:()=>opened,open:()=>el('services-remote').onclick()};
 }
 function credentials(p){p.el('remote-server').value='db01.example.test';p.el('remote-user').value='DOMAIN\\admin';p.el('remote-password').value='fixture-password';}
 test('remote wizard verifies access and reviews options before explicit install',async()=>{
@@ -54,7 +70,7 @@ test('Program Files diagnostic is conditional, redacts secrets, copies a static 
  assert.equal(p.el('remote-step-1').classList.contains('hidden'),false);
  assert.equal(p.el('remote-indicator-3').classList.contains('hidden'),true);
 });
-test('WinRM failure exposes listener troubleshooting and can switch to manual instructions without connection',async()=>{
+test('manual installation offers the matching installer and explicitly confirmed enrollment without WinRM',async()=>{
  const p=await page();p.open();credentials(p);
  p.rejectNext('Connecting to remote server failed: The client cannot connect to the destination specified in the request. WS-Management service (WinRM).');
  await p.el('remote-next').onclick();
@@ -65,10 +81,39 @@ test('WinRM failure exposes listener troubleshooting and can switch to manual in
  assert.equal(p.el('remote-password').value,'');
  assert.equal(p.el('remote-winrm-fields').classList.contains('hidden'),true);
  await p.el('remote-next').onclick();
- assert.equal(p.calls.length,1);
+ assert.deepEqual(p.calls.map(c=>c.command),['preview_remote_service','get_backup_service_setup']);
  assert.equal(p.el('remote-diagnostic-code').textContent,'LOCAL_INSTALLATION');
  assert.match(p.el('remote-diagnostic-guide').textContent,/fingerprint/);
  assert.equal(p.el('remote-install').hidden,true);
+ assert.match(p.el('remote-service-installer').href,/pbsgui-service_0\.4\.0-cs\.rc\.37_x64-setup\.exe$/);
+ assert.equal(p.el('remote-handoff-name').value,'db01');
+ assert.equal(p.el('remote-handoff-controller').value,'manager:8431');
+ const submit=()=>p.el('remote-service-form').onsubmit({preventDefault(){}});
+ await submit();
+ assert.equal(p.calls.length,2);
+ p.el('remote-handoff-confirm').checked=true;
+ await submit();
+ assert.equal(p.calls.at(-1).command,'enroll_backup_service');
+ assert.equal(JSON.stringify(p.calls.at(-1).args),JSON.stringify({name:'db01',controller:'manager:8431',confirmed:true}));
+ assert.equal(p.el('remote-handoff-download').children[0].download,'db01-enrollment.json');
+ assert.match(await p.blobs[0].text(),/PRIVATE-FIXTURE/);
+ assert.doesNotMatch(p.el('remote-handoff-status').textContent,/PRIVATE-FIXTURE/);
+ await submit();
+ assert.equal(p.calls.length,3);
+ p.el('remote-close').onclick();
+ assert.equal(p.el('remote-handoff-download').children.length,0);
+ assert.equal(p.el('services-download').children[0].download,'db01-enrollment.json');
+});
+test('manual setup offers the installer and retry when the registry cannot be read',async()=>{
+ const p=await page();p.open();credentials(p);
+ p.registryError('Invalid controller service registry');
+ p.el('remote-transport').value='manual';p.el('remote-transport').onchange();await p.el('remote-next').onclick();
+ assert.equal(p.el('remote-handoff-enrollment').disabled,true);
+ assert.match(p.el('remote-handoff-status').textContent,/Invalid controller service registry/);
+ assert.match(p.el('remote-service-installer').href,/pbsgui-service_0\.4\.0-cs\.rc\.37_x64-setup\.exe$/);
+ p.registryError(null);
+ await p.el('remote-handoff-retry').onclick();
+ assert.equal(p.el('remote-handoff-enrollment').disabled,false);
 });
 test('options verification error preserves selected options and requires confirmation again',async()=>{
  const p=await page();p.open();credentials(p);await p.el('remote-next').onclick();
@@ -92,7 +137,10 @@ test('certificate errors retain secure transport; rejected credentials must be r
 test('manual and managed upgrade guidance preserves enrollment',async()=>{
  const p=await page();p.context.window.RemoteServiceWizard.upgrade({name:'DB01',host:'db01.example.test'});
  p.el('remote-transport').value='managed';p.el('remote-transport').onchange();await p.el('remote-next').onclick();
- assert.equal(p.calls.length,0);assert.match(p.el('remote-diagnostic-guide').textContent,/Do not create a new enrollment/);
+ assert.deepEqual(p.calls.map(c=>c.command),['get_backup_service_setup']);
+ assert.equal(p.el('remote-handoff-enrollment').classList.contains('hidden'),true);
+ assert.match(p.el('remote-service-installer').href,/pbsgui-service_0\.4\.0-cs\.rc\.37_x64-setup\.exe$/);
+ assert.match(p.el('remote-diagnostic-guide').textContent,/Do not create a new enrollment/);
 });
 test('Windows PowerShell 5.1 parser validates complete diagnostic scripts and modified helpers',{skip:process.platform!=='win32'},async()=>{
  const os=require('node:os'),path=require('node:path'),{spawnSync}=require('node:child_process');

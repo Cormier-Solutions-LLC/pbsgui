@@ -3,6 +3,8 @@ function fixture(role="admin",protocol="https:",responses={}){
  class Element{
   constructor(tag="div"){this.tagName=tag;this.children=[];this.value="";this.checked=false;this.textContent="";this.hidden=new Set();this.classList={add:v=>this.hidden.add(v),remove:v=>this.hidden.delete(v),toggle:(v,on)=>on?this.hidden.add(v):this.hidden.delete(v)};}
   append(...items){this.children.push(...items);} replaceChildren(...items){this.children=items;this.textContent="";} focus(){} remove(){}
+  cloneNode(){return Object.assign(new Element(this.tagName),this);}
+  removeAttribute(name){delete this[name];}
   querySelectorAll(){return this.children.flatMap(c=>c.children||[]).filter(c=>c.tagName==="input"&&c.checked);}
  }
  const elements=new Map(),events={},calls=[],blobs=[];
@@ -72,4 +74,33 @@ test("push upgrade all passes the relay inventory to one administrator-only batc
  await f.context.window.BackupServices.load();assert.equal(f.el('services-push-all').disabled,false);f.el('services-push-all').onclick();assert.equal(selected.agents,f.setup.agents);assert.equal(selected.current,'0.4.0-cs.rc.12');
  for(const role of ['config','read_only']){const limited=fixture(role);await limited.context.window.BackupServices.load();assert.equal(limited.el('services-push-all').hidden.has('hidden'),true);}
  f.setup.agents[0].version='0.4.0-cs.rc.12';await f.context.window.BackupServices.load();assert.equal(f.el('services-push-all').disabled,true);
+});
+
+test("an unreadable registry still leaves a matching installer link available",async()=>{
+ const f=fixture("admin","https:",{
+  get_backup_service_setup:()=>{throw Error("Invalid controller service registry");},
+  get_component_versions:()=>({engine_version:"0.4.0-cs.rc.37"})
+ });
+ await f.context.window.BackupServices.load();
+ assert.match(f.el("services-status").textContent,/Invalid controller service registry/);
+ assert.match(f.el("services-installer").href,/pbsgui-service_0\.4\.0-cs\.rc\.37_x64-setup\.exe$/);
+});
+
+test("an admin can delete an offline registration after confirmation",async()=>{
+ const f=fixture();
+ f.setup.agents[0].connected=false;
+ await f.context.window.BackupServices.load();
+ const remove=f.el("services-list").children[0].children.find(b=>b.textContent==="Delete registration");
+ f.context.window.confirm=()=>false;
+ await remove.onclick();
+ assert.equal(f.calls.length,1);
+ f.context.window.confirm=()=>true;
+ f.context.window.pbsgui.invoke=async(command,args)=>{
+  f.calls.push({command,args});
+  return {setup:{...f.setup,agents:[]},message:"Service registration revoked."};
+ };
+ await remove.onclick();
+ assert.equal(f.calls.at(-1).command,"remove_backup_service");
+ assert.equal(f.calls.at(-1).args.name,"db01");
+ assert.match(f.el("services-list").textContent,/No SQL-host services/);
 });

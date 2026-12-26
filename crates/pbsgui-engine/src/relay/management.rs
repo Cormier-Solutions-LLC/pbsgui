@@ -66,8 +66,8 @@ pub(crate) fn validate_controller(address: &str) -> anyhow::Result<u16> {
     ensure!(port > 0, "Invalid controller port");
     Ok(port)
 }
-fn file() -> anyhow::Result<setup::ServerFile> {
-    match std::fs::read(setup::server_file_path()) {
+fn read_registry(path: &std::path::Path) -> anyhow::Result<setup::ServerFile> {
+    match pbsgui_core::storage::read(path) {
         Ok(bytes) => {
             ensure!(
                 bytes.len() <= 65536,
@@ -95,8 +95,13 @@ fn file() -> anyhow::Result<setup::ServerFile> {
             port: 8317,
             agents: vec![],
         }),
-        Err(e) => Err(e.into()),
+        Err(e) => Err(e).context(
+            "Could not read the controller service registry; existing settings were preserved",
+        ),
     }
+}
+fn file() -> anyhow::Result<setup::ServerFile> {
+    read_registry(&setup::server_file_path())
 }
 fn registered_name(name: &str) -> anyhow::Result<String> {
     file()?
@@ -286,6 +291,30 @@ pub async fn handle(request: Request) -> anyhow::Result<Value> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    #[cfg_attr(windows, ignore = "requires an elevated Windows ACL fixture")]
+    fn registry_reads_existing_encrypted_registrations_and_preserves_invalid_data() {
+        use pbsgui_core::storage;
+
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("config");
+        std::fs::create_dir(&root).unwrap();
+        let path = root.join("relay-server.json");
+        assert!(super::read_registry(&path).unwrap().agents.is_empty());
+        let json = br#"{"port":8431,"agents":["DB01","DB02"]}"#;
+        std::fs::write(&path, json).unwrap();
+        assert_eq!(super::read_registry(&path).unwrap().agents.len(), 2);
+        storage::initialize_at(&root).unwrap();
+        assert_ne!(std::fs::read(&path).unwrap(), json);
+        let registry = super::read_registry(&path).unwrap();
+        assert_eq!(registry.port, 8431);
+        assert_eq!(registry.agents, ["DB01", "DB02"]);
+        let bad = storage::seal_for_path(&path, b"invalid JSON").unwrap();
+        storage::atomic_raw(&path, &bad).unwrap();
+        assert!(super::read_registry(&path).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), bad);
+    }
+
     #[test]
     fn enrollment_accepts_the_exported_fingerprint_and_rejects_malformed_pins() {
         let dir = tempfile::tempdir().unwrap();

@@ -8,6 +8,9 @@ configuration application, backup CLI application or WebView2 runtime.
 
 ## Pair a SQL host
 
+Use **Relay agents > Install on a server > Manual** to download the matching
+service installer and create the private enrollment JSON in one place.
+
 1. In PBSGui, open **Relay agents** as Admin. Enter a unique service name and
    the reachable controller hostname and relay port (normally `proxy:8317`).
 2. Review and download the private enrollment file. Browser enrollment requires
@@ -45,10 +48,15 @@ firewall policies are preserved. The service holds only its own enrollment
 credential in the LocalSystem credential vault; SQL/PBS credentials stay on the
 controller. A protected temporary enrollment copy is removed after vault import.
 
-This version manages setup, configuration, status and backup jobs. Restart,
-upgrade and uninstall are local operations, not remote PBSGui actions. Unlinking
-a registration revokes its controller access without removing remote software
-or staged files. Remove connection/replica bindings before unlinking.
+## Delete a failed registration
+
+If an installation failed after enrollment, inspect the SQL host and wait for
+any installation attempt to finish. In **Relay agents**, select **Delete
+registration** for the offline entry and confirm the service name. This
+revokes the old enrollment, so create a new JSON before retrying. Registered
+services that are connected use **Unlink**. Remove any SQL connection or replica
+bindings before deleting a registration. Remote software and staged files are
+retained.
 
 For local removal, use the installed uninstaller or
 `Manage-PBSGui.ps1 -Operation Uninstall`. Add `-Wipe` only when you intend to

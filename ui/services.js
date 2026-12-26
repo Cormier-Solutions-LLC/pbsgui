@@ -2,7 +2,7 @@
   "use strict";
   const $=id=>document.getElementById(id);
   const invoke=(...args)=>window.pbsgui.invoke(...args);
-  let selected=null, busy=false, download=null, generation=0;
+  let selected=null, busy=false, download=null, generation=0, session=0, enrolling=false;
   const role=()=>window.pbsgui.user?.role;
   const canEdit=()=>["admin","config"].includes(role());
   const message=text=>$("services-status").textContent=text;
@@ -14,20 +14,71 @@
     try{await action();}catch(e){message(e?.message||String(e));}
     finally{busy=false;for(const id of ["services-refresh","services-enroll-submit","service-config-save"])$(id).disabled=false;}
   }
+  function controllerAddress(port) {
+    const hostname = String(location.hostname || "").replace(/^\[|\]$/g, "");
+    if (!window.pbsgui.web || ["", "localhost", "127.0.0.1", "::1"].includes(hostname)) return "";
+    return `${hostname.includes(":") ? `[${hostname}]` : hostname}:${port}`;
+  }
+  function showInstaller(link, build) {
+    const version = String(build || "").split(" ")[0];
+    const published = /^\d+\.\d+\.\d+-cs\.rc\.\d+$/.test(version);
+    if (published) {
+      link.href = `https://github.com/Cormier-Solutions-LLC/pbsgui/releases/download/v${version}/pbsgui-service_${version}_x64-setup.exe`;
+    } else {
+      link.removeAttribute("href");
+    }
+    link.classList.toggle("hidden", !published);
+    return published;
+  }
+  async function showControllerInstaller(link) {
+    try {
+      const {engine_version} = await invoke("get_component_versions");
+      return showInstaller(link, engine_version);
+    } catch {
+      return showInstaller(link);
+    }
+  }
+  function clearEnrollmentDownload() {
+    if (download) URL.revokeObjectURL(download.href);
+    download = null;
+    $("services-download").replaceChildren();
+  }
+  async function enroll({name, controller, confirmed}) {
+    if (role() !== "admin") throw new Error("Admin credentials are required to enroll a service.");
+    if (window.pbsgui.web && location.protocol !== "https:") throw new Error("Enable TLS in Settings and open PBSGui over HTTPS before creating a service enrollment.");
+    if (!confirmed) throw new Error("Confirm this service enrollment first.");
+    if (enrolling) return;
+    const enrollmentSession = session;
+    enrolling = true;
+    try {
+      const result = await invoke("enroll_backup_service", {name, controller, confirmed});
+      if (enrollmentSession !== session || role() !== "admin") return;
+      clearEnrollmentDownload();
+      download = {
+        name: result.enrollment.agent_name,
+        href: URL.createObjectURL(new Blob([JSON.stringify(result.enrollment, null, 2)], {type: "application/json"}))
+      };
+      const link = document.createElement("a");
+      link.href = download.href;
+      link.download = `${download.name}-enrollment.json`;
+      link.textContent = "Download private enrollment JSON";
+      $("services-download").replaceChildren(link);
+      render(result.setup);
+      message("Install the service-only package on the SQL host and select this enrollment file. Keep it private and delete the downloaded file after successful pairing. Allow the relay port inbound on the controller from SQL hosts.");
+      return link.cloneNode(true);
+    } finally {
+      enrolling = false;
+    }
+  }
   function render(view){
     $("services-controller").textContent=`Controller relay: ${view.bind}:${view.port} — ${view.listening?"listening":"starts when the first service is enrolled"}. SQL hosts connect outbound using pinned TLS.`;
-    const hostname=String(location.hostname||"").replace(/^\[|\]$/g,"");
-    if(!$("services-address").value&&window.pbsgui.web&&hostname&&!['localhost','127.0.0.1','::1'].includes(hostname))$("services-address").value=`${hostname.includes(":")?`[${hostname}]`:hostname}:${view.port}`;
+    if (!$("services-address").value) $("services-address").value = controllerAddress(view.port);
     const version=String(view.build||"").split(" ")[0];
     const pushAll=$("services-push-all");
     pushAll.classList.toggle("hidden",role()!=="admin");
     pushAll.disabled=!view.agents.some(a=>a.connected&&a.managed&&String(a.version||"").split(" ")[0]!==version);
     pushAll.onclick=()=>window.RelayUpgradeBatch?.open(view.agents,version);
-    const link=$("services-installer");
-    if(/^\d+\.\d+\.\d+-cs\.rc\.\d+$/.test(version)){
-      link.href=`https://github.com/Cormier-Solutions-LLC/pbsgui/releases/download/v${version}/pbsgui-service_${version}_x64-setup.exe`;
-      link.classList.remove("hidden");
-    }
+    showInstaller($("services-installer"), version);
     $("services-enroll").classList.toggle("hidden",role()!=="admin");
     const list=$("services-list");list.replaceChildren();
     if(!view.agents.length){list.textContent="No SQL-host services enrolled yet.";return;}
@@ -53,9 +104,10 @@
         push.title="Upgrade an existing relay, including older agents, using one-time Windows administrator credentials over WinRM";
         row.append(push);
       }
-      if(role()==="admin")row.append(button("Unlink",async()=>{
-        if(!window.confirm(`Revoke ${agent.name}'s controller access? This does not uninstall its service or delete staged backups.`))return;
+      if(role()==="admin")row.append(button(agent.connected ? "Unlink" : "Delete registration",async()=>{
+        if(!window.confirm(`Delete the registration for ${agent.name} and revoke its controller access? Remote software and staged backups are retained.`))return;
         const result=await invoke("remove_backup_service",{name:agent.name});
+        if (download?.name === agent.name) clearEnrollmentDownload();
         render(result.setup);message(result.message);
       }));
       list.append(row);
@@ -81,23 +133,25 @@
     $("service-config-save").classList.toggle("hidden",!canEdit());
     $("service-config").classList.remove("hidden");
   }
-  async function load(){await work(async()=>render(await invoke("get_backup_service_setup")));}
+  async function load() {
+    await work(async () => {
+      try {
+        render(await invoke("get_backup_service_setup"));
+      } catch (e) {
+        message(e?.message || String(e));
+        await showControllerInstaller($("services-installer"));
+      }
+    });
+  }
   $("services-refresh").onclick=load;
   $("services-enroll").onsubmit=event=>{
     event.preventDefault();return work(async()=>{
-      if(role()!=="admin")throw new Error("Admin credentials are required to enroll a service.");
-      if(window.pbsgui.web&&location.protocol!=="https:")throw new Error("Enable TLS in Settings and open PBSGui over HTTPS before creating a service enrollment.");
-      if(!$("services-confirm").checked)throw new Error("Confirm this service enrollment first.");
-      const enrollmentGeneration=generation;
-      const result=await invoke("enroll_backup_service",{name:$("services-name").value.trim(),controller:$("services-address").value.trim(),confirmed:true});
-      if(enrollmentGeneration!==generation||role()!=="admin")return;
-      if(download)URL.revokeObjectURL(download);
-      download=URL.createObjectURL(new Blob([JSON.stringify(result.enrollment,null,2)],{type:"application/json"}));
-      const link=document.createElement("a");link.href=download;link.download=`${result.enrollment.agent_name}-enrollment.json`;link.textContent="Download private enrollment file";
-      $("services-download").replaceChildren(link);
-      $("services-confirm").checked=false;
-      render(result.setup);
-      message("Install the service-only package on the SQL host and select this enrollment file. Keep it private and delete the downloaded file after successful pairing. Allow the relay port inbound on the controller from SQL hosts; the installer does not change unrelated firewall rules.");
+      const link = await enroll({
+        name: $("services-name").value.trim(),
+        controller: $("services-address").value.trim(),
+        confirmed: $("services-confirm").checked
+      });
+      if (link) $("services-confirm").checked = false;
     });
   };
   $("service-config").onsubmit=event=>{
@@ -112,7 +166,7 @@
     });
   };
   $("service-config-close").onclick=()=>{$("service-config").classList.add("hidden");selected=null;generation++;};
-  window.addEventListener("pbsgui-signed-in",()=>{generation++;selected=null;$("service-config").classList.add("hidden");$("services-download").replaceChildren();if(download){URL.revokeObjectURL(download);download=null;}});
+  window.addEventListener("pbsgui-signed-in",()=>{session++;generation++;selected=null;$("service-config").classList.add("hidden");clearEnrollmentDownload();});
   async function choose(current){
     const setup=await invoke("get_backup_service_setup");
     return new Promise(resolve=>{
@@ -132,6 +186,6 @@
       form.append(title,label,help,accept,cancel);overlay.append(form);document.body.append(overlay);select.focus();
     });
   }
-  window.BackupServices={load,choose};
+  window.BackupServices={load,choose,enroll,controllerAddress,showInstaller,showControllerInstaller};
   setInterval(()=>{if(!document.hidden&&!$("services-view").classList.contains("hidden"))load();},15000);
 })();
