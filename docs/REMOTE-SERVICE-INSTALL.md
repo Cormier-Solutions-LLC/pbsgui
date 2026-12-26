@@ -40,6 +40,21 @@ application folders are refused, and enrollment is retained after uncertain fail
 Temporary payload cleanup is confined to the uniquely named private installation folder.
 A controller restart loses runtime status/reviews; inspect the host before another attempt.
 
+## RC36 examples
+
+The screenshots use a sample SQL host. After a connection failure, review the
+target and error before running any read-only diagnostics. If you correct the issue,
+select **Retry verification** to repeat the failed check.
+
+![Diagnostics and remediation after a sample WinRM connection failure](screenshots/rc36-remote-service-diagnostics.jpg)
+
+Select **Change connection method** to choose **Manual** or **Existing authorized
+management platform**, then select **Show installation instructions**. For a new
+relay, verify the controller fingerprint during enrollment. For an existing relay,
+use the matching [service installer](SERVICE.md) and retain its enrollment.
+
+![Manual installation instructions for a sample SQL host](screenshots/rc36-remote-service-manual.jpg)
+
 ## Related fixes
 
 The update handoff now polls public `/health/startup` for version/readiness; management

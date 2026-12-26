@@ -33,6 +33,43 @@ a moment in time.
 
 > Early release. Test against non-production data first, and please report issues.
 
+## What’s new in RC36
+
+Open **Relay agents > Install on a server** to install the backup service on a SQL
+host. If a read-only WinRM check fails, **Diagnostics and remediation** shows the
+affected host, the error category and steps for resolving it. Where available, copy
+or download the read-only PowerShell script to inspect the problem. **Retry
+verification** repeats the failed check. Installation still requires confirmation.
+
+![RC36 diagnostics for a sample WinRM connection failure](docs/screenshots/rc36-remote-service-diagnostics.jpg)
+
+Choose **Manual** or **Existing authorized management platform** for instructions
+on installing through an existing administrator session or deployment tool. These
+options require no WinRM credentials. The wizard also now distinguishes ordinary
+read and execute permissions from unsafe write access during installs and push upgrades.
+
+See the [remote installation guide](docs/REMOTE-SERVICE-INSTALL.md) and
+[GitHub wiki](https://github.com/Cormier-Solutions-LLC/pbsgui/wiki/Remote-Service-Installation)
+for both paths and screenshots.
+
+### Recent releases
+
+- [Relay updates](docs/RELAY-UPDATES.md) supports upgrading one or several enrolled
+  relays from the controller. [Automatic updates](docs/UPDATES.md) verifies the
+  matching online installer before extracting it.
+- [Configuration encryption](docs/CONFIGURATION-ENCRYPTION.md) protects settings,
+  jobs, connections, account records and managed TLS keys at rest and documents
+  how to recover them on another Windows installation.
+- [SQL restore and Tasks](docs/RESTORE-WIZARD.md) guides target selection, file
+  placement and post-restore work. Overwrite requires a verified safety copy.
+- [Reports and job maintenance](docs/REPORTS-AND-JOB-MAINTENANCE.md) documents live
+  output, filtered history, storage reports and reviewed staging cleanup.
+  [Pause and resume](docs/JOB-PAUSE.md) lets SQL jobs reach a safe boundary before
+  an update.
+
+See [release notes from RC20 onward](https://github.com/Cormier-Solutions-LLC/pbsgui/wiki/Release-Notes)
+for the feature history, upgrade steps and links to the published installers.
+
 ## Features
 
 - **SQL Server backup, done right.** Stream backups straight to PBS over the
@@ -85,7 +122,13 @@ progress, and the roadmap.
 
 ## Install
 
-For this fork's web interface, download the **pbsgui-server-core-windows-x64**
+For a Windows installation, get the matching EXE from the
+[RC36 release](https://github.com/Cormier-Solutions-LLC/pbsgui/releases/tag/v0.4.0-cs.rc.36).
+Use the **online setup** for the controller (Desktop, Web, or CLI). Use the
+**service setup** for a [SQL-host relay](docs/SERVICE.md). The online setup
+downloads WebView2 if needed for the Desktop component.
+
+For the separate Server Core ZIP build, download the **pbsgui-server-core-windows-x64**
 artifact from [Server Core workflow runs](https://github.com/Cormier-Solutions-LLC/pbsgui/actions/workflows/headless.yml),
 or build it with `scripts/build-server-core.ps1`. Extract the ZIP and run
 `Install-ServerCore.ps1` in an elevated PowerShell console. Launch
@@ -172,4 +215,6 @@ a day of the month, or patterns such as first Monday. The Windows updater retain
 the installed interfaces and waits for active backup/restore work. See
 [automatic update settings and CLI commands](docs/UPDATES.md).
 
-Machine configuration is encrypted at rest using a persistent machine-protected key. See [configuration encryption and key recovery](docs/CONFIGURATION-ENCRYPTION.md) before upgrading, moving hosts or reinstalling Windows.
+Machine configuration is encrypted at rest with a persistent machine-protected key.
+See [configuration encryption and key recovery](docs/CONFIGURATION-ENCRYPTION.md)
+before upgrading, moving hosts or reinstalling Windows.
