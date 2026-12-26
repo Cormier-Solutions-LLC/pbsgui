@@ -131,6 +131,7 @@ fn service_enrollment_requires_admin_while_config_can_manage_setup_and_readonly_
     let enroll = Request::EnrollBackupService {
         name: "db01".into(),
         controller: "proxy:8317".into(),
+        sql_host: Some("192.0.2.5".into()),
         confirmed: true,
     };
     let configure = Request::ConfigureBackupService {

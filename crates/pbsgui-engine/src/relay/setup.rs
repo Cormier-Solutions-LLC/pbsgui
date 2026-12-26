@@ -49,6 +49,8 @@ pub struct ServerFile {
     /// Configured agent names (tokens live in the credential store).
     #[serde(default)]
     pub agents: Vec<String>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub(super) firewall_rules: std::collections::BTreeMap<String, super::firewall::Grant>,
 }
 
 fn default_true() -> bool {
@@ -184,6 +186,7 @@ pub fn cli_add_agent(name: &str) -> anyhow::Result<()> {
         bind: default_bind(),
         port: default_port(),
         agents: Vec::new(),
+        firewall_rules: Default::default(),
     });
     let token = uuid::Uuid::new_v4().simple().to_string();
     secrets::set(&agent_token_key(name), &token)?;

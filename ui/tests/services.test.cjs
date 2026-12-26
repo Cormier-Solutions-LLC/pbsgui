@@ -31,6 +31,23 @@ test("enrollment produces a private download without exposing the credential in 
  assert.equal(f.el("services-download").children[0].download,"db01-enrollment.json");
  assert.match(f.el("services-installer").href,/pbsgui-service_0\.4\.0-cs.rc\.12_x64-setup\.exe$/);
 });
+test("enrollment requests a firewall rule for the SQL host rather than the controller",async()=>{
+ const f=fixture("admin","https:",{enroll_backup_service:()=>({
+  enrollment:{agent_name:"db01",token:"PRIVATE-FIXTURE-TOKEN"},setup:f.setup,firewall_address:"192.0.2.5"
+ })});
+ f.setup.controller_firewall=true;
+ await f.context.window.BackupServices.load();
+ assert.equal(f.el("services-sql-host").required,true);
+ f.el("services-confirm").checked=true;
+ f.el("services-name").value="db01";
+ f.el("services-address").value="manager:8317";
+ f.el("services-sql-host").value="192.0.2.5";
+ await f.el("services-enroll").onsubmit({preventDefault(){}});
+ assert.equal(f.calls.at(-1).args.sqlHost,"192.0.2.5");
+ assert.equal(f.calls.at(-1).args.controller,"manager:8317");
+ assert.ok(f.el("services-status").textContent.includes("controller firewall now allows the relay port from 192.0.2.5"));
+});
+
 test("read-only can view service identities while Config saves only selected discovered writers",async()=>{
  for(const role of ["read_only","config"]){
   const f=fixture(role);await f.context.window.BackupServices.load();

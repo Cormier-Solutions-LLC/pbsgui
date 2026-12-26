@@ -30,6 +30,7 @@
  }
  let step=0,review=null,busy=false,operation=null,timer=null,epoch=0,polling=false,upgradeAgent=null,diagnostic=null,failedStep=0;
  let handoffReady=false, handoffCreated=false;
+ let handoffFirewall=false;
  window.addEventListener('DOMContentLoaded',()=>{
   const form=document.createElement('form');form.id='remote-service-form';form.noValidate=true;form.className='hidden';
   form.innerHTML=`<h2 id="remote-heading">Install a remote backup service</h2>
@@ -56,6 +57,10 @@
       <legend>Private service enrollment</legend>
       <label>Service name<input id="remote-handoff-name" required maxlength="64" pattern="[A-Za-z0-9-]+"></label>
       <label>Controller address reachable from the SQL host<input id="remote-handoff-controller" required placeholder="backup-manager:8317"></label>
+      <div id="remote-handoff-firewall" class="hidden">
+       <label>SQL host address for controller firewall<input id="remote-handoff-sql-host" maxlength="253" placeholder="db01.example.com"></label>
+       <p>Use the source IP the controller sees, or a hostname that resolves to one IP. Enrollment allows that address to reach the relay port.</p>
+      </div>
       <label class="check"><input id="remote-handoff-confirm" type="checkbox" role="switch"> Create a private enrollment for this service.</label>
       <button id="remote-handoff-create" class="primary" type="submit">Create enrollment JSON</button>
      </fieldset>
@@ -66,6 +71,7 @@
    <section id="remote-step-1" class="hidden"><h3 id="remote-options-heading">2. Verify access and select options</h3><div id="remote-access"></div>
     <label>Relay name<input id="remote-name" maxlength="64"></label>
     <label>Controller address reachable from the SQL host<input id="remote-controller" placeholder="backup-manager:8317"></label>
+   <label id="remote-firewall-source-field">SQL host address for controller firewall<input id="remote-firewall-source" maxlength="253" placeholder="db01.example.com"></label>
     <label>Installation folder<input id="remote-directory" readonly></label>
     <label>Dedicated SQL staging folder<input id="remote-staging"></label>
     <label class="check"><input id="remote-path" type="checkbox"> Add the service installation folder to PATH</label>
@@ -90,6 +96,7 @@
   function resetHandoff() {
    handoffReady=false;
    handoffCreated=false;
+   handoffFirewall=false;
    $('remote-handoff-confirm').checked=false;
    $('remote-handoff-download').replaceChildren();
   }
@@ -107,6 +114,7 @@
     const hasInstaller=window.BackupServices.showInstaller($('remote-service-installer'), setup.build);
     const controller=$('remote-handoff-controller');
     if(!controller.value)controller.value=window.BackupServices.controllerAddress(setup.port);
+    handoffFirewall=!!setup.controller_firewall&&!upgradeAgent;
     handoffReady=true;
     status.textContent=hasInstaller?'':'A service installer is unavailable for this controller build.';
    } catch(e) {
@@ -121,23 +129,26 @@
   }
   async function createHandoffEnrollment() {
    if(!onHandoff()||busy||!role()||upgradeAgent||!handoffReady||handoffCreated)return;
-   const name=$('remote-handoff-name'),controller=$('remote-handoff-controller');
-   if(!name.reportValidity()||!controller.reportValidity())return;
+   const name=$('remote-handoff-name'),controller=$('remote-handoff-controller'),sqlHost=$('remote-handoff-sql-host');
+   if(!name.reportValidity()||!controller.reportValidity()||(handoffFirewall&&!sqlHost.reportValidity()))return;
    const generation=epoch;
    busy=true;
    const status=$('remote-handoff-status');
    status.textContent='Creating enrollment…';
    state();
    try {
-    const link=await window.BackupServices.enroll({
-     name:name.value.trim(), controller:controller.value.trim(), confirmed:$('remote-handoff-confirm').checked
+    const enrollment=await window.BackupServices.enroll({
+     name:name.value.trim(), controller:controller.value.trim(), confirmed:$('remote-handoff-confirm').checked,
+     sqlHost:handoffFirewall?sqlHost.value.trim():undefined
     });
     if(generation!==epoch||!role())return;
-    if(!link){status.textContent='An enrollment is already in progress.';return;}
-    $('remote-handoff-download').replaceChildren(link);
+    if(!enrollment){status.textContent='An enrollment is already in progress.';return;}
+    $('remote-handoff-download').replaceChildren(enrollment.link);
     $('remote-handoff-confirm').checked=false;
     handoffCreated=true;
-    status.textContent='Enrollment created. Keep the JSON private.';
+    status.textContent=enrollment.firewallAddress
+     ? `Enrollment created. The controller firewall allows ${enrollment.firewallAddress} to reach the relay port. Keep the JSON private.`
+     : 'Enrollment created. Keep the JSON private.';
    } catch(e) {
     if(generation===epoch)status.textContent=e?.message||String(e);
    } finally {
@@ -164,6 +175,8 @@
    $('remote-confirm-text').textContent=upgradeAgent?' I confirm the push upgrade of this existing relay after its identity and installation have been reviewed.':' Install the reviewed backup service and configure only the selected staging accounts.';
    for(const id of ['remote-name','remote-controller','remote-staging'])$(id).readOnly=!!upgradeAgent;
    $('remote-path').disabled=!!upgradeAgent;$('remote-staging-access').classList.toggle('hidden',!!upgradeAgent);
+   $('remote-firewall-source-field').classList.toggle('hidden',!!upgradeAgent);
+   $('remote-firewall-source').disabled=!!upgradeAgent;
 
    $('remote-winrm-fields').classList.toggle('hidden',handoff());
    const local=onHandoff();
@@ -173,6 +186,9 @@
    $('remote-indicator-3').textContent=$('remote-diagnostic-heading').textContent;
    $('remote-handoff-enrollment').classList.toggle('hidden',!!upgradeAgent);
    $('remote-handoff-enrollment').disabled=busy||!handoffReady||handoffCreated||!!upgradeAgent;
+   $('remote-handoff-firewall').classList.toggle('hidden',!handoffFirewall);
+   $('remote-handoff-sql-host').required=handoffFirewall;
+   $('remote-handoff-sql-host').disabled=!handoffFirewall;
    for(let i=0;i<4;i++)$('remote-step-'+i).classList.toggle('hidden',step!==i);
    $('remote-indicator-3').classList.toggle('hidden',!diagnostic);
    const offset=diagnostic?1:0;
@@ -187,17 +203,18 @@
    $('remote-close').textContent=operation?'Close':'Cancel';
   }
   function target(){return {upgrade_agent:upgradeAgent?.name||null,server:$('remote-server').value.trim(),port:Number($('remote-port').value),kerberos:$('remote-transport').value==='kerberos',credentials:{username:$('remote-user').value.trim(),password:$('remote-password').value}};}
-  function options(){if(upgradeAgent&&review)return {...review.options};return {name:$('remote-name').value.trim(),controller:$('remote-controller').value.trim(),install_directory:$('remote-directory').value.trim(),staging_directory:$('remote-staging').value.trim(),add_to_path:$('remote-path').checked,writer_identities:Array.from($('remote-writers').querySelectorAll('input:checked'),e=>e.value)};}
+  function options(){if(upgradeAgent&&review)return {...review.options};return {name:$('remote-name').value.trim(),controller:$('remote-controller').value.trim(),sql_host:$('remote-firewall-source').value.trim()||null,install_directory:$('remote-directory').value.trim(),staging_directory:$('remote-staging').value.trim(),add_to_path:$('remote-path').checked,writer_identities:Array.from($('remote-writers').querySelectorAll('input:checked'),e=>e.value)};}
   function showInspection(value){
    const i=value.inspection;$('remote-access').textContent=`${i.computer_name} — ${i.identity}; administrator verified; ${i.installation_type}; PowerShell ${i.powershell}.`;
    $('remote-path').checked=value.options.add_to_path;$('remote-name').value=value.options.name;$('remote-directory').value=value.options.install_directory;$('remote-staging').value=value.options.staging_directory;
    if(upgradeAgent){$('remote-controller').value='Existing enrollment (preserved)';return;}
+   $('remote-firewall-source').value=value.options.sql_host||$('remote-server').value.trim();
    const host=String(location.hostname||'').replace(/^\[|\]$/g,'');$('remote-controller').value=value.options.controller||(!['localhost','127.0.0.1','tauri.localhost',''].includes(host)?`${host}:8317`:'');
    const writers=$('remote-writers');writers.replaceChildren();const seen=new Set();
    for(const service of i.sql_services||[]){if(seen.has(service.account.toLowerCase()))continue;seen.add(service.account.toLowerCase());const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.value=service.account;label.append(input,document.createTextNode(` ${service.account} (${service.name})`));writers.append(label);}
    if(!seen.size)writers.textContent='No SQL Database Engine services discovered. Staging access can be configured later.';
   }
-  function summary(value){const o=value.options,i=value.inspection;const box=$('remote-summary');box.replaceChildren();for(const text of [`Target: ${i.computer_name} (${$('remote-server').value})`,`One-time identity: ${i.identity}`,`Service: ${o.name}; version ${value.version}`,`Controller: ${upgradeAgent?'existing enrollment preserved':o.controller}`,`Install: ${o.install_directory}`,`Staging: ${o.staging_directory}`,`Mode: ${upgradeAgent?'Upgrade existing enrolled relay; preserve configuration, keys, enrollment and staged backups':'New installation'}`,`PATH: ${o.add_to_path?'add installation folder':'unchanged'}`,`Staging writers: ${o.writer_identities.join(', ')||'configure later'}`,i.controller_checked?'Controller TCP reachability verified.':'The controller relay listener will start on confirmation; remote reachability is rechecked before copying any installation files.']){const p=document.createElement('p');p.textContent=text;box.append(p);}}
+  function summary(value){const o=value.options,i=value.inspection;const box=$('remote-summary');box.replaceChildren();for(const text of [`Target: ${i.computer_name} (${$('remote-server').value})`,`One-time identity: ${i.identity}`,`Service: ${o.name}; version ${value.version}`,`Controller: ${upgradeAgent?'existing enrollment preserved':o.controller}`,`Install: ${o.install_directory}`,`Staging: ${o.staging_directory}`,`Mode: ${upgradeAgent?'Upgrade existing enrolled relay; preserve configuration, keys, enrollment and staged backups':'New installation'}`,`PATH: ${o.add_to_path?'add installation folder':'unchanged'}`,`Staging writers: ${o.writer_identities.join(', ')||'configure later'}`,...(!upgradeAgent&&value.firewall_address?[`Controller firewall: allow ${value.firewall_address} to reach the relay port. The SQL host checks reachability before any installer files are copied.`]:[])]){const p=document.createElement('p');p.textContent=text;box.append(p);}}
   async function next(){
    if(busy||!role())return;const generation=epoch;error('');
    if(step===3&&handoff())return;
@@ -208,6 +225,7 @@
     const targetName=$('remote-server').value.trim().split('.')[0];
     $('remote-handoff-name').value=/^[A-Za-z0-9-]{1,64}$/.test(targetName)?targetName:'';
     $('remote-handoff-controller').value='';
+    $('remote-handoff-sql-host').value=$('remote-server').value.trim();
     showDiagnostic(alternate(method(),!!upgradeAgent));
     await loadHandoff();
     return;

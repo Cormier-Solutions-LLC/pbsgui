@@ -17,6 +17,10 @@ service installer and create the private enrollment JSON in one place.
 
 1. In PBSGui, open **Relay agents** as Admin. Enter a unique service name and
    the reachable controller hostname and relay port (normally `proxy:8317`).
+   On a Windows controller, also enter this SQL host's source IP as seen by the
+   controller, or a hostname that resolves to one IP. Confirming enrollment
+   creates a Windows Firewall rule for that IP, relay TCP port and engine
+   executable on Domain and Private profiles.
 2. Review and download the private enrollment file. Browser enrollment requires
    HTTPS. It includes this service's credential and the pinned controller TLS
    fingerprint; keep it private and delete your download after successful pairing.
@@ -51,9 +55,10 @@ service installer and create the private enrollment JSON in one place.
    connections and jobs. Read-only can view status.
 
 The SQL host opens an outbound pinned-TLS connection to the controller. It needs
-no inbound web/management listener or PBSGui-created firewall rule. The controller
-needs inbound TCP 8317 from SQL hosts, access to SQL TDS, and access to PBS. Existing
-firewall policies are preserved. The service holds only its own enrollment
+no inbound web listener. The controller needs access to SQL TDS and PBS.
+For scripted CLI enrollment on Windows, pass `--sql-host` to create the scoped
+rule. For enrollments without a managed rule, allow the relay port from this
+SQL host through local policy. The service holds only its own enrollment
 credential in the LocalSystem credential vault; SQL/PBS credentials stay on the
 controller. A protected temporary enrollment copy is removed after vault import.
 
@@ -69,8 +74,8 @@ any installation attempt to finish. In **Relay agents**, select **Delete
 registration** for the offline entry and confirm the service name. This
 revokes the old enrollment, so create a new JSON before retrying. Registered
 services that are connected use **Unlink**. Remove any SQL connection or replica
-bindings before deleting a registration. Remote software and staged files are
-retained.
+bindings before deleting a registration. PBSGui removes the controller firewall
+rule it created for that enrollment. Remote software and staged files are retained.
 
 If **Relay agents** or **SQL Servers > Backup service** reports an invalid
 controller registry after configuration encryption was enabled, upgrade the

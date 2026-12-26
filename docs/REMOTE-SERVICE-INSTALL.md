@@ -12,11 +12,12 @@ SQL hosts. Automated installation uses an existing secure WinRM listener; the wi
 2. **Diagnostics and remediation (conditional):** if either read-only verification fails, the wizard classifies the error, shows the target and sanitized original message, and provides local instructions, copyable/downloadable diagnostic PowerShell where applicable, Retry verification or Change connection method. Correct the reported issue through approved local administration before retrying. A successful check skips this step. A genuine unsafe directory remains blocking; the corrected ACL mask distinguishes read/list/execute rights from actual mutation rights.
 3. **Verify access and options:** read-only checks report the actual Windows identity,
    elevated administrator token, x64/PowerShell compatibility, SQL services and free
-   space. Choose a unique relay name, reachable controller address, a new dedicated
-   staging folder, optional PATH registration and SQL staging writers. The application
+   space. Choose a unique relay name, reachable controller address, the SQL host
+   source address for the controller firewall, a new dedicated staging folder,
+   optional PATH registration and SQL staging writers. The application
    installs in the protected Program Files/PBSGui location. Custom application locations
-   use the local installer. If the controller listener is not yet running, TCP reachability
-   is explicitly deferred until enrollment starts it, before any remote files are copied.
+   use the local installer. Setup checks TCP reachability after creating the scoped
+   controller rule and before copying any remote files.
 4. **Confirm and install:** review the machine, paths, version and permissions, then check
    the confirmation box and install. The target identity/options are rechecked and the
    review token is consumed once. PBSGui downloads its matching published Windows package,
@@ -28,13 +29,14 @@ SQL hosts. Automated installation uses an existing secure WinRM listener; the wi
 
 1. Select **Download service-only installer** for the controller's release.
 2. For a new relay, review its service name and the controller address reachable
-   from the SQL host. Confirm enrollment, select **Create enrollment JSON**, and
+   from the SQL host. On Windows, review the SQL host address for the controller
+   firewall rule. Confirm enrollment, select **Create enrollment JSON**, and
    download the private file.
 3. Run the installer elevated on the SQL host. Select the file and verify the
    controller certificate fingerprint. Refresh **Relay agents**, confirm the
    service connects, and delete the downloaded JSON.
 
-![RC37 manual installation after creating a sample enrollment, showing both download links](screenshots/rc37-manual-installation.jpg)
+![RC39 manual installation after creating a sample enrollment, showing the firewall source and both downloads](screenshots/rc39-relay-enrollment-firewall.jpg)
 
 Manual and managed installation use no WinRM connection. For an existing relay,
 use the installer after jobs and transfers are idle and retain its enrollment.
@@ -47,8 +49,12 @@ through the existing protected pending import and Windows credential store. Depl
 status IDs may survive a browser reload in session storage; no password is stored there.
 The controller serializes deployments, bounds helper time/output, and exposes phase status.
 
-Existing WinRM, certificate validation, TrustedHosts, UAC, execution policy and firewall
-rules are not relaxed. The wizard does not disable remote endpoint certificate verification. For a service-only host without working WinRM certificate trust, the manual installer supports an explicit, independently verified controller TLS fingerprint. Diagnostic scripts do not modify ACLs, listeners, firewall rules or services. PowerShell policy must permit the bundled helper. The SQL host
+New enrollment on Windows creates a controller rule for the confirmed source IP,
+relay port and engine executable on Domain and Private profiles. Existing firewall
+policy still applies. For a service-only host without working WinRM certificate
+trust, the manual installer supports an independently verified controller TLS
+fingerprint. Diagnostic scripts inspect ACLs, listeners, firewall rules or
+services. PowerShell policy must permit the bundled helper. The SQL host
 needs WinRM access from the controller and outbound access to its relay port; it does not
 need GitHub access for this initial transfer. SQL grants and backup jobs are unchanged.
 

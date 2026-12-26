@@ -1,5 +1,5 @@
 const{test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-async function page(role='admin',protocol='https:'){
+async function page(role='admin',protocol='https:',controllerFirewall=false){
  const nodes=new Map(),events={},calls=[],storage=new Map(),blobs=[];let poll,opened=false,closed,rejection=null,registryError=null,clipboard='';
  class Element{
   constructor(tag='div'){this.tagName=tag;this.children=[];this.value='';this.checked=false;this.hidden=false;this.flags=new Set();this.classList={add:n=>this.flags.add(n),remove:n=>this.flags.delete(n),contains:n=>this.flags.has(n),toggle:(n,on)=>on?this.flags.add(n):this.flags.delete(n)};}
@@ -13,7 +13,7 @@ async function page(role='admin',protocol='https:'){
  }
  const el=id=>{if(!nodes.has(id))nodes.set(id,new Element());return nodes.get(id);};
  const options={name:'DB01',controller:'',install_directory:'C:\\Program Files\\PBSGui',staging_directory:'D:\\PBSGuiSqlStaging',add_to_path:false,writer_identities:[]};
- const setup={build:'0.4.0-cs.rc.37 (fixture)',port:8431,agents:[]};
+ const setup={build:'0.4.0-cs.rc.37 (fixture)',port:8431,agents:[],controller_firewall:controllerFirewall};
  const context={Blob,URL:{createObjectURL:blob=>{blobs.push(blob);return 'blob:private';},revokeObjectURL(){}},navigator:{clipboard:{writeText:async value=>{clipboard=value;}}},sessionStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},setInterval:fn=>{poll=fn;return 1;},clearInterval(){},location:{protocol,hostname:'manager'},document:{getElementById:el,createElement:t=>new Element(t),createTextNode:text=>({textContent:text})},window:{addEventListener:(e,fn)=>(events[e]??=[]).push(fn),FormDialogs:{register:(f,opts)=>{nodes.set(f.id,f);closed=opts.onClose;return{dialog:new Element()};},open:()=>opened=true,close:()=>{opened=false;closed();}},pbsgui:{web:true,user:{role},ready:Promise.resolve(),invoke:async(command,args)=>{
   calls.push({command,args});
   if(command==='get_backup_service_setup'){
@@ -114,6 +114,17 @@ test('manual setup offers the installer and retry when the registry cannot be re
  p.registryError(null);
  await p.el('remote-handoff-retry').onclick();
  assert.equal(p.el('remote-handoff-enrollment').disabled,false);
+});
+test('manual enrollment defaults the controller firewall source to the reviewed SQL host',async()=>{
+ const p=await page('admin','https:',true);p.open();credentials(p);
+ p.el('remote-transport').value='manual';p.el('remote-transport').onchange();await p.el('remote-next').onclick();
+ assert.equal(p.el('remote-handoff-sql-host').value,'db01.example.test');
+ assert.equal(p.el('remote-handoff-sql-host').required,true);
+ p.el('remote-handoff-sql-host').value='192.0.2.5';
+ p.el('remote-handoff-confirm').checked=true;
+ await p.el('remote-service-form').onsubmit({preventDefault(){}});
+ assert.equal(p.calls.at(-1).args.sqlHost,'192.0.2.5');
+ assert.equal(p.calls.at(-1).args.controller,'manager:8431');
 });
 test('options verification error preserves selected options and requires confirmation again',async()=>{
  const p=await page();p.open();credentials(p);await p.el('remote-next').onclick();

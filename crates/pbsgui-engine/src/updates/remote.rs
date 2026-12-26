@@ -14,6 +14,7 @@ struct Review {
     machine: String,
     existing_sha: Option<String>,
     computer: String,
+    firewall_address: Option<std::net::IpAddr>,
     options: RemoteServiceOptions,
     repository: String,
     expires: i64,
@@ -237,6 +238,13 @@ pub async fn preview(
     let _permit = PREVIEWS
         .try_acquire()
         .context("Other access checks are running; retry shortly")?;
+    let firewall_address = match options.as_ref().filter(|_| agent.is_none()) {
+        Some(options) => {
+            let host = options.sql_host.as_deref().unwrap_or(&target.server);
+            Some(crate::relay::firewall::resolve_sql_host(host).await?)
+        }
+        None => None,
+    };
     let options = if let Some(agent) = &agent {
         let view = crate::relay::server::global()
             .context("Relay listener unavailable")?
@@ -245,6 +253,7 @@ pub async fn preview(
         let defaults = RemoteServiceOptions {
             name: agent.name.clone(),
             controller: String::new(),
+            sql_host: None,
             install_directory: String::new(),
             staging_directory: view["staging_root"]
                 .as_str()
@@ -257,6 +266,7 @@ pub async fn preview(
             ensure!(
                 selected.name == defaults.name
                     && selected.controller.is_empty()
+                    && selected.sql_host.is_none()
                     && selected.staging_directory == defaults.staging_directory
                     && !selected.add_to_path
                     && selected.writer_identities.is_empty(),
@@ -271,7 +281,7 @@ pub async fn preview(
     };
     let password = &target.credentials.password;
     let inspection = invoke(
-        &json!({"action":"preview","target":target,"options":options,"check_controller":crate::relay::server::global().is_some()}),
+        &json!({"action":"preview","target":target,"options":options,"check_controller":false}),
         90,
     )
     .await
@@ -322,6 +332,7 @@ pub async fn preview(
             machine,
             existing_sha,
             computer,
+            firewall_address,
             options: selected.clone(),
             repository: source,
             expires: now + 600,
@@ -330,7 +341,7 @@ pub async fn preview(
     let mut public = inspection;
     public.as_object_mut().unwrap().remove("machine_id");
     Ok(
-        json!({"preview_token":token,"inspection":public,"options":selected,"version":current(),"can_install":options.is_some(),"message":"Access verified. No remote files, services, firewall or trust settings were changed."}),
+        json!({"preview_token":token,"inspection":public,"options":selected,"version":current(),"can_install":options.is_some(),"firewall_address":firewall_address,"message":"Access verified. No remote files, services, firewall or trust settings were changed."}),
     )
 }
 fn update(id: &str, phase: &str, message: &str, done: bool, success: bool) {
@@ -544,7 +555,11 @@ async fn deploy(
         false,
         false,
     );
-    let check=invoke(&json!({"action":"preview","target":target,"options":options,"check_controller":crate::relay::server::global().is_some()}),90).await?;
+    let check = invoke(
+        &json!({"action":"preview","target":target,"options":options,"check_controller":false}),
+        90,
+    )
+    .await?;
     ensure!(
         check["machine_id"] == review.machine && check["computer_name"] == review.computer,
         "Remote machine changed after review; no installation started"
@@ -559,6 +574,12 @@ async fn deploy(
         update(id,"installing","Pushing verified service components; preserving existing enrollment, configuration, keys and staged backups",false,false);
         invoke(&json!({"action":"install","target":target,"options":options,"confirmed":true,"check_controller":false,"machine_id":review.machine,"computer_name":review.computer,"package":package,"sha256":sha,"version":version,"existing_sha":review.existing_sha}),900).await?;
     } else {
+        let host = options.sql_host.as_deref().unwrap_or(&target.server);
+        let firewall_address = crate::relay::firewall::resolve_sql_host(host).await?;
+        ensure!(
+            review.firewall_address == Some(firewall_address),
+            "The SQL host address changed after review. Verify access again"
+        );
         update(
             id,
             "enrolling",
@@ -568,8 +589,13 @@ async fn deploy(
         );
         let enrolled = {
             let _configuration = crate::configuration::GATE.write().await;
-            crate::relay::management::enroll(options.name.clone(), options.controller.clone(), true)
-                .await?
+            crate::relay::management::enroll(
+                options.name.clone(),
+                options.controller.clone(),
+                true,
+                Some(firewall_address),
+            )
+            .await?
         };
         update(
             id,
@@ -639,6 +665,7 @@ mod tests {
         let options = RemoteServiceOptions {
             name: "DB01".into(),
             controller: "manager:8317".into(),
+            sql_host: Some("192.0.2.5".into()),
             install_directory: "C:\\Program Files\\PBSGui".into(),
             staging_directory: "D:\\PBSGuiSqlStaging".into(),
             add_to_path: false,
@@ -649,6 +676,7 @@ mod tests {
             machine: "machine".into(),
             existing_sha: None,
             computer: "DB01".into(),
+            firewall_address: Some("192.0.2.5".parse().unwrap()),
             options: options.clone(),
             repository: "owner/repo".into(),
             expires: crate::config::unix_now() + 60,

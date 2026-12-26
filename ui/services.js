@@ -43,7 +43,7 @@
     download = null;
     $("services-download").replaceChildren();
   }
-  async function enroll({name, controller, confirmed}) {
+  async function enroll({name, controller, confirmed, sqlHost}) {
     if (role() !== "admin") throw new Error("Admin credentials are required to enroll a service.");
     if (window.pbsgui.web && location.protocol !== "https:") throw new Error("Enable TLS in Settings and open PBSGui over HTTPS before creating a service enrollment.");
     if (!confirmed) throw new Error("Confirm this service enrollment first.");
@@ -51,7 +51,8 @@
     const enrollmentSession = session;
     enrolling = true;
     try {
-      const result = await invoke("enroll_backup_service", {name, controller, confirmed});
+      const args = sqlHost === undefined ? {name, controller, confirmed} : {name, controller, confirmed, sqlHost};
+      const result = await invoke("enroll_backup_service", args);
       if (enrollmentSession !== session || role() !== "admin") return;
       clearEnrollmentDownload();
       download = {
@@ -64,8 +65,11 @@
       link.textContent = "Download private enrollment JSON";
       $("services-download").replaceChildren(link);
       render(result.setup);
-      message("Install the service-only package on the SQL host and select this enrollment file. Keep it private and delete the downloaded file after successful pairing. Allow the relay port inbound on the controller from SQL hosts.");
-      return link.cloneNode(true);
+      const access = result.firewall_address
+        ? `The controller firewall now allows the relay port from ${result.firewall_address}.`
+        : "Allow the relay port inbound on the controller from this SQL host.";
+      message(`Install the service-only package on the SQL host and select this enrollment file. Keep it private and delete the downloaded file after successful pairing. ${access}`);
+      return {link:link.cloneNode(true),firewallAddress:result.firewall_address};
     } finally {
       enrolling = false;
     }
@@ -73,6 +77,9 @@
   function render(view){
     $("services-controller").textContent=`Controller relay: ${view.bind}:${view.port} — ${view.listening?"listening":"starts when the first service is enrolled"}. SQL hosts connect outbound using pinned TLS.`;
     if (!$("services-address").value) $("services-address").value = controllerAddress(view.port);
+    $("services-firewall").classList.toggle("hidden", !view.controller_firewall);
+    $("services-sql-host").disabled = !view.controller_firewall;
+    $("services-sql-host").required = !!view.controller_firewall;
     const version=String(view.build||"").split(" ")[0];
     const pushAll=$("services-push-all");
     pushAll.classList.toggle("hidden",role()!=="admin");
@@ -85,7 +92,7 @@
     for(const agent of view.agents){
       const row=document.createElement("div");row.className="job-row";
       const title=document.createElement("div");title.className="job-main";
-      title.textContent=`${agent.name} — ${agent.connected?"Connected":"Offline"}${agent.host?` · ${agent.host}`:""}${agent.version?` · ${agent.version}`:""}${agent.managed?"":" · legacy relay"}`;
+      title.textContent=`${agent.name} — ${agent.connected?"Connected":"Offline"}${agent.host?` · ${agent.host}`:""}${agent.version?` · ${agent.version}`:""}${agent.connected&&!agent.managed?" · legacy relay":""}`;
       row.append(title);
       if(agent.incompatible){const warning=document.createElement("p");warning.className="warning";warning.textContent="Disabled: breaking relay protocol change. Update this relay to resume backups and restores.";title.append(warning);}
       else if(agent.version&&String(agent.version).split(" ")[0]!==version){const warning=document.createElement("p");warning.className="muted";warning.textContent="Version differs from the controller. Existing compatible features continue working; newer features need an update.";title.append(warning);}
@@ -146,12 +153,13 @@
   $("services-refresh").onclick=load;
   $("services-enroll").onsubmit=event=>{
     event.preventDefault();return work(async()=>{
-      const link = await enroll({
+      const enrollment = await enroll({
         name: $("services-name").value.trim(),
         controller: $("services-address").value.trim(),
-        confirmed: $("services-confirm").checked
+        confirmed: $("services-confirm").checked,
+        sqlHost: $("services-sql-host").disabled ? undefined : $("services-sql-host").value.trim()
       });
-      if (link) $("services-confirm").checked = false;
+      if (enrollment) $("services-confirm").checked = false;
     });
   };
   $("service-config").onsubmit=event=>{

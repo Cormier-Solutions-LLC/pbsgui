@@ -198,6 +198,9 @@ pub enum Services {
         name: String,
         #[arg(long)]
         controller: String,
+        /// SQL host source IP or a DNS name with one address, for the Windows controller firewall.
+        #[arg(long)]
+        sql_host: Option<String>,
     },
     Show {
         name: String,
