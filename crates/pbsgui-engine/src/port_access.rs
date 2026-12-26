@@ -220,7 +220,7 @@ pub(crate) async fn powershell(script: String) -> anyhow::Result<Execution> {
 }
 
 #[cfg(not(windows))]
-async fn powershell(_script: String) -> anyhow::Result<Execution> {
+pub(crate) async fn powershell(_script: String) -> anyhow::Result<Execution> {
     anyhow::bail!("automatic Windows Firewall setup is available on Windows only")
 }
 
