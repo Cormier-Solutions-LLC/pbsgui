@@ -3,6 +3,7 @@
 - [Home]({{wiki}})
 - [Installation choices]({{wiki}}/Installation-Choices)
 - [SQL-host backup services]({{wiki}}/Backup-Services)
+- [Remote service installation]({{wiki}}/Remote-Service-Installation)
 - [Security validation]({{wiki}}/Security-Validation)
 - [Getting started]({{wiki}}/Getting-Started)
 - [Server Core / web configuration]({{wiki}}/Windows-Server-Core)

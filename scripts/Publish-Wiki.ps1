@@ -30,12 +30,14 @@ if (-not $GenerateOnly) {
 
 $mapping=@{ 'PROXMOX-AUTH.md'='Proxmox-Authentication'; 'SERVICE.md'='Backup-Services'; 'LOCAL-ACCOUNTS.md'='Local-Accounts'; 'SQL-CREDENTIALS.md'='SQL-Credentials'; 'SECURITY-VALIDATION.md'='Security-Validation'; 'INSTALLATION.md'='Installation-Choices'; 'SERVER-CORE.md'='Windows-Server-Core'; 'CLI.md'='CLI-Reference'; 'OPERATIONAL-TESTS.md'='Operational-Testing'; 'TESTING.md'='Manual-Integration-Checklist' }
 $banner="> Applies to [$Branch]($repoBase/tree/$Branch). Check the [published releases]($repoBase/releases) for packaged versions and their validation status.`n`n"
+$mapping['REMOTE-SERVICE-INSTALL.md']='Remote-Service-Installation'
 foreach ($source in Get-ChildItem -LiteralPath (Join-Path $repoRoot 'docs/wiki') -Filter '*.md') {
     $content=[IO.File]::ReadAllText($source.FullName).Replace('{{wiki}}',$wikiBase).Replace('{{repo}}',$repoBase).Replace('{{branch}}',$Branch)
     [IO.File]::WriteAllText((Join-Path $WikiDirectory $source.Name),$content)
 }
 foreach ($name in $mapping.Keys) {
     $content=[IO.File]::ReadAllText((Join-Path $repoRoot "docs/$name"))
+    $content=$content.Replace('](screenshots/',"]($repoBase/raw/$Branch/docs/screenshots/")
     $content=[regex]::Replace($content,'\]\(([^)]+\.md)(#[^)]*)?\)',{
         param($match)
         $path=$match.Groups[1].Value

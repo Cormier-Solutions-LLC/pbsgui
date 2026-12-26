@@ -12,11 +12,16 @@ integrations, application configuration backups, automatic updates and user grid
 are managed in Settings. SQL setup offers VDI with optional SQL staging fallback.
 Use the package matching the source revision you intend to install.
 
+[RC36]({{repo}}/releases/tag/v0.4.0-cs.rc.36) adds a diagnostics step for failed
+remote service verification and guides manual or managed installation. The
+[remote service guide]({{wiki}}/Remote-Service-Installation) shows both paths.
+
 | Guide | Contents |
 | --- | --- |
 | [Configuration backup and recovery]({{wiki}}/Configuration-Backup) | Encrypted downloads, scheduled PBS copies, portable credentials and offline administration |
 | [Installation choices]({{wiki}}/Installation-Choices) | Original Desktop, Web, CLI or All; graphical, console and unattended installation |
 | [SQL-host backup services]({{wiki}}/Backup-Services) | Separate service-only installation, enrollment, configuration, status and job management |
+| [Remote service installation]({{wiki}}/Remote-Service-Installation) | WinRM verification, diagnostics, retry, and manual or managed alternatives |
 | [Proxmox VE sign-in]({{wiki}}/Proxmox-Authentication) | Root PAM setup, access-group membership, application roles and single-use local admin recovery |
 | [Security validation]({{wiki}}/Security-Validation) | Source, dependency, workflow and secret scans; remediation of all ten advisory warnings |
 | [Getting started]({{wiki}}/Getting-Started) | Downloads, prerequisites, full or CLI-only installation, first backup and upgrades |
