@@ -9,12 +9,18 @@ instructions instead of falling back to privileged VDI backups.
 
 ## Guided creation
 
-In SQL connections, edit the connection, enable native staging, enter both paths
-and allowed SQL service identities, then expand **Create required credentials**.
-The default new login is `pbsBackupUser`. Select the databases and optional
-transaction-log capability, review the identity, grants and discovered replica
-endpoints, then confirm creation. The CLI offers `sql credentials CONNECTION_ID`
-and its SQL menu offers the same guided operation.
+In **SQL Servers**, add or edit a connection and select **Test connection**.
+If the account has sysadmin or effective CONTROL SERVER, **Credential Setup**
+appears immediately after **Connection**. You can also open it with **Set up
+backup credentials**. The default new login is `pbsBackupUser`. Select the
+databases and any optional transaction-log or VIEW SERVER STATE grant.
+
+PBSGui uses the SQL or Windows credentials entered in **Connection** as the
+temporary provisioning credentials by default. Clear **Use the credentials
+entered in Connection** to supply a different administrator. Then select SQL
+Staging in **Backup Options**, enter the folder paths and Windows file writers
+in **Staging**, and verify the final preview in **Review & save**. The CLI
+offers `sql credentials CONNECTION_ID` and a guided SQL menu.
 
 After a successful preview, tick the review confirmation to enable **Create
 required credentials**. If creation remains blocked, the message beside the
@@ -46,8 +52,10 @@ The preview checks effective CONTROL SERVER on every approved instance and CONTR
 membership in sysadmin is not the check. Runtime grants are selected-database
 CONNECT, BACKUP DATABASE, and optionally BACKUP LOG. Certificate-signed master
 procedures expose database-scoped state/topology and operation-correlated backup
-history. Broad server-state/history permissions belong to their certificate
-principal, not to the backup login. Application table access is denied. A newly
+history. By default, the certificate principal holds the broad metadata
+permissions. The optional VIEW SERVER STATE grant lets a new backup login read
+server-wide status and diagnostics and does not trigger Credential Setup on its
+own. Application table access is denied. A newly
 created SQL password is saved only in the engine credential store, never returned
 to the browser or command output.
 

@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory)][string[]]$Databases,
     [string]$LoginName = 'pbsBackupUser',
     [switch]$LogBackups,
+    [switch]$ViewServerState,
     [string]$WindowsAccount,
     # For an AG use the SAME explicitly supplied SID/password on every replica.
     # Without these, a standalone script generates both inside SQL Server.
@@ -59,6 +60,7 @@ if ($WindowsAccount) {
     $sql.Add("EXEC(N'CREATE LOGIN $name WITH PASSWORD='''+@runtimePassword+N''', SID='+CONVERT(nvarchar(max),@runtimeSid,1)+N', CHECK_POLICY=ON,CHECK_EXPIRATION=OFF;');")
 }
 $sql.Add("CREATE USER $name FOR LOGIN $name; GRANT EXECUTE ON dbo.pbsgui_v12_state TO $name; GRANT EXECUTE ON dbo.pbsgui_v12_backup TO $name; GRANT EXECUTE ON dbo.pbsgui_v12_topology TO $name;")
+if ($ViewServerState) { $sql.Add("GRANT VIEW SERVER STATE TO $name;") }
 foreach ($database in $Databases) {
     $db=Sql-Name $database; $dbLiteral=Sql-Literal $database
     $log=if($LogBackups){',BACKUP LOG'}else{''}

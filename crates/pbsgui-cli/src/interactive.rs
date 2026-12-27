@@ -936,6 +936,7 @@ pub(crate) async fn sql_credentials(client: &Client, id: Option<String>) -> anyh
         windows_integrated: false,
         databases: stage.databases.clone(),
         log_backups: stage.log_backups,
+        view_server_state: false,
     };
     let mut provision = SqlTemporaryCredentials {
         auth: SqlAuth::Integrated,

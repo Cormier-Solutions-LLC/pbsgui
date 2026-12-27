@@ -56,7 +56,7 @@ pub async fn check(
         checks.push(SqlCheck{
             name:"Excessive SQL privileges".into(),status:CheckStatus::Warn,
             detail:"This account has sysadmin or effective CONTROL SERVER. Routine native backups do not need server administration privileges.".into(),
-            hint:Some("Use Create required credentials to provision selected-database CONNECT/BACKUP DATABASE and optional BACKUP LOG permissions. Supply separate temporary elevated credentials for restores.".into()),
+            hint:Some("Use Credential Setup to prepare a login with selected-database CONNECT/BACKUP DATABASE and optional BACKUP LOG permissions. Supply separate temporary elevated credentials for restores.".into()),
         });
     } else {
         checks.push(ok(

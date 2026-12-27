@@ -4,17 +4,27 @@
   const $ = id => document.getElementById(id);
   const definitions = [
     ["connection", "Connection", "sqlw-connection"],
+    ["credential-setup", "Credential Setup", "sqlw-credential-setup"],
     ["options", "Backup Options", "sqlw-options"],
     ["staging", "Staging", "sqlw-staging"],
-    ["credentials", "Credentials & replicas", "sqlw-credentials"],
+    ["replicas", "Replicas & readiness", "sqlw-replicas"],
     ["review", "Review & save", "sqlw-review"],
   ];
   let current = "connection", reached = 0;
+  let excessive = false, requested = false, testing = false;
   const buttons = new Map();
-  function steps() { return definitions.filter(([key]) => stageEnabled() || !["staging", "credentials"].includes(key)); }
+  function setupEnabled() { return excessive || requested; }
+  function steps() {
+    return definitions.filter(([key]) => {
+      if (key === "credential-setup") return setupEnabled();
+      if (key === "staging" || key === "replicas") return stageEnabled();
+      return true;
+    });
+  }
   function stageEnabled() { return $("sqln-enabled").checked || $("sqln-fallback").checked; }
   function validate(step) {
     if (step === "connection") {
+      if (testing) return false;
       for (const id of ["sqlc-name", "sqlc-server", "sqlc-port"]) if (!$(id).checkValidity()) { $(id).reportValidity(); return false; }
       if (!$("sqlc-name").value.trim() || !$("sqlc-server").value.trim()) { $("sqlw-error").textContent="Enter a connection name and SQL server."; return false; }
     }
@@ -27,7 +37,7 @@
     const area = $("sqlw-summary"); area.replaceChildren();
     const stage = window.SqlNative.fields().staging;
     $("sqlc-save").disabled = !!stage && !stage.databases.length;
-    if ($("sqlc-save").disabled) $("sqlw-error").textContent = "Select at least one backup database in Credentials & replicas before saving SQL staging.";
+    if ($("sqlc-save").disabled) $("sqlw-error").textContent = "Select at least one backup database before saving SQL staging.";
     const values = [
       ["Connection", $("sqlc-name").value], ["Endpoint", $("sqlc-server").value + ":" + ($("sqlc-port").value || "1433")],
       ["Authentication", $("sqlc-auth").selectedOptions[0]?.textContent || $("sqlc-auth").value],
@@ -46,28 +56,36 @@
     if (!keys.includes(current)) current = "options";
     const index = keys.indexOf(current);
     $("sqlw-connection").classList.toggle("hidden", current !== "connection");
-    $("sql-native").classList.toggle("hidden", current === "connection" || (current === "review" && !stageEnabled()));
+    $("sql-native").classList.toggle("hidden", current === "connection" || (current === "review" && !setupEnabled()));
+    $("sqlw-credential-setup").classList.toggle("hidden", current !== "credential-setup");
+    $("sqlw-excessive-credentials").classList.toggle("hidden", !excessive);
     $("sqlw-options").classList.toggle("hidden", current !== "options");
-    $("sqln-fields").classList.toggle("hidden", !stageEnabled() || !["staging", "credentials", "review"].includes(current));
-    for (const [id, step] of [["sqlw-staging","staging"],["sqlw-credentials","credentials"],["sqlw-instructions","review"],["sqlw-review","review"]]) $(id).classList.toggle("hidden", current !== step);
+    $("sqln-fields").classList.toggle("hidden", !stageEnabled() || !["staging", "replicas"].includes(current));
+    for (const [id, step] of [["sqlw-staging","staging"],["sqlw-replicas","replicas"],["sqlw-instructions","review"],["sqlw-review","review"]]) $(id).classList.toggle("hidden", current !== step);
+    $("sqlw-staging-scope").classList.toggle("hidden", setupEnabled());
+    const scope = $(setupEnabled() ? "sqlw-credential-scope" : "sqlw-staging-scope");
+    if ($("sqln-database-scope").parentElement !== scope) scope.append($("sqln-database-scope"));
+    const resultPane = { "credential-setup": "sqln-credential-result", replicas: "sqln-readiness-result", review: "sqln-review-result" }[current];
+    if (resultPane && $("sqln-result").parentElement !== $(resultPane)) $(resultPane).append($("sqln-result"));
     $("sqlc-checks").classList.toggle("hidden", current !== "connection");
-    for (const id of ["sqln-status", "sqln-message"]) $(id).classList.toggle("hidden", !["credentials", "review"].includes(current));
+    $("sqlw-setup-credentials").disabled = testing;
     $("sqlw-back").disabled = index === 0;
+    $("sqlw-next").disabled = current === "connection" && testing;
     $("sqlw-next").classList.toggle("hidden", current === "review");
     $("sqlc-save").classList.toggle("hidden", current !== "review");
+    $("sqlc-save").textContent = setupEnabled() ? "Save with current login" : "Save connection";
     if (current !== "review") $("sqlc-save").disabled = false;
     if (buttons.size) {
       const visibleButtons = activeSteps.map(([key, label], position) => {
         const button = buttons.get(key);
         button.textContent = `${position + 1}. ${label}`;
         button.setAttribute("aria-current", key === current ? "step" : "false");
-        button.disabled = position > reached;
+        button.disabled = position > reached || (current === "connection" && testing && position > index);
         return button;
       });
       $("sqlw-progress").replaceChildren(...visibleButtons);
       if (focus) buttons.get(current).focus();
     }
-    if (current === "credentials") $("sqln-credentials").open = true;
     if (current === "review") summary();
   }
   function go(step) {
@@ -80,9 +98,33 @@
   }
   function next() { const active = steps(), index = active.findIndex(([key]) => key === current); go(active[Math.min(active.length - 1,index + 1)][0]); }
   window.SqlConnectionWizard = {
-    reset() { current = "connection"; reached = 0; if (buttons.size) { $("sqlw-error").textContent=""; render(); } },
-    review() { go("review"); },
-    optionsChanged() { reached = Math.min(reached, 1); if (["staging", "credentials", "review"].includes(current)) current = "options"; $("sqlw-error").textContent=""; render(); },
+    reset() {
+      current = "connection";
+      reached = 0;
+      excessive = requested = testing = false;
+      if (buttons.size) {
+        $("sqlw-error").textContent = $("sqlw-save-result").textContent = "";
+        render();
+      }
+    },
+    connectionTesting(active) { testing = active; render(); },
+    connectionChecks(checks) {
+      const detected = checks.some(check => check.status === "warn" && check.name === "Excessive SQL privileges");
+      if (detected !== excessive) reached = 0;
+      excessive = detected;
+      render();
+    },
+    provisioned(message) {
+      go("review");
+      $("sqlw-save-result").textContent = message;
+    },
+    optionsChanged() {
+      const options = steps().findIndex(([key]) => key === "options");
+      reached = Math.min(reached, options);
+      if (["staging", "replicas", "review"].includes(current)) current = "options";
+      $("sqlw-error").textContent = "";
+      render();
+    },
     refresh() { render(); },
   };
   window.addEventListener("DOMContentLoaded", () => {
@@ -91,6 +133,11 @@
       button.setAttribute("aria-controls",pane); button.onclick=()=>go(key); buttons.set(key,button);
     }
     $("sqlw-next").onclick=next;
+    $("sqlw-setup-credentials").onclick=()=>{
+      if (testing || !validate("connection")) return;
+      requested = true;
+      go("credential-setup");
+    };
     $("sqlw-back").onclick=()=>{ const active = steps(), index = active.findIndex(([key])=>key===current); go(active[Math.max(0,index-1)][0]); };
     $("sqlc-form").addEventListener("submit", event=>{if(current !== "review"){event.preventDefault();event.stopImmediatePropagation();next();}},true);
     $("sqlc-form").addEventListener("invalid",event=>{if($("sqlw-connection").contains(event.target)){current="connection";render();}},true);
