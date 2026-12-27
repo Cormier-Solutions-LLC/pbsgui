@@ -68,7 +68,13 @@ for that explicitly when preparing download and installation changes. Reconcile
 the prepared fork channel branch with current fork development before extracting
 it. Fork CI results alone do not establish compatibility with upstream.
 
-UPD-01 is selected and in preparation on `codex/upstream-upd01-release-check`.
+UPD-01 is submitted as [draft upstream PR #12](https://github.com/sol1/pbsgui/pull/12)
+from `codex/upstream-upd01-release-check` at `355f74e`.
+Local formatting, strict workspace Clippy, workspace tests excluding the IPC
+socket integration, IPC library tests and Node dialog fixtures passed.
+The non-elevated Windows session received error 5 in the existing generic IPC
+socket test; permissions were preserved. Hosted checks have started. Native
+dialog/browser and elevated Windows IPC qualification remain in FM-006.
 The later prerequisites remain pending; only one draft upstream PR will be open
 at a time. No merges are authorized. Retired branch commits remain available in
 the [branch archive](BRANCH-ARCHIVE.md).

@@ -51,3 +51,12 @@ The temporary fork merge-order ruleset was removed;
 existing security rules were preserved. The old review manifest and helper are
 archived under `contributions/archive/initial-stack` and are no longer active.
 The larger feature inventory is reference material, not a bulk submission plan.
+
+## Active feature contribution
+
+[Draft upstream PR #12](https://github.com/sol1/pbsgui/pull/12) adds read-only
+desktop release checks from the original repository. It is the sole open upstream
+contribution. Local validation and the administrator-only IPC limitation are
+recorded in the queue; native follow-up is FM-006. Hosted checks have started.
+Await the maintainer's review before submitting the next contribution. No merges
+were performed. Fork main and its feature set remain independent of this patch.

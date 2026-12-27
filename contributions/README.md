@@ -17,3 +17,7 @@ the contribution preparation workflow.
 
 [Archived branches](../docs/BRANCH-ARCHIVE.md) records the obsolete branch cleanup
 and restoration commands. Archive tags preserve the retired review commits.
+
+The queue keeps historical maintenance contributions in `entries` and current
+focused updater contributions in `feature_entries`. UPD-01 is draft upstream #12;
+record review outcomes and any new maintenance options before advancing.
