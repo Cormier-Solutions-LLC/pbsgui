@@ -12,7 +12,7 @@
     "hold_on": "changes requested, failing CI, ambiguous feedback or rebase conflicts"
   },
   "control_branch": "codex/upstream-series",
-  "status": "waiting_for_upstream_9",
+  "status": "waiting_for_upstream_10",
   "entries": [
     {
       "order": 1,
@@ -32,7 +32,7 @@
       "branch": "codex/upstream-fix-02-file-changes",
       "head_sha": "086f5f616b1099fe2adefe5481bd591651dd9576",
       "old_parent_sha": "ffb19269bf6b91c3a50e33be9026bacd1fee6da0",
-      "status": "submitted",
+      "status": "merged",
       "body_path": "contributions/prs/02-file-changes.md",
       "validation": [
         "cargo test --locked -p pbsgui-engine changedet::tests -- --test-threads=1"
@@ -43,21 +43,30 @@
       },
       "pr_number": 9,
       "pr_url": "https://github.com/sol1/pbsgui/pull/9",
-      "validation_result": "Three focused file-change tests and workspace formatting passed on Windows after rebasing."
+      "validation_result": "Three focused file-change tests and workspace formatting passed on Windows after rebasing.",
+      "merge_sha": "10537411895d47e98553f94f8f125df8323bbdc1",
+      "merged_at": "2026-12-27T02:10:32Z"
     },
     {
       "order": 3,
       "title": "Secure configuration before starting the engine",
       "branch": "codex/upstream-fix-03-config-permissions",
-      "head_sha": "ee3eb242272885d9d4768234bf0f365340a54a17",
-      "old_parent_sha": "96a68f8ee21fb3226e6cd77e8c06ec937d577359",
-      "status": "prepared",
+      "head_sha": "04430b98a13a3bf6198cd57de2eabd36163b2905",
+      "old_parent_sha": "d28b27099a6e8840dea355cf4e3bc231a1e3e091",
+      "status": "submitted",
       "body_path": "contributions/prs/03-config-permissions.md",
       "validation": [
         "cargo test --locked -p pbsgui-core config:: -- --test-threads=1",
         "cargo test --locked -p pbsgui-engine --test config_security -- --test-threads=1",
         "cargo clippy --locked -p pbsgui-engine -p pbsgui-core --all-targets -- -D warnings"
-      ]
+      ],
+      "rebased_from": {
+        "head_sha": "ee3eb242272885d9d4768234bf0f365340a54a17",
+        "parent_sha": "96a68f8ee21fb3226e6cd77e8c06ec937d577359"
+      },
+      "pr_number": 10,
+      "pr_url": "https://github.com/sol1/pbsgui/pull/10",
+      "validation_result": "Configuration error test, isolated startup integration, workspace formatting and strict engine/core Clippy passed after rebasing. Elevated Windows ACL test is pending hosted CI."
     },
     {
       "order": 4,
@@ -144,7 +153,7 @@
   ],
   "retired_ruleset_id": 30455730,
   "notification_state": {
-    "last_reported_event": "upstream-8-merged-submitted-9"
+    "last_reported_event": "upstream-9-merged-submitted-10"
   },
   "preparation_checks": [
     {

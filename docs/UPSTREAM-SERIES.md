@@ -6,8 +6,8 @@ automatically. The original author can review or decline each change independent
 | Order | Contribution | State |
 | --- | --- | --- |
 | 1 | [Windows authentication RNG dependency](https://github.com/sol1/pbsgui/pull/8) | Merged by the maintainer |
-| 2 | [Precise file change detection](https://github.com/sol1/pbsgui/pull/9) | Open draft; waiting for the maintainer |
-| 3 | [Configuration permissions and fail-closed startup](https://github.com/Cormier-Solutions-LLC/pbsgui/tree/codex/upstream-fix-03-config-permissions) | Prepared and tested; not submitted |
+| 2 | [Precise file change detection](https://github.com/sol1/pbsgui/pull/9) | Merged by the maintainer |
+| 3 | [Configuration permissions and fail-closed startup](https://github.com/sol1/pbsgui/pull/10) | Open draft; waiting for the maintainer |
 | 4 | [Scheduling across clock changes](https://github.com/Cormier-Solutions-LLC/pbsgui/tree/codex/upstream-fix-04-scheduling) | Prepared and tested; not submitted |
 | 5 | [Original/CS release channels and desktop packaging](https://github.com/Cormier-Solutions-LLC/pbsgui/tree/codex/release-channels-original-installers) | Prepared on the fork; upstream updater prerequisites needed |
 
