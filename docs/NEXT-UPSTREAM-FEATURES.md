@@ -68,6 +68,7 @@ for that explicitly when preparing download and installation changes. Reconcile
 the prepared fork channel branch with current fork development before extracting
 it. Fork CI results alone do not establish compatibility with upstream.
 
-The contribution queue remains paused at these prerequisites. The current
-restructuring changes planning and maintenance tracking documents; future runtime
-implementation is a separate contribution.
+UPD-01 is selected and in preparation on `codex/upstream-upd01-release-check`.
+The later prerequisites remain pending; only one draft upstream PR will be open
+at a time. No merges are authorized. Retired branch commits remain available in
+the [branch archive](BRANCH-ARCHIVE.md).

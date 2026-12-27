@@ -4,7 +4,10 @@ This running file records optional maintainer feedback and remaining qualificati
 work. An entry is an option, not an automatically scheduled change. Keep resolved
 entries here so the decision and evidence remain available.
 
-Current work: restructure the contribution plan and tracking documents.
+Current work: UPD-01 read-only upstream release discovery and desktop result.
+The [branch archive](BRANCH-ARCHIVE.md) preserves 92 obsolete branch tips.
+No bulk merge into fork main is needed; reconcile the retained release-channel
+branch separately before bringing its new changes into the fork.
 Service-start logging is deferred at the user's request.
 
 ## Options

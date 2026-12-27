@@ -15,7 +15,7 @@
     ]
   },
   "control_branch": "codex/upstream-series",
-  "status": "paused_upstream_prerequisites",
+  "status": "preparing_upd01",
   "entries": [
     {
       "order": 1,
@@ -27,7 +27,9 @@
       "pr_number": 8,
       "pr_url": "https://github.com/sol1/pbsgui/pull/8",
       "merge_sha": "ffb19269bf6b91c3a50e33be9026bacd1fee6da0",
-      "merged_at": "2026-12-26T23:29:37Z"
+      "merged_at": "2026-12-26T23:29:37Z",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-01-winauth-rng",
+      "branch_status": "archived"
     },
     {
       "order": 2,
@@ -48,7 +50,9 @@
       "pr_url": "https://github.com/sol1/pbsgui/pull/9",
       "validation_result": "Three focused file-change tests and workspace formatting passed on Windows after rebasing.",
       "merge_sha": "10537411895d47e98553f94f8f125df8323bbdc1",
-      "merged_at": "2026-12-27T02:10:32Z"
+      "merged_at": "2026-12-27T02:10:32Z",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-fix-02-file-changes",
+      "branch_status": "archived"
     },
     {
       "order": 3,
@@ -72,7 +76,9 @@
       "validation_result": "Configuration error test, isolated startup integration, workspace formatting and strict engine/core Clippy passed after rebasing. Elevated Windows ACL test subsequently passed in hosted CI.",
       "merge_sha": "0eeb95a4747e8ca3825312ef2326800d5d1727eb",
       "merged_at": "2026-12-27T03:26:36Z",
-      "hosted_validation": "All four upstream checks passed, including the elevated native Windows configuration ownership and junction test."
+      "hosted_validation": "All four upstream checks passed, including the elevated native Windows configuration ownership and junction test.",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-fix-03-config-permissions",
+      "branch_status": "archived"
     },
     {
       "order": 4,
@@ -95,7 +101,9 @@
       "validation_result": "All 12 scheduler tests, workspace formatting and strict engine/core Clippy passed after rebasing and minimizing lockfile changes. Existing dependency edges were retained.",
       "merge_sha": "8ffb6322734dff7465c6cb749828e1621f281f28",
       "merged_at": "2026-12-27T04:39:26Z",
-      "hosted_validation": "All four upstream checks passed before the maintainer merged the scheduler fix."
+      "hosted_validation": "All four upstream checks passed before the maintainer merged the scheduler fix.",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-fix-04-scheduling",
+      "branch_status": "archived"
     },
     {
       "order": 5,
@@ -222,13 +230,12 @@
       ]
     }
   ],
-  "pause_reason": "The plan is restructured around focused updater prerequisites. Optional maintainer suggestions are tracked separately; service-start logging is deferred by the user. Runtime feature preparation remains separate from the current documentation work.",
-  "followup_status": "stopped_at_prerequisite_boundary",
+  "followup_status": "preparing_one_draft_no_merges",
   "next_plan_path": "docs/NEXT-UPSTREAM-FEATURES.md",
   "verified_upstream_sha": "1304c2a149a031007863559d2b14c1d7edf8f682",
   "future_maintenance_path": "docs/FUTURE-MAINTENANCE.md",
   "tracking_guide_path": "contributions/README.md",
-  "current_work_scope": "Contribution planning and future maintenance tracking documents.",
+  "current_work_scope": "UPD-01 read-only upstream release discovery and desktop check; branch cleanup preserves exact tips in archive tags.",
   "planning_status": "restructured_for_small_feature_prs",
   "plan_revised_at": "2026-12-27T06:44:28+00:00",
   "maintenance_decisions": [
@@ -237,5 +244,12 @@
       "status": "deferred_by_user",
       "scope": "Track the suggestion in the options document; service-start code is excluded."
     }
-  ]
+  ],
+  "branch_archive_path": "contributions/branch-archive.json",
+  "branch_cleanup": {
+    "completed_at_utc": "2026-12-27T07:02:32.460708+00:00",
+    "remote_archived_and_deleted": 92,
+    "fork_main_before": "d521914e91e8b55597f27f53bae2af3b7af2f7cc",
+    "fork_main_after": "d521914e91e8b55597f27f53bae2af3b7af2f7cc"
+  }
 }

@@ -46,7 +46,8 @@ web settings on which this patch depends; do not send the entire fork as this PR
 Fork publishing configuration stays out of upstream maintenance contributions.
 
 The previous 52 fork review PRs (#57-#108) are closed without merging. Their
-branches remain available. The temporary fork merge-order ruleset was removed;
+exact branch tips remain available as [archive tags](BRANCH-ARCHIVE.md).
+The temporary fork merge-order ruleset was removed;
 existing security rules were preserved. The old review manifest and helper are
 archived under `contributions/archive/initial-stack` and are no longer active.
 The larger feature inventory is reference material, not a bulk submission plan.

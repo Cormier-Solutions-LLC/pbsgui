@@ -1,0 +1,934 @@
+{
+  "completed_at_utc": "2026-12-27T07:02:32.460708+00:00",
+  "remote_archived_and_deleted": 92,
+  "local_deleted": [
+    "codex/config-encryption",
+    "codex/core10-verification",
+    "codex/core6-guided-pbs",
+    "codex/core9-expedited",
+    "codex/cormier-core-2",
+    "codex/firewall-ownership",
+    "codex/fix-cs-draft-publish",
+    "codex/full-installer-version",
+    "codex/installer-management",
+    "codex/port-access",
+    "codex/proxmox-realm-auth",
+    "codex/relay-push-upgrade",
+    "codex/relay-push-upgrade-all",
+    "codex/remote-service-install",
+    "codex/security-alert-cleanup",
+    "codex/security-online-release",
+    "codex/service-enrollment-restore-ui",
+    "codex/service-only-install",
+    "codex/sql-certificate-trust",
+    "codex/upstream-01-winauth-rng",
+    "codex/upstream-02-web-host",
+    "codex/upstream-03-cli",
+    "codex/upstream-04-operational-tests",
+    "codex/upstream-05-selectable-installer",
+    "codex/upstream-06-security-maintenance",
+    "codex/upstream-07-listener-tls",
+    "codex/upstream-08-firewall-access",
+    "codex/upstream-09-local-maintenance",
+    "codex/upstream-10-host-settings",
+    "codex/upstream-11-installer-identity",
+    "codex/upstream-12-sql-certificate-review",
+    "codex/upstream-13-pbs-setup",
+    "codex/upstream-14-local-accounts",
+    "codex/upstream-15-native-sql",
+    "codex/upstream-16-firewall-ownership",
+    "codex/upstream-17-sql-host-services",
+    "codex/upstream-18-proxmox-auth",
+    "codex/upstream-19-sql-provisioning",
+    "codex/upstream-20-configuration-recovery",
+    "codex/upstream-21-always-on-metadata",
+    "codex/upstream-22-application-updates",
+    "codex/upstream-23-security-policy",
+    "codex/upstream-24-installer-extraction",
+    "codex/upstream-25-sql-command-timeout",
+    "codex/upstream-26-modal-setup",
+    "codex/upstream-27-scheduled-recovery",
+    "codex/upstream-28-tabbed-settings",
+    "codex/upstream-29-deferred-schedules",
+    "codex/upstream-30-desktop-host-settings",
+    "codex/upstream-31-notifications",
+    "codex/upstream-32-sql-backup-methods",
+    "codex/upstream-33-signin-recovery",
+    "codex/upstream-34-global-notices",
+    "codex/upstream-35-retained-job-logs",
+    "codex/upstream-36-interrupted-sql",
+    "codex/upstream-37-job-reset",
+    "codex/upstream-38-runtime-logging",
+    "codex/upstream-39-durable-job-pause",
+    "codex/upstream-40-reports-storage",
+    "codex/upstream-41-compatible-installation",
+    "codex/upstream-42-remote-service-install",
+    "codex/upstream-43-update-link-security",
+    "codex/upstream-44-service-enrollment",
+    "codex/upstream-45-restore-tasks",
+    "codex/upstream-46-available-components",
+    "codex/upstream-47-configuration-encryption",
+    "codex/upstream-48-password-controls",
+    "codex/upstream-49-credential-boundaries",
+    "codex/upstream-50-relay-push-upgrades",
+    "codex/upstream-51-relay-bulk-upgrades",
+    "codex/upstream-52-online-update-selection",
+    "codex/upstream-fix-02-file-changes",
+    "codex/upstream-fix-03-config-permissions",
+    "codex/upstream-fix-04-scheduling",
+    "codex/upstream-sync-rc35",
+    "codex/web-settings-http-fix",
+    "docs/rc36-remote-service",
+    "feat/relay-sql-restore-options",
+    "feat/relay-staging-folder",
+    "feat/report-pages",
+    "fix/installer-certificate-layout",
+    "fix/manual-service-downloads",
+    "fix/relay-enrollment-firewall",
+    "fix/relay-reply-shutdown",
+    "fix/relay-staging-drive-check",
+    "fix/relay-update-reconciliation"
+  ],
+  "local_retained": [],
+  "fork_main_before": "d521914e91e8b55597f27f53bae2af3b7af2f7cc",
+  "fork_main_after": "d521914e91e8b55597f27f53bae2af3b7af2f7cc",
+  "retained_remote_branches": [
+    "codex/development",
+    "codex/password-eye",
+    "codex/pbs-plugin-integration",
+    "codex/release-channels-original-installers",
+    "codex/upstream-base",
+    "codex/upstream-extraction-checkpoint",
+    "codex/upstream-extraction-checkpoint-final",
+    "codex/upstream-series",
+    "codex/upstream-source-b970e41",
+    "codex/utc-release-numbers",
+    "feat/sql-credential-setup-step",
+    "main",
+    "release/rc46"
+  ],
+  "entries": [
+    {
+      "branch": "codex/config-encryption",
+      "sha": "927e37bd051c19d266b6dcb913f4158d0d8c7f30",
+      "archive_tag": "archive/obsolete-branches/codex/config-encryption",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        51
+      ]
+    },
+    {
+      "branch": "codex/core10-verification",
+      "sha": "4c77c9389ef2ffdcb738785a7acd3617616f721f",
+      "archive_tag": "archive/obsolete-branches/codex/core10-verification",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        11
+      ]
+    },
+    {
+      "branch": "codex/core6-guided-pbs",
+      "sha": "93ac1a800364c55465d076268e6ebc484686e3a2",
+      "archive_tag": "archive/obsolete-branches/codex/core6-guided-pbs",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        9
+      ]
+    },
+    {
+      "branch": "codex/core9-expedited",
+      "sha": "4adc304721559d8e0f322bef18dd04dfa80373d2",
+      "archive_tag": "archive/obsolete-branches/codex/core9-expedited",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        10
+      ]
+    },
+    {
+      "branch": "codex/cormier-core-2",
+      "sha": "1c8bee83e60c324f664a506b3ae848ba7e8e8ab7",
+      "archive_tag": "archive/obsolete-branches/codex/cormier-core-2",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        3
+      ]
+    },
+    {
+      "branch": "codex/firewall-ownership",
+      "sha": "feb4de7f8fb6f166e5b95570816272e9fe109673",
+      "archive_tag": "archive/obsolete-branches/codex/firewall-ownership",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        12
+      ]
+    },
+    {
+      "branch": "codex/fix-cs-draft-publish",
+      "sha": "bb3fe502eae8bd03f6daf728dd03b26d992243f3",
+      "archive_tag": "archive/obsolete-branches/codex/fix-cs-draft-publish",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        53
+      ]
+    },
+    {
+      "branch": "codex/full-installer-version",
+      "sha": "adace43ea9eeaed6d85d650614ec36ea3663e984",
+      "archive_tag": "archive/obsolete-branches/codex/full-installer-version",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        7
+      ]
+    },
+    {
+      "branch": "codex/install-all-compatible",
+      "sha": "8a0d1b6d1f877e35f09c5b312c57a4d3d5ebc46d",
+      "archive_tag": "archive/obsolete-branches/codex/install-all-compatible",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        46
+      ]
+    },
+    {
+      "branch": "codex/installer-management",
+      "sha": "5286555d0ae2ea56f34ca86dc934f27d00049141",
+      "archive_tag": "archive/obsolete-branches/codex/installer-management",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        5
+      ]
+    },
+    {
+      "branch": "codex/job-logging-runtime",
+      "sha": "dbcaf2b19964c3ce4ccc7e329a801945b6b6bd27",
+      "archive_tag": "archive/obsolete-branches/codex/job-logging-runtime",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        43
+      ]
+    },
+    {
+      "branch": "codex/job-pause-for-updates",
+      "sha": "f8eb764e078c414403106cc07bbd11736f0c9b0b",
+      "archive_tag": "archive/obsolete-branches/codex/job-pause-for-updates",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        44
+      ]
+    },
+    {
+      "branch": "codex/port-access",
+      "sha": "2063e5fb848df3226b20b2dfbc0017abe204f7c8",
+      "archive_tag": "archive/obsolete-branches/codex/port-access",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        4
+      ]
+    },
+    {
+      "branch": "codex/proxmox-realm-auth",
+      "sha": "8fd7c6592e72ddac356b578eff66fcd6eb0d9c40",
+      "archive_tag": "archive/obsolete-branches/codex/proxmox-realm-auth",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        14
+      ]
+    },
+    {
+      "branch": "codex/relay-push-upgrade",
+      "sha": "4321004adaccc8e5577092e17e2430cee09cc5db",
+      "archive_tag": "archive/obsolete-branches/codex/relay-push-upgrade",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        54
+      ]
+    },
+    {
+      "branch": "codex/relay-push-upgrade-all",
+      "sha": "4af9a35ce445b46ccb70517c899b40ea219d8a4b",
+      "archive_tag": "archive/obsolete-branches/codex/relay-push-upgrade-all",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        55
+      ]
+    },
+    {
+      "branch": "codex/remote-service-install",
+      "sha": "05124b2199b196f75b1d774826fa89ffa40d8423",
+      "archive_tag": "archive/obsolete-branches/codex/remote-service-install",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        48
+      ]
+    },
+    {
+      "branch": "codex/remote-service-rc36",
+      "sha": "95082381576da457380c1b34fada3865ddee3bfc",
+      "archive_tag": "archive/obsolete-branches/codex/remote-service-rc36",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        122
+      ]
+    },
+    {
+      "branch": "codex/reports-storage-recovery",
+      "sha": "b37e25feb6e39a5ba9c89f0449adac45d7039214",
+      "archive_tag": "archive/obsolete-branches/codex/reports-storage-recovery",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        45
+      ]
+    },
+    {
+      "branch": "codex/security-alert-cleanup",
+      "sha": "4549572b202eb92f053afd573bff79ab61788bba",
+      "archive_tag": "archive/obsolete-branches/codex/security-alert-cleanup",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        49
+      ]
+    },
+    {
+      "branch": "codex/security-online-release",
+      "sha": "b26f66376a46b6f151aaa7c1a32d88caf53511fa",
+      "archive_tag": "archive/obsolete-branches/codex/security-online-release",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        52
+      ]
+    },
+    {
+      "branch": "codex/service-enrollment-restore-ui",
+      "sha": "183cb115ab9b0454b0a371e6d12951a8e8291f84",
+      "archive_tag": "archive/obsolete-branches/codex/service-enrollment-restore-ui",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        50
+      ]
+    },
+    {
+      "branch": "codex/service-only-install",
+      "sha": "e7160abc2df691bce14dc298786bc3d433d5b9f9",
+      "archive_tag": "archive/obsolete-branches/codex/service-only-install",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        13
+      ]
+    },
+    {
+      "branch": "codex/sql-certificate-trust",
+      "sha": "aae13cf79873219c74df62a32da0ec656e72140a",
+      "archive_tag": "archive/obsolete-branches/codex/sql-certificate-trust",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        8
+      ]
+    },
+    {
+      "branch": "codex/update-signin-readiness",
+      "sha": "2ea10c6551810e88a8d58110fefbec965f5c6717",
+      "archive_tag": "archive/obsolete-branches/codex/update-signin-readiness",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        47
+      ]
+    },
+    {
+      "branch": "codex/upstream-01-winauth-rng",
+      "sha": "6fbb6c4b2da1e1e7bc4916ea19c473b0addc448c",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-01-winauth-rng",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        57
+      ]
+    },
+    {
+      "branch": "codex/upstream-02-web-host",
+      "sha": "2263f7d5c8b96a8d9b927e3f00b57275e3bda779",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-02-web-host",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        58
+      ]
+    },
+    {
+      "branch": "codex/upstream-03-cli",
+      "sha": "63c7212ffcdb6bdfd584cb02b31f335d0b74086c",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-03-cli",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        59
+      ]
+    },
+    {
+      "branch": "codex/upstream-04-operational-tests",
+      "sha": "ab06f82610bbfc5b2a396af6dea023fa973ad37d",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-04-operational-tests",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        60
+      ]
+    },
+    {
+      "branch": "codex/upstream-05-selectable-installer",
+      "sha": "55d64d7067e621b4f9b718e43694820c8b74c540",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-05-selectable-installer",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        61
+      ]
+    },
+    {
+      "branch": "codex/upstream-06-security-maintenance",
+      "sha": "9821a986437812796aaf96bd7ce052266b5ce0e8",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-06-security-maintenance",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        62
+      ]
+    },
+    {
+      "branch": "codex/upstream-07-listener-tls",
+      "sha": "ad0978f012fe7a34af2662232332b5503d5c0f8c",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-07-listener-tls",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        63
+      ]
+    },
+    {
+      "branch": "codex/upstream-08-firewall-access",
+      "sha": "aeb67ef45cda1dfb8caf5c1445e7b7c5aa6679b2",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-08-firewall-access",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        64
+      ]
+    },
+    {
+      "branch": "codex/upstream-09-local-maintenance",
+      "sha": "16c269205082ae42c459d85acf175655155885f1",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-09-local-maintenance",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        65
+      ]
+    },
+    {
+      "branch": "codex/upstream-10-host-settings",
+      "sha": "2dc78451ca547e46660df0f8c5bdad3ce971ca89",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-10-host-settings",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        66
+      ]
+    },
+    {
+      "branch": "codex/upstream-11-installer-identity",
+      "sha": "c967679238665b1d1d6a261258334248f4eda4ad",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-11-installer-identity",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        67
+      ]
+    },
+    {
+      "branch": "codex/upstream-12-sql-certificate-review",
+      "sha": "c01b1f155c3ed905ecc060d6ff7244b42a90915c",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-12-sql-certificate-review",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        68
+      ]
+    },
+    {
+      "branch": "codex/upstream-13-pbs-setup",
+      "sha": "002c0cf19e1bfb67a18eb3a1ed834c8a4da5f0f1",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-13-pbs-setup",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        69
+      ]
+    },
+    {
+      "branch": "codex/upstream-14-local-accounts",
+      "sha": "50e1967bc2976b541bff7409a02c125c26fd0e8d",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-14-local-accounts",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        70
+      ]
+    },
+    {
+      "branch": "codex/upstream-15-native-sql",
+      "sha": "f341c0d38f750d324a3f5f999bda59eb100aa715",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-15-native-sql",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        71
+      ]
+    },
+    {
+      "branch": "codex/upstream-16-firewall-ownership",
+      "sha": "37d448dacb09d4dcda5b3685dce6c2bea1e64905",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-16-firewall-ownership",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        72
+      ]
+    },
+    {
+      "branch": "codex/upstream-17-sql-host-services",
+      "sha": "5722c552028abdda59ba1a43827ee9815b757df3",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-17-sql-host-services",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        73
+      ]
+    },
+    {
+      "branch": "codex/upstream-18-proxmox-auth",
+      "sha": "81e43a0ded42bb7dba4adf26d3ca91a23b652693",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-18-proxmox-auth",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        74
+      ]
+    },
+    {
+      "branch": "codex/upstream-19-sql-provisioning",
+      "sha": "993034f232b347f704506e2c77fe6b8866b2d222",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-19-sql-provisioning",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        75
+      ]
+    },
+    {
+      "branch": "codex/upstream-20-configuration-recovery",
+      "sha": "2562d3ea87b0bc0fdc26eeffb1e69bf5f7ab8f45",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-20-configuration-recovery",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        76
+      ]
+    },
+    {
+      "branch": "codex/upstream-21-always-on-metadata",
+      "sha": "9c2b51d7e70f4605bbd8ac0f1fc54524befbb19d",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-21-always-on-metadata",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        77
+      ]
+    },
+    {
+      "branch": "codex/upstream-22-application-updates",
+      "sha": "4afba1c1b92aff234301515ac88455a2ec31d908",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-22-application-updates",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        78
+      ]
+    },
+    {
+      "branch": "codex/upstream-23-security-policy",
+      "sha": "e95ca3bd4ec263e7f2731f551e6554683169a79d",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-23-security-policy",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        79
+      ]
+    },
+    {
+      "branch": "codex/upstream-24-installer-extraction",
+      "sha": "d1a34304326be68d476beb3a8fed58772cc25a78",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-24-installer-extraction",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        80
+      ]
+    },
+    {
+      "branch": "codex/upstream-25-sql-command-timeout",
+      "sha": "462e2bb151b7e3a3e1540d4bb93bf213599e0506",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-25-sql-command-timeout",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        81
+      ]
+    },
+    {
+      "branch": "codex/upstream-26-modal-setup",
+      "sha": "66a8f5471f30fa37b533b0030db9c455c766ad3b",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-26-modal-setup",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        82
+      ]
+    },
+    {
+      "branch": "codex/upstream-27-scheduled-recovery",
+      "sha": "dc8bf9101e2f8feca81ef983a15c56c4a8eac0d8",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-27-scheduled-recovery",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        83
+      ]
+    },
+    {
+      "branch": "codex/upstream-28-tabbed-settings",
+      "sha": "9398376fa70aa6cba592ff83aab9849ae77db237",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-28-tabbed-settings",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        84
+      ]
+    },
+    {
+      "branch": "codex/upstream-29-deferred-schedules",
+      "sha": "d96310e9676d28ed1a6816ffbb15d3ee78cbddda",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-29-deferred-schedules",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        85
+      ]
+    },
+    {
+      "branch": "codex/upstream-30-desktop-host-settings",
+      "sha": "ec128cf7ef8b1a5d954a239d04151e74957fa871",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-30-desktop-host-settings",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        86
+      ]
+    },
+    {
+      "branch": "codex/upstream-31-notifications",
+      "sha": "d437ef98b3ce7422112fb020f0b179189e8549f9",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-31-notifications",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        87
+      ]
+    },
+    {
+      "branch": "codex/upstream-32-sql-backup-methods",
+      "sha": "e846fb7975669252d13f7ca13939fbd87aa0aef1",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-32-sql-backup-methods",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        88
+      ]
+    },
+    {
+      "branch": "codex/upstream-33-signin-recovery",
+      "sha": "fec392fbd0303cfb25bdcb9ed425c921e7d8e41f",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-33-signin-recovery",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        89
+      ]
+    },
+    {
+      "branch": "codex/upstream-34-global-notices",
+      "sha": "c76b0c44bf2eaa73c5e5de0e9c0784d1db8166c9",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-34-global-notices",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        90
+      ]
+    },
+    {
+      "branch": "codex/upstream-35-retained-job-logs",
+      "sha": "5d269705ff5cd9306445f9be931c7d48008f160c",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-35-retained-job-logs",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        91
+      ]
+    },
+    {
+      "branch": "codex/upstream-36-interrupted-sql",
+      "sha": "fbbc1617b222b5d0add05f85e625893bd578a1bd",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-36-interrupted-sql",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        92
+      ]
+    },
+    {
+      "branch": "codex/upstream-37-job-reset",
+      "sha": "12b942695f2664fc2c1a879ecf8d6cd96630f33d",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-37-job-reset",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        93
+      ]
+    },
+    {
+      "branch": "codex/upstream-38-runtime-logging",
+      "sha": "17798516b25b7c3e96de37b244ac9048dfde11ef",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-38-runtime-logging",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        94
+      ]
+    },
+    {
+      "branch": "codex/upstream-39-durable-job-pause",
+      "sha": "1bdfeffe33a89c64cef5f923b175a33a2286801a",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-39-durable-job-pause",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        95
+      ]
+    },
+    {
+      "branch": "codex/upstream-40-reports-storage",
+      "sha": "1a7463e7beffd5de6278deb1d9ee6a12cfbf0eeb",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-40-reports-storage",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        96
+      ]
+    },
+    {
+      "branch": "codex/upstream-41-compatible-installation",
+      "sha": "0e6b0e02a84f23f55f917b940b23571a51a0ea6d",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-41-compatible-installation",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        97
+      ]
+    },
+    {
+      "branch": "codex/upstream-42-remote-service-install",
+      "sha": "369b943679f4bf94b82e92870cb6eb58a8004048",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-42-remote-service-install",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        98
+      ]
+    },
+    {
+      "branch": "codex/upstream-43-update-link-security",
+      "sha": "c99a7326c396097bcb99d2695a7b9541aa184624",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-43-update-link-security",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        99
+      ]
+    },
+    {
+      "branch": "codex/upstream-44-service-enrollment",
+      "sha": "4d70f19635e355c0b560d69d5d1db2093c771fb2",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-44-service-enrollment",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        100
+      ]
+    },
+    {
+      "branch": "codex/upstream-45-restore-tasks",
+      "sha": "2ce0f8f5a8829ad63e266f903b1aae568ed1fac5",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-45-restore-tasks",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        101
+      ]
+    },
+    {
+      "branch": "codex/upstream-46-available-components",
+      "sha": "fcdf3830b10eb667353814752dd3178c56719842",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-46-available-components",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        102
+      ]
+    },
+    {
+      "branch": "codex/upstream-47-configuration-encryption",
+      "sha": "98a01a84a0fdfb17ac2bee6ba832450b09841934",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-47-configuration-encryption",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        103
+      ]
+    },
+    {
+      "branch": "codex/upstream-48-password-controls",
+      "sha": "04aae623c2f034e4159bea9edfd7a9a970eddadf",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-48-password-controls",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        104
+      ]
+    },
+    {
+      "branch": "codex/upstream-49-credential-boundaries",
+      "sha": "d08be93e7cb9d5c6f82c967ac37eeb883769c7a6",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-49-credential-boundaries",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        105
+      ]
+    },
+    {
+      "branch": "codex/upstream-50-relay-push-upgrades",
+      "sha": "3bac0f309d7f63cb61bb64582355e8775495d365",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-50-relay-push-upgrades",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        106
+      ]
+    },
+    {
+      "branch": "codex/upstream-51-relay-bulk-upgrades",
+      "sha": "ce2b37bbdc3b59bb7d7cadbad4a4f6530c29392e",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-51-relay-bulk-upgrades",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        107
+      ]
+    },
+    {
+      "branch": "codex/upstream-52-online-update-selection",
+      "sha": "b3b4c9faa8205d9619d3c1b7741bd8362405c20d",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-52-online-update-selection",
+      "reason": "Retired fork feature review; preserved as an archive tag.",
+      "fork_prs": [
+        108
+      ]
+    },
+    {
+      "branch": "codex/upstream-fix-02-file-changes",
+      "sha": "086f5f616b1099fe2adefe5481bd591651dd9576",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-fix-02-file-changes",
+      "reason": "Accepted upstream maintenance contribution.",
+      "fork_prs": []
+    },
+    {
+      "branch": "codex/upstream-fix-03-config-permissions",
+      "sha": "04430b98a13a3bf6198cd57de2eabd36163b2905",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-fix-03-config-permissions",
+      "reason": "Accepted upstream maintenance contribution.",
+      "fork_prs": []
+    },
+    {
+      "branch": "codex/upstream-fix-04-scheduling",
+      "sha": "553728222bebf4ee0f5e0f91d526073df3062e6f",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-fix-04-scheduling",
+      "reason": "Accepted upstream maintenance contribution.",
+      "fork_prs": []
+    },
+    {
+      "branch": "codex/upstream-sync-rc35",
+      "sha": "0ca129bd9df95a16a79ee328f4ed820dbfe9d251",
+      "archive_tag": "archive/obsolete-branches/codex/upstream-sync-rc35",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        56
+      ]
+    },
+    {
+      "branch": "codex/web-settings-http-fix",
+      "sha": "33df7e67b5e905bc60dcfb9e5586682228513373",
+      "archive_tag": "archive/obsolete-branches/codex/web-settings-http-fix",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        6
+      ]
+    },
+    {
+      "branch": "docs/rc36-remote-service",
+      "sha": "c02d58a7389b6bedbca1b9737311396be6817d85",
+      "archive_tag": "archive/obsolete-branches/docs/rc36-remote-service",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        123
+      ]
+    },
+    {
+      "branch": "feat/relay-sql-restore-options",
+      "sha": "78ecc3006e433f323fe829a592ed58c37064482a",
+      "archive_tag": "archive/obsolete-branches/feat/relay-sql-restore-options",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        131
+      ]
+    },
+    {
+      "branch": "feat/relay-staging-folder",
+      "sha": "80b66ea542a37eed0359e6dee78f632fe251cf68",
+      "archive_tag": "archive/obsolete-branches/feat/relay-staging-folder",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        129
+      ]
+    },
+    {
+      "branch": "feat/report-pages",
+      "sha": "0c1051ef9e1c893be4ff981bf60d10a24e9b80e7",
+      "archive_tag": "archive/obsolete-branches/feat/report-pages",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        132
+      ]
+    },
+    {
+      "branch": "fix/installer-certificate-layout",
+      "sha": "bc518228e76433744c14096f4916499af736b724",
+      "archive_tag": "archive/obsolete-branches/fix/installer-certificate-layout",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        125
+      ]
+    },
+    {
+      "branch": "fix/manual-service-downloads",
+      "sha": "8caf5ff32ae3e31ec9c5d4c6be3813a569519d31",
+      "archive_tag": "archive/obsolete-branches/fix/manual-service-downloads",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        124
+      ]
+    },
+    {
+      "branch": "fix/relay-enrollment-firewall",
+      "sha": "5cec45b73f18851ffcc8614d1e93f45152f169f5",
+      "archive_tag": "archive/obsolete-branches/fix/relay-enrollment-firewall",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        126
+      ]
+    },
+    {
+      "branch": "fix/relay-reply-shutdown",
+      "sha": "6c8f6198f3f77e7a9e9b45f6eaeb2e38131c255f",
+      "archive_tag": "archive/obsolete-branches/fix/relay-reply-shutdown",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        128
+      ]
+    },
+    {
+      "branch": "fix/relay-staging-drive-check",
+      "sha": "b4e5ba983aa1445f25f3d51c8197ad392796a346",
+      "archive_tag": "archive/obsolete-branches/fix/relay-staging-drive-check",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        130
+      ]
+    },
+    {
+      "branch": "fix/relay-update-reconciliation",
+      "sha": "7b458e19d8c53973e23b5cd92fe5607f35160572",
+      "archive_tag": "archive/obsolete-branches/fix/relay-update-reconciliation",
+      "reason": "Merged fork PR; current tip is already in fork main.",
+      "fork_prs": [
+        127
+      ]
+    }
+  ]
+}

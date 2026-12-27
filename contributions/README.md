@@ -14,3 +14,6 @@ Submit one focused draft upstream PR at a time. Revalidate after rebasing onto
 current upstream main; report rejection reasons before proceeding. Preserve
 maintainer changes and both main branches. Merging and publishing are outside
 the contribution preparation workflow.
+
+[Archived branches](../docs/BRANCH-ARCHIVE.md) records the obsolete branch cleanup
+and restoration commands. Archive tags preserve the retired review commits.
