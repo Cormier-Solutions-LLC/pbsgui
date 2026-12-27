@@ -7,7 +7,11 @@ Application administrator access is required; browser sessions require HTTPS.
    target. Enter one-time SQL/Windows administrator credentials, or explicitly use
    that connection's saved credentials. Either identity must already be sysadmin;
    PBSGui does not elevate a backup login. VDI requires the controller or a
-   connected, compatible backup service on the target SQL machine.
+   connected, compatible backup service on the target SQL machine. The target
+   list shows linked relay names and flags offline relays. A registered relay
+   without a saved connection appears with **SQL connection needed**. Use
+   **Set up relay hosts in SQL Servers** to add a connection or link an
+   existing one before restoring to that relay.
 2. **Destination.** Create a new database, or explicitly select an existing online
    user database to overwrite. System database and Availability Group recovery
    require dedicated SQL Server procedures and are excluded from this wizard.

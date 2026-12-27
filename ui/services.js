@@ -213,6 +213,43 @@
       form.append(title,label,help,accept,cancel);overlay.append(form);document.body.append(overlay);select.focus();
     });
   }
-  window.BackupServices={load,choose,enroll,controllerAddress,showInstaller,showControllerInstaller};
+  async function sqlInventory() {
+    const [connections, relays] = await Promise.allSettled([
+      invoke("list_sql_connections"),
+      invoke("list_relay_agents")
+    ]);
+    if (connections.status === "rejected") throw connections.reason;
+    return {
+      connections: connections.value,
+      agents: relays.status === "fulfilled" ? relays.value : [],
+      relaysUnavailable: relays.status === "rejected"
+    };
+  }
+  function unlinkedSqlRelays(connections, agents) {
+    const linked = new Set(connections.map(connection => connection.relay_agent).filter(Boolean));
+    return agents.filter(agent => !linked.has(agent.name));
+  }
+  function restoreTargets(connections, agents, originalLabel) {
+    const registered = new Map(agents.map(agent => [agent.name, agent]));
+    const saved = connections.map(connection => {
+      let label = `${connection.name} (${connection.server})`;
+      if (connection.relay_agent) {
+        const relay = registered.get(connection.relay_agent);
+        const status = relay?.incompatible ? " · update required" : relay && !relay.connected ? " · offline" : "";
+        label += ` · relay ${connection.relay_agent}${status}`;
+      }
+      return {id: connection.id, label};
+    });
+    const unlinked = unlinkedSqlRelays(connections, agents).map(agent => ({
+      id: `unlinked:${agent.name}`,
+      label: `${agent.host || agent.name} · relay ${agent.name} · SQL connection needed`,
+      disabled: true
+    }));
+    return [{id: "", label: originalLabel}, ...saved, ...unlinked];
+  }
+  window.BackupServices={
+    load,choose,enroll,controllerAddress,showInstaller,showControllerInstaller,
+    sqlInventory,unlinkedSqlRelays,restoreTargets
+  };
   setInterval(()=>{if(!document.hidden&&!$("services-view").classList.contains("hidden"))load();},15000);
 })();

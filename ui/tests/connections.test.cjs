@@ -126,3 +126,16 @@ test("SQL trust accepts an invalid certificate only after preview and explicit a
   app.el("sqlc-trust").checked = false;
   assert.equal(app.context.gatherSqlConnForm().connection.trust_server_certificate, null);
 });
+
+test("adding a connection from a relay preselects the relay explicitly", () => {
+  const app = page();
+  app.context.openSqlConnForm(null, { server: "DB01", relay_agent: "db01-relay" });
+  assert.equal(app.el("sqlc-server").value, "DB01");
+  assert.equal(app.context.gatherSqlConnForm().connection.relay_agent, "db01-relay");
+  assert.match(app.el("sqlc-relay-association").textContent, /db01-relay/);
+  assert.equal(app.calls.length, 0);
+  app.context.openSqlConnForm(null);
+  app.el("sqlc-name").value = "Other SQL";
+  app.el("sqlc-server").value = "DB02";
+  assert.equal(app.context.gatherSqlConnForm().connection.relay_agent, null);
+});

@@ -1426,21 +1426,28 @@ function runJobById(jobId) {
 // --- Browse & restore ---------------------------------------------------
 
 let browseJobsCache = [];
+let browseJobsGeneration = 0;
 
 async function populateBrowseJobs() {
-  let jobs = [];
-  try {
-    jobs = await invoke("list_jobs");
-  } catch (err) {
-    /* engine offline; leave empty */
-  }
-  browseJobsCache = jobs.filter(isBrowsable);
+  const generation = ++browseJobsGeneration, user = window.pbsgui.user;
+  const [jobs, connections] = await Promise.allSettled([
+    invoke("list_jobs"),
+    invoke("list_sql_connections")
+  ]);
+  if (generation !== browseJobsGeneration || user !== window.pbsgui.user) return;
+  browseJobsCache = jobs.status === "fulfilled" ? jobs.value.filter(isBrowsable) : [];
+  const sqlSources = new Map(connections.status === "fulfilled"
+    ? connections.value.map(connection => [connection.id, connection])
+    : []);
   const sel = el("browse-job");
   sel.innerHTML = "";
   for (const job of browseJobsCache) {
     const opt = document.createElement("option");
     opt.value = job.id;
-    opt.textContent = job.name;
+    const sqlSource = job.source?.type === "sql" ? sqlSources.get(job.source.connection_id) : null;
+    opt.textContent = sqlSource
+      ? `${job.name} · ${sqlSource.name}${sqlSource.relay_agent ? ` · relay ${sqlSource.relay_agent}` : ""}`
+      : job.name;
     sel.append(opt);
   }
   onBrowseJobChange();
@@ -1615,18 +1622,19 @@ function cancelRestoreTarget() {
 async function promptRestoreTarget(database, defaultName) {
   cancelRestoreTarget();
   const generation = restoreTargetGeneration, user = window.pbsgui.user;
-  let conns = [];
-  try { conns = await invoke("list_sql_connections"); }
+  let inventory = {connections: [], agents: []};
+  try { inventory = await window.BackupServices.sqlInventory(); }
   catch { /* Keep the original job instance available when discovery fails. */ }
   if (generation !== restoreTargetGeneration || user !== window.pbsgui.user) return null;
   const sel = el("rtarget-server");
   sel.replaceChildren();
-  const original = document.createElement("option");
-  original.value = ""; original.textContent = "Same instance (from the backup job)";
-  sel.appendChild(original);
-  for (const c of conns) {
-    const opt = document.createElement("option"); opt.value = c.id;
-    opt.textContent = `${c.name} (${c.server})`; sel.appendChild(opt);
+  const targets = window.BackupServices.restoreTargets(inventory.connections, inventory.agents, "Same instance (from the backup job)");
+  for (const target of targets) {
+    const opt = document.createElement("option");
+    opt.value = target.id;
+    opt.textContent = target.label;
+    opt.disabled = !!target.disabled;
+    sel.appendChild(opt);
   }
   sel.value = ""; el("rtarget-name").value = defaultName;
   el("rtarget-user").value = ""; el("rtarget-pass").value = ""; el("rtarget-status").textContent = "";
@@ -1878,6 +1886,7 @@ function renderSqlDatabases(databases) {
 // The saved connection being edited, or null when adding a new one.
 let editingSqlConn = null;
 let sqlFormId = null;
+let sqlFormRelay = null;
 let sqlCertAccepted = null;
 let sqlCertPreview = null;
 let sqlCertGeneration = 0;
@@ -1961,6 +1970,10 @@ function openSqlConnForm(conn, prefill) {
   el("sqlc-title").textContent = conn ? `Edit "${conn.name}"` : "Add a SQL connection";
   el("sqlc-name").value = src.name || src.server || "";
   el("sqlc-server").value = src.server || "";
+  sqlFormRelay = src.relay_agent ?? null;
+  const relay = el("sqlc-relay-association");
+  relay.classList.toggle("hidden", !sqlFormRelay);
+  relay.textContent = sqlFormRelay ? `Backup service relay: ${sqlFormRelay}` : "";
   el("sqlc-port").value = src.port ?? "";
   el("sqlc-backup-timeout").value = src.backup_timeout_seconds ?? "";
   el("sqlc-auth").value = conn ? conn.auth.kind : "integrated";
@@ -1976,7 +1989,7 @@ function openSqlConnForm(conn, prefill) {
   el("sqlc-cert-details").innerHTML = "";
   renderSqlCertificate();
   updateSqlAuthFields();
-  window.SqlNative.open(conn);
+  window.SqlNative.open(conn || (sqlFormRelay ? {relay_agent: sqlFormRelay, backup_method: "vdi"} : null));
   window.SqlConnectionWizard?.reset();
   el("sqlc-form").classList.remove("hidden");
   window.FormDialogs?.open("sqlc-form");
@@ -1987,6 +2000,7 @@ function openSqlConnForm(conn, prefill) {
 function closeSqlConnForm() {
   sqlCertGeneration++;
   editingSqlConn = null;
+  sqlFormRelay = null;
   window.SqlNative.clear();
   el("sqlc-form").classList.add("hidden");
   window.FormDialogs?.close("sqlc-form");
@@ -2039,7 +2053,7 @@ function gatherSqlConnForm(provisioning = false) {
     auth: provisioning ? {kind:"integrated"} : auth,
     ...window.SqlNative.fields(),
     failover_cluster: el("sqlc-fci").checked,
-    relay_agent: editingSqlConn?.relay_agent ?? null,
+    relay_agent: sqlFormRelay,
     trust_server_certificate: null,
   };
   if (el("sqlc-trust").checked) {
@@ -2113,17 +2127,53 @@ function saveSqlConnection(inst) {
   });
 }
 
+function renderUnlinkedSqlRelays(connections, agents) {
+  const list = el("sql-unlinked-relay-list");
+  const unlinked = window.BackupServices.unlinkedSqlRelays(connections, agents);
+  el("sql-unlinked-relays").classList.toggle("hidden", !unlinked.length);
+  list.replaceChildren();
+  for (const agent of unlinked) {
+    const row = document.createElement("div");
+    row.className = "job-row";
+    const title = document.createElement("div");
+    title.className = "job-main";
+    const status = !agent.connected ? "Offline" : agent.incompatible ? "Relay update required" : "Connected";
+    title.textContent = `${agent.host || agent.name} · ${status}${agent.host && agent.host.toLowerCase() !== agent.name.toLowerCase() ? ` · relay ${agent.name}` : ""}`;
+    row.append(title);
+    if (["admin", "config"].includes(window.pbsgui.user?.role)) {
+      const add = mkbtn("Add connection", "", () => openSqlConnForm(null, {
+        server: agent.host,
+        relay_agent: agent.name
+      }));
+      add.disabled = !agent.connected || !agent.host || agent.incompatible;
+      row.append(add);
+    }
+    list.append(row);
+  }
+}
+
+let sqlInventoryGeneration = 0;
+
 async function loadSqlConnections() {
-  let conns = [];
+  const generation = ++sqlInventoryGeneration, user = window.pbsgui.user;
+  let inventory;
   const list = el("sql-conns");
+  const relayStatus = el("sql-relay-inventory-status");
+  relayStatus.textContent = "";
   try {
-    conns = await invoke("list_sql_connections");
+    inventory = await window.BackupServices.sqlInventory();
   } catch (err) {
+    if (generation !== sqlInventoryGeneration || user !== window.pbsgui.user) return;
     // Offline engine, or a store the engine refused to load (it then keeps
     // the file read-only and explains how to recover).
     list.innerHTML = `<div class="placeholder">error: ${escapeHtml(err)}</div>`;
+    el("sql-unlinked-relays").classList.add("hidden");
     return;
   }
+  if (generation !== sqlInventoryGeneration || user !== window.pbsgui.user) return;
+  const {connections: conns, agents, relaysUnavailable} = inventory;
+  renderUnlinkedSqlRelays(conns, agents);
+  if (relaysUnavailable) relayStatus.textContent = "Relay host status is unavailable.";
   list.innerHTML = "";
   if (!conns.length) {
     list.innerHTML = '<div class="muted">No saved connections yet.</div>';
