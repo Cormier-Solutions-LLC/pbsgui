@@ -186,7 +186,7 @@
     const status = element("span");
     status.setAttribute("role", "status");
     const pageSize = element("select");
-    pageSize.append(new Option("10"), new Option("25"));
+    pageSize.append(new Option("10"), new Option("25"), new Option("50"));
     const previous = button("Previous"), next = button("Next"), clear = button("Clear column filters");
     addField(footer, "Rows per page", pageSize);
     footer.append(status, previous, next, clear);

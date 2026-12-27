@@ -212,6 +212,15 @@ fn configured_router(config: Config, settings: Option<crate::settings::Context>)
             }),
         )
         .route(
+            "/report-grid.js",
+            get(|| async {
+                asset(
+                    "text/javascript; charset=utf-8",
+                    include_str!("../../../ui/report-grid.js"),
+                )
+            }),
+        )
+        .route(
             "/reports.js",
             get(|| async {
                 asset(

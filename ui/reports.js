@@ -185,9 +185,11 @@
   }
 
   function storage() {
-    if (!storageRequest) {
-      storageRequest = invoke("get_storage_report").finally(() => { storageRequest = null; });
-    }
+    if (storageRequest) return storageRequest;
+    const pending = invoke("get_storage_report").finally(() => {
+      if (storageRequest === pending) storageRequest = null;
+    });
+    storageRequest = pending;
     return storageRequest;
   }
 
@@ -453,6 +455,7 @@
     };
     window.addEventListener("pbsgui-signed-in", () => {
       home(false);
+      storageRequest = null;
       knownJobs = new Map();
       for (const page of pages.values()) {
         page.data = null;
