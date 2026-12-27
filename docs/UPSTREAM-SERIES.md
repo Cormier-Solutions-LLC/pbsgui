@@ -11,12 +11,12 @@ automatically. The original author can review or decline each change independent
 | 4 | [Scheduling across clock changes](https://github.com/sol1/pbsgui/pull/11) | Merged by the maintainer |
 | 5 | [Original/CS release channels and desktop packaging](https://github.com/Cormier-Solutions-LLC/pbsgui/tree/codex/release-channels-original-installers) | Prepared on the fork; upstream updater prerequisites needed |
 
-All four submitted contributions (#8-#11) have been merged by the maintainer.
-Automatic submission monitoring has stopped at the updater prerequisite boundary.
+The four maintenance contributions (#8-#11) and UPD-01 (#12) were merged by the
+maintainer. Submission monitoring resumed with the selected updater sequence.
 The [restructured feature sequence](NEXT-UPSTREAM-FEATURES.md) describes focused
 updater contributions. [Future maintenance options](FUTURE-MAINTENANCE.md) records
 optional feedback and qualification work; service-start logging is deferred by
-the user. No additional PR is open. Full fork feature parity remains future work.
+the user. UPD-02 is being prepared; full fork feature parity remains future work.
 
 [queue.json](../contributions/queue.json) records exact source tips, old parent
 tips, focused validation commands and contribution boundaries. The PR descriptions

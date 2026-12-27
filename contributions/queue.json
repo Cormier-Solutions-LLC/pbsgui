@@ -15,7 +15,7 @@
     ]
   },
   "control_branch": "codex/upstream-series",
-  "status": "ready_for_next_feature",
+  "status": "preparing_upd02",
   "entries": [
     {
       "order": 1,
@@ -283,7 +283,7 @@
   "verified_upstream_sha": "a308fabbe070eccd1a1b816d6223508941ed245d",
   "future_maintenance_path": "docs/FUTURE-MAINTENANCE.md",
   "tracking_guide_path": "contributions/README.md",
-  "current_work_scope": "Monitor sequential upstream reviews every 30 minutes; UPD-01 accepted and merged; next adapt UPD-02. Record non-blocking notes and pause on all blockers for user review.",
+  "current_work_scope": "Adapt UPD-02 release channel selection to upstream desktop/engine. No upstream PR is open; UPD-01 is merged with passing checks.",
   "planning_status": "restructured_for_small_feature_prs",
   "plan_revised_at": "2026-12-27T06:44:28+00:00",
   "maintenance_decisions": [
@@ -369,9 +369,12 @@
       "depends_on": [
         "UPD-01"
       ],
-      "status": "ready_for_preparation",
+      "status": "preparing",
       "source_branch": "codex/release-channels-original-installers",
-      "scope": "Adapt source selection to accepted upstream desktop/engine IPC; preserve upstream installer/release defaults and retain CS fork work independently."
+      "scope": "Adapt source selection to accepted upstream desktop/engine IPC; preserve upstream installer/release defaults and retain CS fork work independently.",
+      "branch": "codex/upstream-upd02-release-channels",
+      "old_parent_sha": "a308fabbe070eccd1a1b816d6223508941ed245d",
+      "preparation_started_at": "2026-12-27T21:27:46.733615+00:00"
     }
   ],
   "monitoring": {
