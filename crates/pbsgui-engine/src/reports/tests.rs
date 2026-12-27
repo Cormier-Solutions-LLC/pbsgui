@@ -1,7 +1,7 @@
 use super::*;
 #[test]
 fn unknown_measurements_stay_unknown() {
-    let report = aggregate(Vec::new(), 10000, 7);
+    let report = aggregate(Vec::new(), 10000, 7, None);
     assert!(report["summary"]["average_seconds"].is_null());
     assert_eq!(report["summary"]["measured_sizes"], 0);
     assert_eq!(report["summary"]["runs"], 0);
@@ -29,17 +29,20 @@ fn outcomes_partial_sizes_and_missing_legacy_measurements_remain_distinct() {
         }),
         ..Default::default()
     };
-    let report = aggregate(
-        vec![
-            (job.clone(), record(9900, "ok", Some(measured))),
-            (job.clone(), record(9800, "SQL failure", None)),
-            (job.clone(), record(9700, "cancelled", None)),
-            (job.clone(), record(9600, "warning: skipped a file", None)),
-            (job, record(-900000, "ok", None)),
-        ],
-        10000,
-        7,
-    );
+    let records = vec![
+        (job.clone(), record(9900, "ok", Some(measured))),
+        (job.clone(), record(9800, "SQL failure", None)),
+        (job.clone(), record(9700, "cancelled", None)),
+        (job.clone(), record(9600, "warning: skipped a file", None)),
+        (job, record(-900000, "ok", None)),
+    ];
+    let report = aggregate(records.clone(), 10000, 7, None);
+    let failures = aggregate(records, 10000, 7, Some("failed"));
+    assert_eq!(failures["summary"]["runs"], 1);
+    assert_eq!(failures["jobs"][0]["runs"], 1);
+    assert_eq!(failures["daily"][0]["failed"], 1);
+    assert_eq!(failures["summary"]["measured_sizes"], 0);
+    assert_eq!(failures["runs"][0]["outcome"], "failed");
     assert_eq!(report["summary"]["runs"], 4);
     assert_eq!(report["summary"]["outcomes"]["failed"], 1);
     assert_eq!(report["summary"]["outcomes"]["cancelled"], 1);

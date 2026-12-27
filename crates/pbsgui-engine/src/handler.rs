@@ -40,8 +40,12 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
         return;
     }
     match request {
-        Request::GetReports { days, job_id } => {
-            let reply = crate::reports::view(store.clone(), days, job_id)
+        Request::GetReports {
+            days,
+            job_id,
+            outcome,
+        } => {
+            let reply = crate::reports::view(store.clone(), days, job_id, outcome)
                 .await
                 .map(|view| Reply::Reports { view })
                 .unwrap_or_else(|e| Reply::Error {

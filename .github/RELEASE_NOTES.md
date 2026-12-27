@@ -1,8 +1,9 @@
-## PBSGui 0.4.0-cs.rc.44
+## PBSGui 0.4.0-cs.rc.45
 
-- Show enrolled relay hosts in SQL Servers. Start a new SQL connection with the host and relay prefilled, or link the relay to an existing connection.
-- Label relay-backed SQL jobs and restore targets. Relay hosts without a saved SQL connection appear in the target list with a setup action.
+- Open the Overview, Phase breakdown, Run outcomes, Drive and datastore capacity, Retained SQL staging, and Staging cleanup reports from a Settings-style Reports page.
+- Use the shared report toolbar to filter, refresh, and download. Sort report grids by column and filter by text, choice, date, or numeric range. CSV downloads follow the current report, filters, and sort order.
+- Apply the Outcome filter to Overview and Phase breakdown totals as well as individual runs.
 
-Upgrade the controller to RC44. Save or link a SQL connection for an enrolled host before using it as a restore target. Restore credentials and SQL host verification are still required. Existing compatible relay services can connect using the current protocol.
+Upgrade the controller to RC45 and open **Reports**. Select **View** on a report card. Existing report history is used, including its original measurement coverage and retention limits.
 
-[SQL restore wizard](https://github.com/Cormier-Solutions-LLC/pbsgui/wiki/SQL-Restore-and-Tasks)
+[Reports and job maintenance](https://github.com/Cormier-Solutions-LLC/pbsgui/wiki/Reports-and-Job-Maintenance#reports)
