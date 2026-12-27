@@ -12,7 +12,7 @@
     "hold_on": "changes requested, failing CI, ambiguous feedback or rebase conflicts"
   },
   "control_branch": "codex/upstream-series",
-  "status": "waiting_for_upstream_11",
+  "status": "paused_upstream_prerequisites",
   "entries": [
     {
       "order": 1,
@@ -66,7 +66,7 @@
       },
       "pr_number": 10,
       "pr_url": "https://github.com/sol1/pbsgui/pull/10",
-      "validation_result": "Configuration error test, isolated startup integration, workspace formatting and strict engine/core Clippy passed after rebasing. Elevated Windows ACL test is pending hosted CI.",
+      "validation_result": "Configuration error test, isolated startup integration, workspace formatting and strict engine/core Clippy passed after rebasing. Elevated Windows ACL test subsequently passed in hosted CI.",
       "merge_sha": "0eeb95a4747e8ca3825312ef2326800d5d1727eb",
       "merged_at": "2026-12-27T03:26:36Z",
       "hosted_validation": "All four upstream checks passed, including the elevated native Windows configuration ownership and junction test."
@@ -77,7 +77,7 @@
       "branch": "codex/upstream-fix-04-scheduling",
       "head_sha": "553728222bebf4ee0f5e0f91d526073df3062e6f",
       "old_parent_sha": "4a9eb7ca90a6f928cae2bb2ed9932b7c3081672d",
-      "status": "submitted",
+      "status": "merged",
       "body_path": "contributions/prs/04-scheduling.md",
       "validation": [
         "cargo test --locked -p pbsgui-engine scheduler::tests -- --test-threads=1",
@@ -89,7 +89,10 @@
       },
       "pr_number": 11,
       "pr_url": "https://github.com/sol1/pbsgui/pull/11",
-      "validation_result": "All 12 scheduler tests, workspace formatting and strict engine/core Clippy passed after rebasing and minimizing lockfile changes. Existing dependency edges were retained."
+      "validation_result": "All 12 scheduler tests, workspace formatting and strict engine/core Clippy passed after rebasing and minimizing lockfile changes. Existing dependency edges were retained.",
+      "merge_sha": "8ffb6322734dff7465c6cb749828e1621f281f28",
+      "merged_at": "2026-12-27T04:39:26Z",
+      "hosted_validation": "All four upstream checks passed before the maintainer merged the scheduler fix."
     },
     {
       "order": 5,
@@ -163,7 +166,7 @@
   ],
   "retired_ruleset_id": 30455730,
   "notification_state": {
-    "last_reported_event": "upstream-10-merged-submitted-11"
+    "last_reported_event": "upstream-11-merged-prerequisite-boundary"
   },
   "preparation_checks": [
     {
@@ -188,6 +191,18 @@
       "kind": "non_blocking_followup",
       "summary": "Improve refused Windows service startup diagnostics by recording the reason in the Windows event log or a protected file. The maintainer plans a LocalSystem upgrade/startup check during the Windows release pass.",
       "status": "not_queued"
+    },
+    {
+      "pr_number": 11,
+      "source_url": "https://github.com/sol1/pbsgui/pull/11",
+      "author": "davekempe",
+      "kind": "accepted_limitation",
+      "summary": "The maintainer noted an audit maintenance warning for the test-only timezone dependency and accepted it for deterministic IANA-zone fixtures.",
+      "status": "accepted_by_maintainer"
     }
-  ]
+  ],
+  "pause_reason": "All four submitted contributions are merged. Upstream has no application updater; the fork channel implementation also depends on configuration, recovery and UI foundations absent upstream. A small desktop updater adapter and release-channel contributions need a new agreed plan.",
+  "followup_status": "stopped_at_prerequisite_boundary",
+  "next_plan_path": "docs/NEXT-UPSTREAM-FEATURES.md",
+  "verified_upstream_sha": "1304c2a149a031007863559d2b14c1d7edf8f682"
 }

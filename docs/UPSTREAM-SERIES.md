@@ -8,8 +8,13 @@ automatically. The original author can review or decline each change independent
 | 1 | [Windows authentication RNG dependency](https://github.com/sol1/pbsgui/pull/8) | Merged by the maintainer |
 | 2 | [Precise file change detection](https://github.com/sol1/pbsgui/pull/9) | Merged by the maintainer |
 | 3 | [Configuration permissions and fail-closed startup](https://github.com/sol1/pbsgui/pull/10) | Merged by the maintainer |
-| 4 | [Scheduling across clock changes](https://github.com/sol1/pbsgui/pull/11) | Open draft; waiting for the maintainer |
+| 4 | [Scheduling across clock changes](https://github.com/sol1/pbsgui/pull/11) | Merged by the maintainer |
 | 5 | [Original/CS release channels and desktop packaging](https://github.com/Cormier-Solutions-LLC/pbsgui/tree/codex/release-channels-original-installers) | Prepared on the fork; upstream updater prerequisites needed |
+
+All four submitted contributions (#8-#11) have been merged by the maintainer.
+Automatic submission monitoring has stopped at the updater prerequisite boundary.
+The [proposed next feature sequence](NEXT-UPSTREAM-FEATURES.md) awaits a new decision;
+no additional PR is open. This is an accepted maintenance subset, not full fork parity.
 
 [queue.json](../contributions/queue.json) records exact source tips, old parent
 tips, focused validation commands and contribution boundaries. The PR descriptions
