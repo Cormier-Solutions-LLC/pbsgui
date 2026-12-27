@@ -1,9 +1,19 @@
 # PBSGui fork release notes
 
-This page covers RC20, the baseline for the previous wiki refresh, through RC45.
+This page covers RC20, the baseline for the previous wiki refresh, through RC46.
 These are prereleases. Use the published release page for installer downloads
 and the full change list. See [Getting started]({{wiki}}/Getting-Started) for
 package selection.
+
+## RC46 · SQL Credential Setup
+
+- **Test connection** inserts **Credential Setup** after **Connection** for logins with sysadmin or effective CONTROL SERVER. Staging paths and Windows file writers have their own step.
+- PBSGui reuses the SQL or Windows credentials entered in **Connection** as the temporary provisioning administrator by default. You can choose a different administrator and confirm the final reviewed grants before they are applied.
+- `VIEW SERVER STATE` is an opt-in grant when creating a backup login. A login with that permission alone skips Credential Setup.
+
+Upgrade the controller to RC46. Open **SQL Servers**, add or edit a connection and select **Test connection**. Browser-based provisioning requires HTTPS. Test readiness against your SQL Server and staging folder before the next scheduled backup.
+
+[RC46 release]({{repo}}/releases/tag/v0.4.0-cs.rc.46) · [SQL credential setup guide]({{wiki}}/SQL-Credentials#guided-creation)
 
 ## RC45 · Reports and column filters
 
