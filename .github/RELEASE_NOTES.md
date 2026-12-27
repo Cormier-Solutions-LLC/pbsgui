@@ -1,9 +1,9 @@
-## PBSGui 0.4.0-cs.rc.45
+## PBSGui 0.4.0-cs.rc.46
 
-- Open the Overview, Phase breakdown, Run outcomes, Drive and datastore capacity, Retained SQL staging, and Staging cleanup reports from a Settings-style Reports page.
-- Use the shared report toolbar to filter, refresh, and download. Sort report grids by column and filter by text, choice, date, or numeric range. CSV downloads follow the current report, filters, and sort order.
-- Apply the Outcome filter to Overview and Phase breakdown totals as well as individual runs.
+- Add **Credential Setup** immediately after **Connection** when the connection test detects sysadmin or effective CONTROL SERVER. Stage locations and Windows writer access are configured in **Staging**.
+- Reuse the SQL or Windows credentials entered in **Connection** as the default temporary provisioning administrator. Choose a different administrator when needed and confirm the final preview before applying the grants.
+- Add an optional `VIEW SERVER STATE` grant for a new backup login and the offline SQL generator. The grant alone does not trigger Credential Setup.
 
-Upgrade the controller to RC45 and open **Reports**. Select **View** on a report card. Existing report history is used, including its original measurement coverage and retention limits.
+Upgrade the controller to RC46. In **SQL Servers**, add or edit a connection and select **Test connection**. Browser-based credential provisioning requires HTTPS. Verify backup readiness with your SQL Server and staging folder before the next scheduled backup.
 
-[Reports and job maintenance](https://github.com/Cormier-Solutions-LLC/pbsgui/wiki/Reports-and-Job-Maintenance#reports)
+[SQL credential setup guide](https://github.com/Cormier-Solutions-LLC/pbsgui/wiki/SQL-Credentials#guided-creation)

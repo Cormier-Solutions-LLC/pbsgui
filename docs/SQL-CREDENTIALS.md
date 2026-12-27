@@ -9,6 +9,8 @@ instructions instead of falling back to privileged VDI backups.
 
 ## Guided creation
 
+![Credential Setup as step 2 with the entered connection credentials selected](screenshots/rc46-sql-credential-setup.jpg)
+
 In **SQL Servers**, add or edit a connection and select **Test connection**.
 If the account has sysadmin or effective CONTROL SERVER, **Credential Setup**
 appears immediately after **Connection**. You can also open it with **Set up

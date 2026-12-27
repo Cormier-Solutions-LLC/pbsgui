@@ -4,8 +4,8 @@ PBSGui backs up Windows files and SQL Server databases to Proxmox Backup Server.
 This fork adds a standalone web interface, a complete terminal interface and
 repeatable operational validation for headless Windows Server Core use.
 
-**Current documented release** is [RC45]({{repo}}/releases/tag/v0.4.0-cs.rc.45).
-Reports has a landing page with six reports, sortable grids, column filters and CSV downloads.
+**Current documented release** is [RC46]({{repo}}/releases/tag/v0.4.0-cs.rc.46).
+SQL Credential Setup reuses the entered provisioning credentials and offers an optional VIEW SERVER STATE grant.
 See [release notes]({{wiki}}/Release-Notes) for every release since RC20,
 including relay upgrades, encrypted configuration, guided SQL restore and job reports.
 
