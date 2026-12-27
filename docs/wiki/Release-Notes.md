@@ -1,9 +1,23 @@
 # PBSGui fork release notes
 
-This page covers RC20, the baseline for the previous wiki refresh, through RC42.
+This page covers RC20, the baseline for the previous wiki refresh, through RC43.
 These are prereleases. Use the published release page for installer downloads
 and the full change list. See [Getting started]({{wiki}}/Getting-Started) for
 package selection.
+
+## RC43 · Staging drive and parent diagnostics
+
+- Check the destination from the Windows relay process that creates and
+  protects the folder. Report an unavailable drive, a missing or unreadable
+  parent, or an existing target.
+- List local drives visible to the relay when the selected drive is missing
+  or unavailable to the service account.
+
+Upgrade the controller and relay to RC43, then reopen **Relay agents >
+Configure** and save the staging path again. A mapped drive from another
+Windows session can still be unavailable to the relay service.
+
+[RC43 release]({{repo}}/releases/tag/v0.4.0-cs.rc.43) · [Configure staging]({{wiki}}/Backup-Services#change-a-relays-staging-folder)
 
 ## RC42 · Configure relay staging folders
 

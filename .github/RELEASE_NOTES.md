@@ -1,8 +1,8 @@
-## PBSGui 0.4.0-cs.rc.42
+## PBSGui 0.4.0-cs.rc.43
 
-- Admins can set the staging folder for a connected SQL-host relay from **Relay agents > Configure**. The relay creates a new dedicated folder with access for the selected SQL Server service accounts.
-- Existing staging files stay in the previous folder. A folder change waits for controller jobs and transfers to finish and requires pending SQL backups for the affected relay to be resolved.
+- Check the staging drive and parent from the Windows relay process that creates the protected directory. Report unavailable drives, missing or unreadable parents, and existing targets separately.
+- If the selected drive is unavailable to the relay, show the local drives visible to its service account.
 
-Upgrade both the controller and the relay service to RC42. Enter a new local folder beneath an existing parent, select the SQL service accounts and save. Older relays continue to support editing writer access at their current path.
+Upgrade the controller and SQL-host relay to RC43, then retry saving the staging path in **Relay agents > Configure**. Use a local drive visible to the relay service. Existing staging files stay in their previous folder.
 
 [Configure relay staging](https://github.com/Cormier-Solutions-LLC/pbsgui/wiki/Backup-Services#change-a-relays-staging-folder)
