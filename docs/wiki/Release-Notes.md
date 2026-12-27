@@ -1,9 +1,25 @@
 # PBSGui fork release notes
 
-This page covers RC20, the baseline for the previous wiki refresh, through RC43.
+This page covers RC20, the baseline for the previous wiki refresh, through RC44.
 These are prereleases. Use the published release page for installer downloads
 and the full change list. See [Getting started]({{wiki}}/Getting-Started) for
 package selection.
+
+## RC44 · Relay hosts in SQL Servers and restore
+
+- **SQL Servers** lists relay hosts that need a connection. **Add connection**
+  prefills the reported host and relay. Use **Backup service** on a saved
+  connection to link a relay to that SQL instance.
+- **Browse & restore** labels SQL jobs with the source connection and relay.
+  The restore target picker labels saved targets by relay and shows hosts
+  that still require a saved SQL connection.
+
+Upgrade the controller to RC44. Save or link the SQL connection before using
+the host as a restore target. The restore wizard still verifies the target SQL
+instance and restore credentials. Existing compatible relay services can
+continue using the current protocol.
+
+[RC44 release]({{repo}}/releases/tag/v0.4.0-cs.rc.44) · [SQL restore wizard]({{wiki}}/SQL-Restore-and-Tasks)
 
 ## RC43 · Staging drive and parent diagnostics
 

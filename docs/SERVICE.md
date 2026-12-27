@@ -49,10 +49,14 @@ service installer and create the private enrollment JSON in one place.
    Select the discovered local SQL Database Engine service identities allowed to
    write. Saving creates/protects the dedicated staging directory. It cannot
    adopt an existing unrelated directory or grant arbitrary Windows identities.
-5. In **SQL Servers**, bind the saved SQL connection to this service. Configure
-   database scope/restricted SQL credentials, then manage backup jobs and schedules
-   from PBSGui as usual. Admin runs manual backups/restores; Config edits settings,
+5. In **SQL Servers**, use **Add connection** beside a host under
+   **Relay hosts without a SQL connection** to prefill the server and relay.
+   For a saved connection, open its **Backup service** action to link the relay.
+   Enter the SQL instance and credentials, configure its database scope, and
+   save before setting up backup jobs or choosing it as a restore target. Admin runs manual backups/restores; Config edits settings,
    connections and jobs. Read-only can view status.
+
+![SQL Servers with a connected relay host ready to add as a connection](screenshots/rc44-sql-relay-hosts.jpg)
 
 ## Change a relay's staging folder
 

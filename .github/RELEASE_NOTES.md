@@ -1,8 +1,8 @@
-## PBSGui 0.4.0-cs.rc.43
+## PBSGui 0.4.0-cs.rc.44
 
-- Check the staging drive and parent from the Windows relay process that creates the protected directory. Report unavailable drives, missing or unreadable parents, and existing targets separately.
-- If the selected drive is unavailable to the relay, show the local drives visible to its service account.
+- Show enrolled relay hosts in SQL Servers. Start a new SQL connection with the host and relay prefilled, or link the relay to an existing connection.
+- Label relay-backed SQL jobs and restore targets. Relay hosts without a saved SQL connection appear in the target list with a setup action.
 
-Upgrade the controller and SQL-host relay to RC43, then retry saving the staging path in **Relay agents > Configure**. Use a local drive visible to the relay service. Existing staging files stay in their previous folder.
+Upgrade the controller to RC44. Save or link a SQL connection for an enrolled host before using it as a restore target. Restore credentials and SQL host verification are still required. Existing compatible relay services can connect using the current protocol.
 
-[Configure relay staging](https://github.com/Cormier-Solutions-LLC/pbsgui/wiki/Backup-Services#change-a-relays-staging-folder)
+[SQL restore wizard](https://github.com/Cormier-Solutions-LLC/pbsgui/wiki/SQL-Restore-and-Tasks)

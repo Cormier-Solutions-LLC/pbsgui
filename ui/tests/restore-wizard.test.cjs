@@ -1,5 +1,5 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-function page(handler,role='admin',protocol='https:'){
+function page(handler,role='admin',protocol='https:',connections=[],relays=[]){
  const nodes=new Map(),events={},calls=[];let opened=false;
  class Element {
   constructor(tag='div'){this.tagName=tag;this.children=[];this.value='';this.checked=false;this.listeners={};}
@@ -12,7 +12,8 @@ function page(handler,role='admin',protocol='https:'){
  }
  const el=id=>{if(!nodes.has(id))nodes.set(id,new Element());return nodes.get(id);};
  el('rtarget-modal');el('rtarget-actions');el('rtarget-ok');el('rtarget-cancel');
- const context={location:{protocol},document:{getElementById:el,createElement:tag=>new Element(tag)},window:{addEventListener:(e,fn)=>events[e]=fn,FormDialogs:{open:()=>{opened=true;return true;},close:()=>{opened=false;}},pbsgui:{web:true,user:{role},invoke:async(command,args)=>{calls.push({command,args:JSON.parse(JSON.stringify(args||{}))});if(command==='list_sql_connections')return[];return handler(args);}}}};
+ const context={setInterval(){},location:{protocol},document:{getElementById:el,createElement:tag=>new Element(tag)},window:{addEventListener:(e,fn)=>events[e]=fn,FormDialogs:{open:()=>{opened=true;return true;},close:()=>{opened=false;}},pbsgui:{web:true,user:{role},invoke:async(command,args)=>{calls.push({command,args:JSON.parse(JSON.stringify(args||{}))});if(command==='list_sql_connections')return connections;if(command==='list_relay_agents')return relays;return handler(args);}}}};
+ vm.runInNewContext(fs.readFileSync(require.resolve('../services.js'),'utf8'),context);
  vm.runInNewContext(fs.readFileSync(require.resolve('../restore-wizard.js'),'utf8'),context);events.DOMContentLoaded();
  for(const[id,values]of [['rw-recovery',['full','simple']],['rw-failure',['revert','offline','ignore']]]){
   const group=el(id);group.radios=values.map(value=>{let checked=false;return{value,get checked(){return checked;},set checked(on){if(on)for(const r of group.radios)r.checked=false;checked=on;}};});
@@ -44,4 +45,22 @@ test('cancel during inspection prevents a late response from reopening or advanc
 });
 test('HTTP browser sessions and non-administrators cannot enter the restore wizard',async()=>{
  for(const [role,protocol]of [['admin','http:'],['config','https:'],['read_only','https:']]){const p=page(api,role,protocol);await assert.rejects(p.open());assert.equal(p.calls.length,0);assert.equal(p.opened(),false);}
+});
+
+test('relay hosts appear in the restore target list without enabling unconfigured targets',async()=>{
+ const p=page(api,'admin','https:',
+  [{id:'existing',name:'Development SQL',server:'DB01',relay_agent:'linked'}],
+  [{name:'linked',host:'DB01',connected:true},{name:'unlinked',host:'DB02',connected:true}]
+ );
+ const result=p.open();
+ await new Promise(resolve=>setImmediate(resolve));
+ const rows=p.el('rw-server').children;
+ assert.equal(rows.length,3);
+ assert.match(rows[1].textContent,/Development SQL.*relay linked/);
+ assert.equal(rows[1].value,'existing');
+ assert.match(rows[2].textContent,/DB02.*SQL connection needed/);
+ assert.equal(rows[2].disabled,true);
+ assert.equal(p.el('rw-relay-setup').hidden,false);
+ p.el('rtarget-cancel').onclick();
+ assert.equal(await result,null);
 });
