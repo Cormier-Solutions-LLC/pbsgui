@@ -1,49 +1,73 @@
-# Proposed next upstream feature sequence
+# Next upstream contributions
 
-The maintainer accepted PRs [#8](https://github.com/sol1/pbsgui/pull/8),
+The maintainer merged [#8](https://github.com/sol1/pbsgui/pull/8),
 [#9](https://github.com/sol1/pbsgui/pull/9),
 [#10](https://github.com/sol1/pbsgui/pull/10), and
-[#11](https://github.com/sol1/pbsgui/pull/11), one at a time. All four checks passed
-on each PR. Nothing was merged or released by the submission agent.
+[#11](https://github.com/sol1/pbsgui/pull/11), with passing hosted checks.
+Those reviews are complete. Further contributions start from current upstream
+main and receive their own focused draft PR.
 
-The accepted maintenance subset does not bring the repositories to full feature
-parity. Upstream currently has its desktop interface and no application updater.
-The prepared fork channel patch uses updater, configuration/recovery and shared
-UI modules that are absent upstream. Its successful fork CI does not establish
-that it can be applied directly to upstream.
+The running [future maintenance options](FUTURE-MAINTENANCE.md) track optional
+review feedback separately. Service-start logging is deferred at the user's
+request and is outside the current work.
 
-## Proposed order for review
+## Review approach
 
-This is a proposal for the next decision, not authorization for automatic
-submission. Prepare and validate each patch against the then-current upstream
-main, and submit one draft PR only after the preceding contribution is accepted.
-A rejection stops the sequence and is reported with its reason.
+Each PR should deliver one observable behavior, explain the operator's motivation,
+and state exactly what was tested. Include relevant regressions and preserve
+the maintainer's accepted code and dependency choices. Distinguish fixture tests,
+hosted Windows tests and deployment qualification in the PR description.
 
-| Step | Reviewable behavior | Validation boundary |
-| --- | --- | --- |
-| 1 | Read-only release discovery and version comparison in the existing desktop/engine architecture, starting with the original repository. | Deterministic release fixtures, malformed responses, stable/prerelease ordering, bounded requests and existing IPC compatibility. |
-| 2 | Original/CS release-channel dropdown, persisted selection, Original default and source-aware version comparison. Preserve explicit existing choices. | Channel/tag isolation, equal or lower cross-channel versions, unsaved selections, legacy settings and confirmation of source switches. |
-| 3 | Verified downloads and a reviewed manual installer handoff, using upstream's existing desktop installers. Bind cached assets to repository, tag and filename. | Digest/checksum failures, source collisions, invalid package paths and manual-only behavior for original EXEs without extraction support. |
-| 4 | Explicit installation, active-job coordination and rollback, followed separately by scheduled automatic installation if accepted. | Isolated elevated Windows package lifecycle, upgrade/recovery checks and failure handling. Split this further if its implementation exceeds a focused review. |
+Keep only one upstream contribution open. After a merge, rebase the next patch
+onto current upstream main and revalidate it. Report a rejection and its reason
+before continuing. Maintainer suggestions enter the maintenance options file;
+they do not silently expand the next feature PR.
 
-The first adapter should reuse upstream's current desktop/engine permission
-model. Web and CLI frontends, local accounts and service-management features can
-be planned as separate contributions after the shared backend is accepted.
+## Proposed updater sequence
 
-Keep upstream's versioning, original installer choices and offline/online
+Upstream currently has its desktop application and no application updater.
+The prepared fork channel branch depends on configuration/recovery and shared UI
+modules that upstream does not have. Extract a small adapter for the existing
+desktop/engine architecture before proposing channel selection.
+
+| Order | Focused contribution | Dependencies | Validation |
+| --- | --- | --- | --- |
+| UPD-01 | Read-only release discovery, version comparison and a small desktop check-for-updates result using the original repository. | Existing desktop/engine IPC and permission model. | Deterministic release fixtures, stable/prerelease ordering, malformed responses, bounded requests and IPC compatibility. |
+| UPD-02 | Original/CS dropdown and persisted source selection, defaulting to Original while retaining existing explicit choices. | Accepted UPD-01. | Source/tag isolation, equal or lower cross-channel versions, legacy settings and unsaved selections. |
+| UPD-03 | Verified downloads and reviewed manual installer handoff; cache identity includes repository, tag and filename. | Accepted UPD-02. | Digest/checksum rejection, source collisions, invalid package paths and original-installer compatibility. |
+| UPD-04 | Explicit installation with active-job coordination and program-file rollback. | Accepted download and installer transport. | Isolated Windows installation/upgrade/recovery scenarios and preserved component/configuration selection. |
+| UPD-05 | Scheduled automatic download/installation policy. | Accepted UPD-04 and verified recovery behavior. | Installation windows, clock changes, busy jobs, retry/rollback failures and manual confirmation for source switches. |
+
+These are proposed contribution boundaries. Implementation and actual PR sizing
+still need to be established. Split UPD-04 further if its implementation cannot
+be reviewed as one coherent change. Web, CLI, accounts and service management can
+reuse the accepted backend through later, independently scoped contributions.
+
+## First feature PR review packet
+
+UPD-01 should let an operator see whether a newer upstream release is available
+from the existing desktop application. Include the installed version, candidate
+version and an upstream release link. It should fit the existing desktop/engine
+architecture and retain the current deployment conventions.
+
+The description should contain the concrete behavior change, its motivation,
+the source base commit, focused test results, hosted check results and remaining
+qualification needs. Record validation as pending until it has actually run.
+The Windows service diagnostics suggestion remains in FM-001 and is not part of
+this feature packet.
+
+## Release and installer boundaries
+
+Preserve upstream's own versioning, installer component choices and offline/online
 publication conventions. The CS fork retains its 0.4.0 base and unique CS release
-identifiers. Fork-only publication workflows, packaging policy and deployment
-packages stay on the fork; they are excluded from upstream maintenance PRs.
-Reconcile the prepared channel branch with the current fork before extracting
-future feature patches, because fork development continues independently.
+identifiers. Fork publication workflows and deployment packages remain separate
+from upstream contributions.
 
-## Maintainer follow-up
+Existing original installers lack the fork's extraction-only transport; account
+for that explicitly when preparing download and installation changes. Reconcile
+the prepared fork channel branch with current fork development before extracting
+it. Fork CI results alone do not establish compatibility with upstream.
 
-During [#10](https://github.com/sol1/pbsgui/pull/10), the maintainer suggested a
-separate improvement to record refused Windows service startup reasons in the
-Windows event log or a protected file. It is recorded as a future maintenance
-option, not an automatically queued PR. The maintainer also plans an upgrade
-and startup check under LocalSystem during the Windows release pass.
-
-Automatic monitoring stopped at this boundary. A new decision is needed on the
-next feature sequence before further upstream submissions.
+The contribution queue remains paused at these prerequisites. The current
+restructuring changes planning and maintenance tracking documents; future runtime
+implementation is a separate contribution.

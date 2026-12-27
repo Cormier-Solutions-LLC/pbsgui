@@ -13,12 +13,16 @@ automatically. The original author can review or decline each change independent
 
 All four submitted contributions (#8-#11) have been merged by the maintainer.
 Automatic submission monitoring has stopped at the updater prerequisite boundary.
-The [proposed next feature sequence](NEXT-UPSTREAM-FEATURES.md) awaits a new decision;
-no additional PR is open. This is an accepted maintenance subset, not full fork parity.
+The [restructured feature sequence](NEXT-UPSTREAM-FEATURES.md) describes focused
+updater contributions. [Future maintenance options](FUTURE-MAINTENANCE.md) records
+optional feedback and qualification work; service-start logging is deferred by
+the user. No additional PR is open. Full fork feature parity remains future work.
 
 [queue.json](../contributions/queue.json) records exact source tips, old parent
 tips, focused validation commands and contribution boundaries. The PR descriptions
-are in [contributions/prs](../contributions/prs). Local checks do not replace
+are in [contributions/prs](../contributions/prs). The
+[tracking guide](../contributions/README.md) explains how to maintain the plan,
+options and queue. Local checks do not replace
 upstream CI or elevated native Windows tests.
 
 After a confirmed merge into upstream main, rebase only the next patch onto the

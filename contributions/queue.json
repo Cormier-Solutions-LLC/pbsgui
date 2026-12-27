@@ -9,7 +9,10 @@
     "never_merge": true,
     "advance_only_after": "confirmed upstream merge and successful focused revalidation",
     "stop_on": "closed without merge or explicit maintainer rejection; report reason and wait for user",
-    "hold_on": "changes requested, failing CI, ambiguous feedback or rebase conflicts"
+    "hold_on": "changes requested, failing CI, ambiguous feedback or rebase conflicts",
+    "excluded_current_work": [
+      "Service-start logging implementation; deferred by user."
+    ]
   },
   "control_branch": "codex/upstream-series",
   "status": "paused_upstream_prerequisites",
@@ -101,7 +104,7 @@
       "head_sha": "6e9f1336524b3eb4f614848e6e1e8ade1e0912b9",
       "old_parent_sha": "b970e416b328195b82b2e62cc0346fcb691e6ee0",
       "status": "blocked_upstream_prerequisites",
-      "reason": "Prepared on the fork. Upstream has no application updater or web settings foundation. Extract those as separately agreed feature contributions before proposing this channel patch; never submit the full fork diff.",
+      "reason": "Requires an updater adapter for the existing upstream desktop/engine. The fork configuration/recovery/UI integration must be adapted before a focused upstream channel PR.",
       "upstream_exclusions": [
         ".github/workflows/release-cs.yml",
         ".github/FORK-RELEASE.md",
@@ -190,7 +193,11 @@
       "author": "davekempe",
       "kind": "non_blocking_followup",
       "summary": "Improve refused Windows service startup diagnostics by recording the reason in the Windows event log or a protected file. The maintainer plans a LocalSystem upgrade/startup check during the Windows release pass.",
-      "status": "not_queued"
+      "status": "tracked_in_future_maintenance",
+      "option_ids": [
+        "FM-001",
+        "FM-002"
+      ]
     },
     {
       "pr_number": 11,
@@ -198,11 +205,37 @@
       "author": "davekempe",
       "kind": "accepted_limitation",
       "summary": "The maintainer noted an audit maintenance warning for the test-only timezone dependency and accepted it for deterministic IANA-zone fixtures.",
-      "status": "accepted_by_maintainer"
+      "status": "accepted_by_maintainer",
+      "option_ids": [
+        "FM-004"
+      ]
+    },
+    {
+      "pr_number": 8,
+      "source_url": "https://github.com/sol1/pbsgui/pull/8#pullrequestreview-6517930194",
+      "author": "davekempe",
+      "kind": "non_blocking_followup",
+      "summary": "Optional manifest lint configuration for six vendored Windows authentication warnings; preserve source provenance.",
+      "status": "optional",
+      "option_ids": [
+        "FM-003"
+      ]
     }
   ],
-  "pause_reason": "All four submitted contributions are merged. Upstream has no application updater; the fork channel implementation also depends on configuration, recovery and UI foundations absent upstream. A small desktop updater adapter and release-channel contributions need a new agreed plan.",
+  "pause_reason": "The plan is restructured around focused updater prerequisites. Optional maintainer suggestions are tracked separately; service-start logging is deferred by the user. Runtime feature preparation remains separate from the current documentation work.",
   "followup_status": "stopped_at_prerequisite_boundary",
   "next_plan_path": "docs/NEXT-UPSTREAM-FEATURES.md",
-  "verified_upstream_sha": "1304c2a149a031007863559d2b14c1d7edf8f682"
+  "verified_upstream_sha": "1304c2a149a031007863559d2b14c1d7edf8f682",
+  "future_maintenance_path": "docs/FUTURE-MAINTENANCE.md",
+  "tracking_guide_path": "contributions/README.md",
+  "current_work_scope": "Contribution planning and future maintenance tracking documents.",
+  "planning_status": "restructured_for_small_feature_prs",
+  "plan_revised_at": "2026-12-27T06:44:28+00:00",
+  "maintenance_decisions": [
+    {
+      "option_id": "FM-001",
+      "status": "deferred_by_user",
+      "scope": "Track the suggestion in the options document; service-start code is excluded."
+    }
+  ]
 }
