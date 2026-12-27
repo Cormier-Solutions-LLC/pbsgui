@@ -73,7 +73,9 @@ from `codex/upstream-upd01-release-check` at `355f74e`.
 Local formatting, strict workspace Clippy, workspace tests excluding the IPC
 socket integration, IPC library tests and Node dialog fixtures passed.
 The non-elevated Windows session received error 5 in the existing generic IPC
-socket test; permissions were preserved. Hosted checks have started. Native
+socket test; permissions were preserved. Hosted Linux formatting, strict lint,
+full workspace/socket and Node tests passed, as did both verification jobs.
+The Windows installer build is still running at the latest observation. Native
 dialog/browser and elevated Windows IPC qualification remain in FM-006.
 The later prerequisites remain pending; only one draft upstream PR will be open
 at a time. No merges are authorized. Retired branch commits remain available in

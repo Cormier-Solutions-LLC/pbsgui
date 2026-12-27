@@ -57,6 +57,7 @@ The larger feature inventory is reference material, not a bulk submission plan.
 [Draft upstream PR #12](https://github.com/sol1/pbsgui/pull/12) adds read-only
 desktop release checks from the original repository. It is the sole open upstream
 contribution. Local validation and the administrator-only IPC limitation are
-recorded in the queue; native follow-up is FM-006. Hosted checks have started.
+recorded in the queue; native follow-up is FM-006. Hosted Linux tests and both
+verification jobs passed; the Windows installer build is still running.
 Await the maintainer's review before submitting the next contribution. No merges
 were performed. Fork main and its feature set remain independent of this patch.

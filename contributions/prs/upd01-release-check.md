@@ -8,6 +8,6 @@ Validation:
 - Workspace formatting, strict Clippy across all targets, and workspace tests excluding IPC socket integration passed locally on Windows.
 - IPC library wire-format tests and three dependency-free Node dialog tests passed. Added a real-socket terminal-reply regression for hosted CI.
 - The initial full local suite stopped in the unchanged generic IPC integration test with Windows error 5 (access denied). This session is not elevated; the existing pipe intentionally permits SYSTEM/Administrators. No pipe permissions were relaxed.
-- Hosted checks are pending. Native dialog focus/Escape and browser handoff, elevated Windows IPC integration, and deployment smoke testing still need qualification. Live PBS/SQL and elevated ACL fixtures were not run locally.
+- Hosted Linux formatting, strict Clippy, full workspace/socket and Node tests passed, as did Linux and Windows verification jobs. The Windows installer build is still running at this update. Native dialog focus/Escape and browser handoff, elevated Windows IPC integration, and deployment smoke testing still need qualification. Live PBS/SQL and elevated ACL fixtures were not run locally.
 
 The change performs release discovery only. Installer downloads, source/channel selection and update installation remain separate review steps.

@@ -7,7 +7,8 @@ entries here so the decision and evidence remain available.
 Current work: UPD-01 is submitted as [draft upstream PR #12](https://github.com/sol1/pbsgui/pull/12).
 Local formatting, strict workspace lint and non-elevated tests passed, with the
 existing administrator-only IPC socket limitation recorded in FM-006.
-Hosted checks have started. Keep one upstream PR open and do not merge anything.
+Hosted Linux tests and Linux/Windows verification passed; the Windows installer
+build is still running. Keep one upstream PR open and do not merge anything.
 The [branch archive](BRANCH-ARCHIVE.md) preserves 92 obsolete branch tips.
 No bulk merge into fork main is needed; reconcile the retained release-channel
 branch separately before bringing its new changes into the fork.
@@ -22,7 +23,7 @@ Service-start logging is deferred at the user's request.
 | FM-003 | Reduce the six warnings from the vendored Windows authentication crate. | Optional, non-blocking maintenance. | [Maintainer review of #8](https://github.com/sol1/pbsgui/pull/8#pullrequestreview-6517930194) |
 | FM-004 | Revisit maintenance status of the test-only timezone dependency. | Accepted limitation; monitor. | [Maintainer review of #11](https://github.com/sol1/pbsgui/pull/11#pullrequestreview-6519238114) |
 | FM-005 | Reconcile release-channel and original-installer changes with fork main. | Pending focused fork review; branch retained. | [Preserved branch](https://github.com/Cormier-Solutions-LLC/pbsgui/tree/codex/release-channels-original-installers) |
-| FM-006 | Qualify the update dialog and elevated Windows IPC flow. | Pending native qualification; hosted checks started. | [Draft upstream #12](https://github.com/sol1/pbsgui/pull/12) |
+| FM-006 | Qualify the update dialog and elevated Windows IPC flow. | Pending native Windows qualification; hosted Linux tests passed. | [Draft upstream #12](https://github.com/sol1/pbsgui/pull/12) |
 
 ## FM-001: Windows service failure diagnostics
 
@@ -97,9 +98,10 @@ wire tests and three Node dialog tests passed. The initial full local suite
 stopped in the unchanged generic IPC socket test with Windows error 5 because the
 session is not elevated. Production pipe permissions were not relaxed.
 
-Status: **Pending native qualification.** Hosted checks have started, including
-the new real-socket terminal-reply regression on Linux. Record their final result
-in the queue. In an isolated Windows test environment, qualify an elevated IPC
+Status: **Pending native Windows qualification.** Hosted Linux formatting,
+strict Clippy, full workspace/socket and Node tests passed, including the new
+terminal-reply regression. Both verification jobs passed. The Windows installer
+build is still running at the recorded observation; check its result in the queue. In an isolated Windows test environment, qualify an elevated IPC
 run and the actual desktop dialog's focus, Escape/Close and system-browser link.
 No live PBS/SQL or elevated configuration fixtures were run locally. This draft
 does not establish installation or production deployment qualification.

@@ -276,7 +276,7 @@
       "validation_result": "All listed local checks passed on Windows. Original locked package versions and unrelated dependency edges were preserved.",
       "local_limitations": [
         "Initial cargo test --locked --workspace stopped in the unchanged generic IPC integration test with Windows error 5 (Access is denied). This non-elevated session cannot connect to the existing SYSTEM/Administrators-only pipe. Socket permissions were preserved.",
-        "New terminal-reply socket regression awaits hosted Linux CI or an elevated Windows run. Native dialog focus/Escape/Close and browser handoff remain manual qualification. Live PBS/SQL and elevated ACL fixtures were not run."
+        "New terminal-reply socket regression passed in hosted Linux CI. Native dialog focus/Escape/Close, browser handoff and elevated Windows IPC integration remain manual qualification. Live PBS/SQL and elevated ACL fixtures were not run locally."
       ],
       "hosted_checks": [
         {
@@ -287,7 +287,7 @@
         {
           "link": "https://github.com/sol1/pbsgui/actions/runs/52074386774/job/161016272177",
           "name": "Lint, test, build (Linux)",
-          "state": "IN_PROGRESS"
+          "state": "SUCCESS"
         },
         {
           "link": "https://github.com/sol1/pbsgui/actions/runs/52074386699/job/161016272178",
@@ -300,10 +300,11 @@
           "state": "IN_PROGRESS"
         }
       ],
-      "hosted_checks_observed_at": "2026-12-27T07:21:55.368091+00:00",
+      "hosted_checks_observed_at": "2026-12-27T07:23:29.764581+00:00",
       "maintenance_option_ids": [
         "FM-006"
-      ]
+      ],
+      "hosted_validation": "Linux formatting, strict Clippy, full workspace/socket and Node tests passed. Linux and Windows verification jobs passed. Windows installer build still running at the last observation."
     }
   ]
 }
