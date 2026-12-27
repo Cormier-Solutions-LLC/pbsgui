@@ -137,6 +137,15 @@ fn service_enrollment_requires_admin_while_config_can_manage_setup_and_readonly_
     let configure = Request::ConfigureBackupService {
         name: "db01".into(),
         writer_identities: vec!["DOMAIN\\sql".into()],
+        staging: None,
+    };
+    let change_staging = Request::ConfigureBackupService {
+        name: "db01".into(),
+        writer_identities: vec!["DOMAIN\\sql".into()],
+        staging: Some(pbsgui_ipc::RelayStagingChange {
+            expected_directory: r"C:\PBSGuiSqlStaging".into(),
+            directory: r"D:\PBSGuiSqlStaging".into(),
+        }),
     };
     let status = Request::GetBackupServiceConfig {
         name: "db01".into(),
@@ -146,6 +155,9 @@ fn service_enrollment_requires_admin_while_config_can_manage_setup_and_readonly_
     assert!(!allowed(UserRole::ReadOnly, &enroll));
     assert!(allowed(UserRole::Config, &configure));
     assert!(!allowed(UserRole::ReadOnly, &configure));
+    assert!(allowed(UserRole::Admin, &change_staging));
+    assert!(!allowed(UserRole::Config, &change_staging));
+    assert!(!allowed(UserRole::ReadOnly, &change_staging));
     assert!(allowed(UserRole::ReadOnly, &status));
     let update = Request::UpdateRelayAgent {
         name: "db01".into(),

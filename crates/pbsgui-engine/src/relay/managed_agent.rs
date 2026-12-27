@@ -2,9 +2,10 @@
 use super::{
     management::Enrollment,
     proto::{ControlMsg, ManagedAction},
-    setup,
+    setup, staging,
 };
 use anyhow::{ensure, Context};
+use pbsgui_ipc::{RelayStagingChange, SqlStaging};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -48,9 +49,26 @@ fn policy() -> anyhow::Result<Policy> {
     let p: Policy = serde_json::from_slice(&read_bounded(&policy_path())?)
         .map_err(|_| anyhow::anyhow!("Invalid managed service configuration"))?;
     ensure!(p.schema == 1, "Unsupported managed service configuration");
-    validate_root(Path::new(&p.staging_root))?;
     Ok(p)
 }
+fn effective_root<'a>(
+    policy: &'a Policy,
+    stage: Option<&'a SqlStaging>,
+) -> anyhow::Result<&'a str> {
+    let root = match stage {
+        Some(stage) => {
+            ensure!(
+                stage.sql_path == stage.read_path,
+                "Managed staging requires a single local folder"
+            );
+            &stage.sql_path
+        }
+        None => &policy.staging_root,
+    };
+    validate_root(Path::new(root))?;
+    Ok(root)
+}
+
 fn validate_root(path: &Path) -> anyhow::Result<()> {
     ensure!(
         path.is_absolute() && !path.to_string_lossy().starts_with("\\\\"),
@@ -84,7 +102,13 @@ fn validate_root(path: &Path) -> anyhow::Result<()> {
             && !config.starts_with(&(full.clone() + "\\")),
         "Staging must be outside application configuration and its parents"
     );
-    for key in ["ProgramData", "SystemRoot", "ProgramFiles", "USERPROFILE"] {
+    for key in [
+        "ProgramData",
+        "SystemRoot",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "USERPROFILE",
+    ] {
         if let Some(value) = std::env::var_os(key) {
             let forbidden = normalized(Path::new(&value));
             ensure!(
@@ -114,6 +138,57 @@ fn validate_root(path: &Path) -> anyhow::Result<()> {
     }
     Ok(())
 }
+fn validate_new_root(directory: &str) -> anyhow::Result<()> {
+    use std::path::{Component, Prefix};
+    let root = Path::new(directory);
+    ensure!(
+        directory.encode_utf16().count() <= 240
+            && matches!(root.components().next(), Some(Component::Prefix(prefix)) if matches!(prefix.kind(), Prefix::Disk(_)))
+            && root.is_absolute(),
+        "Enter a dedicated folder on a local drive on the SQL host"
+    );
+    for component in directory[3..]
+        .trim_end_matches(['\\', '/'])
+        .split(['\\', '/'])
+    {
+        let device = component
+            .split('.')
+            .next()
+            .unwrap_or_default()
+            .trim_end()
+            .to_ascii_uppercase();
+        ensure!(
+            !component.is_empty()
+                && !component.ends_with(['.', ' '])
+                && !component
+                    .chars()
+                    .any(|c| c.is_control() || "<>:\"|?*".contains(c))
+                && !matches!(
+                    device.as_str(),
+                    "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+                )
+                && !device
+                    .strip_prefix("COM")
+                    .or_else(|| device.strip_prefix("LPT"))
+                    .is_some_and(|index| matches!(
+                        index,
+                        "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+                    )),
+            "Use ordinary Windows folder names for staging"
+        );
+    }
+    validate_root(root)?;
+    ensure!(
+        root.parent().is_some_and(Path::is_dir),
+        "The staging folder's parent must already exist on the SQL host"
+    );
+    ensure!(
+        !root.try_exists()?,
+        "Choose a new staging folder that does not already exist"
+    );
+    Ok(())
+}
+
 fn read_enrollment(
     path: &Path,
     expected_digest: Option<&str>,
@@ -151,9 +226,18 @@ pub fn prepare(
     if old.is_none() {
         ensure!(!crate::config::config_dir().join("web.json").exists() && !crate::config::config_dir().join("users.json").exists() && crate::connstore::sql_connections().list().is_empty() && crate::connstore::pbs_servers().list().is_empty() && crate::jobstore::JobStore::load().list().is_empty(),"This host is a PBSGui management installation. Install the service-only package on a separate SQL host; existing application settings were preserved");
     }
+    let active = if old.is_some() {
+        staging::load()?
+    } else {
+        None
+    };
+    let saved_root = old
+        .as_ref()
+        .map(|p| effective_root(p, active.as_ref()))
+        .transpose()?;
     let root = root
         .map(Path::to_path_buf)
-        .or_else(|| old.as_ref().map(|p| PathBuf::from(&p.staging_root)))
+        .or_else(|| saved_root.map(PathBuf::from))
         .unwrap_or_else(|| {
             crate::config::config_dir()
                 .parent()
@@ -161,11 +245,10 @@ pub fn prepare(
                 .join("PBSGuiSqlStaging")
         });
     validate_root(&root)?;
-    if let Some(old) = &old {
+    if let Some(saved_root) = saved_root {
         ensure!(
-            Path::new(&old.staging_root) == root,
-            "This service already uses staging folder {}. Leave the staging field blank to keep it during an upgrade",
-            old.staging_root
+            Path::new(saved_root) == root,
+            "This service already uses staging folder {saved_root}. Leave the staging field blank to keep it during an upgrade"
         );
     }
     let bundle = if let Some(path) = enrollment {
@@ -184,7 +267,7 @@ pub fn prepare(
             &serde_json::to_vec_pretty(&Policy {
                 schema: 1,
                 staging_root: root.to_string_lossy().into_owned(),
-                staging_initialized: old.is_some_and(|p| p.staging_initialized),
+                staging_initialized: active.is_some() || old.is_some_and(|p| p.staging_initialized),
             })?,
         )?;
         println!("Service-only role saved. Enrollment credentials are imported by the Windows service into its own credential vault and the protected pending copy is removed.");
@@ -218,7 +301,7 @@ fn consume_enrollment() -> anyhow::Result<()> {
     Ok(())
 }
 pub async fn run() -> anyhow::Result<()> {
-    policy()?;
+    effective_root(&policy()?, staging::load()?.as_ref())?;
     crate::updates::initialize();
     consume_enrollment()?;
     if let Some(f) = setup::load_agent_file() {
@@ -257,47 +340,79 @@ fn validate_writers(services: &[SqlService], writers: &[String]) -> anyhow::Resu
     Ok(())
 }
 async fn query(action: ManagedAction) -> anyhow::Result<Value> {
-    let mut p = policy()?;
-    let services: Vec<SqlService> = serde_json::from_value(
-        windows_setup(&p.staging_root, None, p.staging_initialized, None).await?,
-    )
-    .context("Reading SQL service identities")?;
-    let current = crate::config::config_dir().join("relay-staging.json");
-    if let ManagedAction::Configure { writer_identities } = action {
-        let _guard = STAGING_GATE.try_write().map_err(|_| {
+    let _configuration = if matches!(action, ManagedAction::Configure { .. }) {
+        Some(STAGING_GATE.try_write().map_err(|_| {
             anyhow::anyhow!("Wait for active staging transfers before changing SQL service access")
-        })?;
-        validate_writers(&services, &writer_identities)?;
-        windows_setup(
-            &p.staging_root,
-            Some(&writer_identities),
-            p.staging_initialized,
-            Some(&services),
-        )
-        .await?;
-        p.staging_initialized = true;
-        crate::signed::write_atomic(&policy_path(), &serde_json::to_vec_pretty(&p)?)?;
-        let stage = pbsgui_ipc::SqlStaging {
-            sql_path: p.staging_root.clone(),
-            read_path: p.staging_root.clone(),
-            databases: vec![],
-            log_backups: false,
-            follow_primary: false,
-            writer_identities,
-        };
-        crate::signed::write_atomic(&current, &serde_json::to_vec_pretty(&stage)?)?;
-    }
-    let stage = if current.exists() {
-        Some(serde_json::from_slice::<pbsgui_ipc::SqlStaging>(
-            &read_bounded(&current)?,
-        )?)
+        })?)
     } else {
         None
     };
-    Ok(
-        json!({"staging_root":p.staging_root,"sql_services":services,"writer_identities":stage.map(|s|s.writer_identities).unwrap_or_default(),"configured":current.exists(),"build":option_env!("PBSGUI_BUILD").unwrap_or("development")}),
-    )
+    let policy = policy()?;
+    let mut active = staging::load()?;
+    let mut root = effective_root(&policy, active.as_ref())?.to_owned();
+    let services: Vec<SqlService> =
+        serde_json::from_value(windows_setup(&root, None, false, None).await?)
+            .context("Reading SQL service identities")?;
+    if let ManagedAction::Configure {
+        writer_identities,
+        staging: change,
+    } = action
+    {
+        let initialized = active.is_some() || policy.staging_initialized;
+        let stage = apply_staging(
+            &staging::path(),
+            root,
+            initialized,
+            change,
+            writer_identities,
+            &services,
+        )
+        .await?;
+        root = stage.sql_path.clone();
+        active = Some(stage);
+    }
+    let configured = active.is_some();
+    let writers = active.map(|s| s.writer_identities).unwrap_or_default();
+    Ok(json!({
+        "staging_root": root,
+        "sql_services": services,
+        "writer_identities": writers,
+        "configured": configured,
+        "staging_change_capable": cfg!(windows),
+        "build": option_env!("PBSGUI_BUILD").unwrap_or("development")
+    }))
 }
+async fn apply_staging(
+    settings_path: &Path,
+    mut root: String,
+    mut initialized: bool,
+    change: Option<RelayStagingChange>,
+    writer_identities: Vec<String>,
+    services: &[SqlService],
+) -> anyhow::Result<SqlStaging> {
+    validate_writers(services, &writer_identities)?;
+    if let Some(change) = change {
+        ensure!(change.expected_directory == root, "The staging folder changed since you opened it. Reopen Configure and review the current folder");
+        validate_new_root(&change.directory)?;
+        root = change.directory;
+        initialized = false;
+    }
+    windows_setup(&root, Some(&writer_identities), initialized, Some(services)).await?;
+    let stage = SqlStaging {
+        sql_path: root.clone(),
+        read_path: root,
+        databases: vec![],
+        log_backups: false,
+        follow_primary: false,
+        writer_identities,
+    };
+    // Native staging and the installation's configuration view read this
+    // file. The path and writers become active in a single atomic write.
+    crate::signed::write_atomic(settings_path, &serde_json::to_vec_pretty(&stage)?)
+        .context("Could not save the staging configuration; the previous path remains active")?;
+    Ok(stage)
+}
+
 pub async fn serve(
     stream: &mut tokio_rustls::client::TlsStream<tokio::net::TcpStream>,
     action: ManagedAction,
@@ -337,7 +452,7 @@ $data=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('@@DATA@@'))|C
 $services=if($null -ne $data.services){@($data.services)}else{@(Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Services' | Where-Object {$_.PSChildName -eq 'MSSQLSERVER' -or $_.PSChildName -like 'MSSQL$*'} | ForEach-Object {$r=Get-ItemProperty -LiteralPath $_.PSPath; $account=$r.ObjectName; if($account -eq 'LocalSystem'){$account='NT AUTHORITY\SYSTEM'}; [pscustomobject]@{name=$_.PSChildName;account=$account}})}
 if ($null -ne $data.writers) {
  $root=[IO.Path]::GetFullPath($data.root)
- $marker=Join-Path $root '.pbsgui-service-staging'
+ if ([IO.DriveInfo]::new([IO.Path]::GetPathRoot($root)).DriveType -notin @('Fixed','Removable')) {throw 'Use a local drive for staging'}
  $trusted=@('S-1-5-18','S-1-5-32-544')
  $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
  if(([Security.Principal.WindowsPrincipal]::new($identity)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){$trusted+=$identity.User.Value}
@@ -357,7 +472,8 @@ if ($null -ne $data.writers) {
    $next=Split-Path $ancestor -Parent
    if($next -eq $ancestor){break};$ancestor=$next
  }
- if (Test-Path -LiteralPath $root) {
+ $exists=Test-Path -LiteralPath $root
+ if ($exists) {
    if (-not $data.initialized) {throw 'Use a new dedicated staging folder; an existing folder cannot be adopted remotely'}
    $item=Get-Item -LiteralPath $root -Force
    if (-not $item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {throw 'Unsafe staging folder'}
@@ -378,9 +494,22 @@ if ($null -ne $data.writers) {
       $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($sid,'Modify','ContainerInherit,ObjectInherit','InheritOnly','Allow')))
    }
  }
- if(Test-Path -LiteralPath $root){Set-Acl -LiteralPath $root -AclObject $acl}
- else{[IO.Directory]::CreateDirectory($root,$acl)|Out-Null}
- [IO.File]::WriteAllText($marker,'PBSGui managed SQL staging v1')
+ if($exists){
+   Set-Acl -LiteralPath $root -AclObject $acl
+ } else {
+   $temporary=Join-Path (Split-Path $root -Parent) ('.pbsgui-staging-'+[Guid]::NewGuid().ToString('N'))
+   [IO.Directory]::CreateDirectory($temporary,$acl)|Out-Null
+   $marker=Join-Path $temporary '.pbsgui-service-staging'
+   try {
+     [IO.File]::WriteAllText($marker,'PBSGui managed SQL staging v1')
+     [IO.Directory]::Move($temporary,$root)
+   } finally {
+     if ([IO.Directory]::Exists($temporary)) {
+       [IO.File]::Delete($marker)
+       [IO.Directory]::Delete($temporary)
+     }
+   }
+ }
 }
 ConvertTo-Json -InputObject @($services) -Compress
 "#.replace("@@DATA@@",&data);
@@ -479,6 +608,50 @@ mod tests {
             std::fs::read(unrelated.join("keep.txt"))? == b"preserve this unrelated file",
             "Unrelated contents changed"
         );
+        let settings = base.join("relay-staging.json");
+        let original = root
+            .to_str()
+            .context("Fixture path is not Unicode")?
+            .to_owned();
+        let next = base.join("replacement").to_string_lossy().into_owned();
+        let retained = root.join("retained.bak");
+        std::fs::write(&retained, b"existing backup")?;
+        assert!(super::apply_staging(
+            &settings,
+            original.clone(),
+            true,
+            Some(super::RelayStagingChange {
+                expected_directory: next.clone(),
+                directory: next.clone(),
+            }),
+            writers.clone(),
+            &services,
+        )
+        .await
+        .is_err());
+        assert!(!std::path::Path::new(&next).exists());
+        let stage = super::apply_staging(
+            &settings,
+            original.clone(),
+            true,
+            Some(super::RelayStagingChange {
+                expected_directory: original.clone(),
+                directory: next.clone(),
+            }),
+            writers.clone(),
+            &services,
+        )
+        .await?;
+        let saved: super::SqlStaging = serde_json::from_slice(&std::fs::read(&settings)?)?;
+        assert_eq!(saved, stage);
+        assert_eq!(saved.read_path, next);
+        let policy = super::Policy {
+            schema: 1,
+            staging_root: original,
+            staging_initialized: true,
+        };
+        assert_eq!(super::effective_root(&policy, Some(&saved))?, next);
+        assert_eq!(std::fs::read(&retained)?, b"existing backup");
         let link = base.join("junction");
         let create = crate::port_access::powershell(format!(
             "New-Item -ItemType Junction -Path '{}' -Target '{}' -ErrorAction Stop | Out-Null",
@@ -508,6 +681,22 @@ mod tests {
         );
         Ok(())
     }
+    #[cfg(windows)]
+    #[test]
+    fn remote_staging_requires_a_new_local_directory() {
+        for directory in [
+            r"C:\",
+            r"C:relative",
+            r"\\server\share\staging",
+            r"C:\..\staging",
+            r"C:\staging:stream",
+            r"C:\NUL.txt",
+            r"C:\Windows. \staging",
+        ] {
+            assert!(super::validate_new_root(directory).is_err(), "{directory}");
+        }
+    }
+
     #[test]
     fn only_actual_local_sql_service_accounts_can_receive_staging_write_access() {
         let services = vec![super::SqlService {

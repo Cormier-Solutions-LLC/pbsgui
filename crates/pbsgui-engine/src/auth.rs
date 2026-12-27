@@ -425,6 +425,10 @@ impl Auth {
             && !matches!(
                 &request,
                 Request::RunJob { .. }
+                    | Request::ConfigureBackupService {
+                        staging: Some(_),
+                        ..
+                    }
                     | Request::RestartEngine { .. }
                     | Request::ListTasks { .. }
                     | Request::ListRunning
@@ -590,6 +594,10 @@ fn allowed(role: UserRole, request: &Request) -> bool {
             | Request::SetProxmoxRole { .. }
             | Request::EnrollBackupService { .. }
             | Request::RemoveBackupService { .. }
+            | Request::ConfigureBackupService {
+                staging: Some(_),
+                ..
+            }
             | Request::SaveUser { .. }
             | Request::DeleteUser { .. }
             | Request::RunJob { .. }

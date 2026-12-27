@@ -54,6 +54,22 @@ service installer and create the private enrollment JSON in one place.
    from PBSGui as usual. Admin runs manual backups/restores; Config edits settings,
    connections and jobs. Read-only can view status.
 
+## Change a relay's staging folder
+
+Upgrade the controller and SQL-host service to RC42 or newer. Sign in to the
+controller as Admin and open **Relay agents > Configure** on the connected
+service. Enter a new folder on a local SQL-host drive, such as
+`D:\PBSGuiSqlStaging`. Its parent must already exist. Select the SQL Server
+service identities that should write there and save.
+
+![Relay Configure dialog showing an editable staging folder and selected SQL writer](screenshots/rc42-relay-staging-folder.jpg)
+
+PBSGui creates the dedicated folder with restricted permissions and uses it
+for subsequent native backups. It keeps the previous folder and its contents.
+Wait for running jobs and transfers to finish and resolve pending SQL backups
+for the host before saving a different folder. Older relays let you manage
+writer access at their current path until they are upgraded.
+
 The SQL host opens an outbound pinned-TLS connection to the controller. It needs
 no inbound web listener. The controller needs access to SQL TDS and PBS.
 For scripted CLI enrollment on Windows, pass `--sql-host` to create the scoped

@@ -57,6 +57,7 @@ struct AgentConn {
     control: mpsc::Sender<ControlMsg>,
     managed: bool,
     update_capable: bool,
+    staging_change_capable: bool,
     proto: u32,
     cancel: CancellationToken,
 }
@@ -405,6 +406,21 @@ impl RelayServer {
             ) {
                 anyhow::ensure!(a.update_capable, "Install the current service-only package locally once to enable remote updates");
             }
+            if matches!(
+                &command,
+                ControlMsg::Manage {
+                    action: super::proto::ManagedAction::Configure {
+                        staging: Some(_),
+                        ..
+                    },
+                    ..
+                }
+            ) {
+                anyhow::ensure!(
+                    a.staging_change_capable,
+                    "Update the SQL-host relay before changing its staging folder"
+                );
+            }
             a.control.clone()
         };
         let expected_token = self
@@ -599,6 +615,7 @@ async fn handle_conn(shared: Arc<Shared>, stream: TlsStream) -> anyhow::Result<(
             proto,
             managed,
             update_capable,
+            staging_change_capable,
         }) => {
             serve_control(
                 shared,
@@ -610,6 +627,7 @@ async fn handle_conn(shared: Arc<Shared>, stream: TlsStream) -> anyhow::Result<(
                 proto,
                 managed,
                 update_capable,
+                staging_change_capable,
             )
             .await
         }
@@ -641,6 +659,7 @@ async fn serve_control(
     proto: u32,
     managed: bool,
     update_capable: bool,
+    staging_change_capable: bool,
 ) -> anyhow::Result<()> {
     let (mut rd, mut wr) = tokio::io::split(stream);
 
@@ -692,6 +711,7 @@ async fn serve_control(
                 control: ctl_tx,
                 managed,
                 update_capable,
+                staging_change_capable,
                 proto,
                 cancel: cancel.clone(),
             },

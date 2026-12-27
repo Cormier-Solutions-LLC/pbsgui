@@ -562,6 +562,13 @@ pub struct SqlStaging {
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct RelayStagingChange {
+    pub expected_directory: String,
+    pub directory: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SqlTemporaryCredentials {
     pub auth: SqlAuth,
     #[serde(default)]
@@ -1401,6 +1408,8 @@ pub enum Request {
     ConfigureBackupService {
         name: String,
         writer_identities: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        staging: Option<RelayStagingChange>,
     },
 }
 

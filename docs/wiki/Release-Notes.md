@@ -1,9 +1,24 @@
 # PBSGui fork release notes
 
-This page covers RC20, the baseline for the previous wiki refresh, through RC41.
+This page covers RC20, the baseline for the previous wiki refresh, through RC42.
 These are prereleases. Use the published release page for installer downloads
 and the full change list. See [Getting started]({{wiki}}/Getting-Started) for
 package selection.
+
+## RC42 · Configure relay staging folders
+
+- Admins can create and select a new dedicated staging folder on a connected
+  SQL host from **Relay agents > Configure**.
+- The relay applies permissions for the selected SQL Server service accounts.
+  Existing staging files stay where they are. Active work and pending SQL
+  backups block a folder change.
+
+Update the controller and relay service to RC42. In **Configure**, enter a
+new local folder under an existing parent, select the SQL service accounts
+and save. Reopen **Configure** to verify the path before the next backup.
+Older relays still support editing writer access at their current path.
+
+[RC42 release]({{repo}}/releases/tag/v0.4.0-cs.rc.42) · [Configure staging]({{wiki}}/Backup-Services#change-a-relays-staging-folder)
 
 ## RC41 · Relay configuration replies
 

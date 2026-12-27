@@ -1,12 +1,25 @@
 //! Native file operations: an authenticated proxy can name only UUID.bak/trn,
-//! never an arbitrary filesystem path. Local administrators choose the root.
+//! never an arbitrary filesystem path. Each relay has one dedicated root.
 use super::proto::{write_control, write_data, ControlMsg, StageAction};
 use anyhow::{ensure, Context};
 use pbsgui_ipc::SqlStaging;
 
-fn path() -> std::path::PathBuf {
+pub(super) fn path() -> std::path::PathBuf {
     crate::config::config_dir().join("relay-staging.json")
 }
+pub(super) fn load() -> anyhow::Result<Option<SqlStaging>> {
+    let bytes = match pbsgui_core::storage::read(path()) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error.into()),
+    };
+    ensure!(
+        bytes.len() < 65536,
+        "Relay staging configuration is too large"
+    );
+    Ok(Some(serde_json::from_slice(&bytes)?))
+}
+
 pub fn configure(directory: String, writer_identities: Vec<String>) -> anyhow::Result<()> {
     crate::config::ensure_dirs()?;
     ensure!(
@@ -23,7 +36,7 @@ pub fn configure(directory: String, writer_identities: Vec<String>) -> anyhow::R
     };
     println!("{}", crate::sql::native::setup_commands(&stage));
     crate::signed::write_atomic(&path(), &serde_json::to_vec_pretty(&stage)?)?;
-    println!("Saved local relay staging configuration. Apply/review the displayed ACL commands before backing up. The proxy cannot change this root.");
+    println!("Saved local relay staging configuration. Apply/review the displayed ACL commands before backing up.");
     Ok(())
 }
 pub async fn serve(
@@ -32,12 +45,11 @@ pub async fn serve(
     file: &str,
 ) -> anyhow::Result<u64> {
     let _configuration = super::managed_agent::STAGING_GATE.read().await;
-    let bytes=pbsgui_core::storage::read(path()).context("Configure native staging locally: pbsgui-engine relay staging --directory PATH --writer SQL_SERVICE_IDENTITY")?;
-    ensure!(
-        bytes.len() < 65536,
-        "Relay staging configuration is too large"
-    );
-    let stage: SqlStaging = serde_json::from_slice(&bytes)?;
+    let stage = load()?.context(if super::managed_agent::enabled() {
+        "Configure staging for this SQL host from PBSGui Relay agents"
+    } else {
+        "Configure native staging locally: pbsgui-engine relay staging --directory PATH --writer SQL_SERVICE_IDENTITY"
+    })?;
     let (id, ext) = file
         .rsplit_once('.')
         .context("Invalid operation filename")?;
