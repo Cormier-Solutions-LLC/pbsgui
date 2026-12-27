@@ -68,15 +68,14 @@ for that explicitly when preparing download and installation changes. Reconcile
 the prepared fork channel branch with current fork development before extracting
 it. Fork CI results alone do not establish compatibility with upstream.
 
-UPD-01 is submitted as [draft upstream PR #12](https://github.com/sol1/pbsgui/pull/12)
-from `codex/upstream-upd01-release-check` at `355f74e`.
-Local formatting, strict workspace Clippy, workspace tests excluding the IPC
-socket integration, IPC library tests and Node dialog fixtures passed.
-The non-elevated Windows session received error 5 in the existing generic IPC
-socket test; permissions were preserved. Hosted Linux formatting, strict lint,
-full workspace/socket and Node tests passed, as did both verification jobs.
-The Windows installer build is still running at the latest observation. Native
-dialog/browser and elevated Windows IPC qualification remain in FM-006.
-The later prerequisites remain pending; only one draft upstream PR will be open
-at a time. No merges are authorized. Retired branch commits remain available in
-the [branch archive](BRANCH-ARCHIVE.md).
+UPD-01 was approved and merged by the maintainer as
+[upstream PR #12](https://github.com/sol1/pbsgui/pull/12), merge commit `1bd5729`,
+with all four hosted checks passing. UPD-02 is next and must be adapted to current
+upstream main, including the maintainer's new proxy/egress documentation.
+Non-blocking review notes are FM-007 through FM-010 in the maintenance file.
+
+The active monitor checks every 30 minutes. Submit one small draft at a time,
+after the maintainer merges its predecessor and focused validation passes.
+Approval without merge does not permit another overlapping upstream PR.
+Pause and report any blocker for the user's review and explicit resumption.
+No merges, releases or fork main changes are authorized by this monitor.

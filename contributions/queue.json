@@ -7,15 +7,15 @@
     "max_open_upstream_prs": 1,
     "draft": true,
     "never_merge": true,
-    "advance_only_after": "confirmed upstream merge and successful focused revalidation",
-    "stop_on": "closed without merge or explicit maintainer rejection; report reason and wait for user",
+    "advance_only_after": "Maintainer merge of the predecessor with passing checks, followed by successful focused revalidation on current upstream main; approval alone does not permit overlapping open PRs.",
+    "stop_on": "Any blocking review comment, changes requested, rejected/closed-without-merge PR, failing required check, unresolved validation failure, conflict, ambiguous requirement or missing access: record, notify user and pause automation until explicit user resumption.",
     "hold_on": "changes requested, failing CI, ambiguous feedback or rebase conflicts",
     "excluded_current_work": [
       "Service-start logging implementation; deferred by user."
     ]
   },
   "control_branch": "codex/upstream-series",
-  "status": "awaiting_upstream_review",
+  "status": "ready_for_next_feature",
   "entries": [
     {
       "order": 1,
@@ -177,7 +177,7 @@
   ],
   "retired_ruleset_id": 30455730,
   "notification_state": {
-    "last_reported_event": "upstream-12-draft-submitted"
+    "last_reported_event": "upstream-12-merged-monitor-enabled"
   },
   "preparation_checks": [
     {
@@ -228,14 +228,62 @@
       "option_ids": [
         "FM-003"
       ]
+    },
+    {
+      "pr_number": 12,
+      "review_id": 6519910993,
+      "source_url": "https://github.com/sol1/pbsgui/pull/12#pullrequestreview-6519910993",
+      "author": "davekempe",
+      "kind": "non_blocking_for_merged_pr",
+      "summary": "Document explicit update-check HTTPS egress and manual fallback; maintainer added the proxy limitation to upstream documentation.",
+      "status": "documented",
+      "option_ids": [
+        "FM-007"
+      ]
+    },
+    {
+      "pr_number": 12,
+      "review_id": 6519910993,
+      "source_url": "https://github.com/sol1/pbsgui/pull/12#pullrequestreview-6519910993",
+      "author": "davekempe",
+      "kind": "non_blocking_for_merged_pr",
+      "summary": "Track PBSGUI_VERSION changes in the engine build script when that file is next touched.",
+      "status": "optional",
+      "option_ids": [
+        "FM-008"
+      ]
+    },
+    {
+      "pr_number": 12,
+      "review_id": 6519910993,
+      "source_url": "https://github.com/sol1/pbsgui/pull/12#pullrequestreview-6519910993",
+      "author": "davekempe",
+      "kind": "non_blocking_for_merged_pr",
+      "summary": "Add one explicit update-check proxy URL setting, without automatic discovery, and an actionable manual-update failure hint.",
+      "status": "optional_followup",
+      "option_ids": [
+        "FM-009"
+      ]
+    },
+    {
+      "pr_number": 12,
+      "review_id": 6519910993,
+      "source_url": "https://github.com/sol1/pbsgui/pull/12#pullrequestreview-6519910993",
+      "author": "davekempe",
+      "kind": "non_blocking_for_merged_pr",
+      "summary": "Require asset signature verification before any future installer execution.",
+      "status": "future_execution_prerequisite",
+      "option_ids": [
+        "FM-010"
+      ]
     }
   ],
-  "followup_status": "awaiting_upstream_review_no_next_submission",
+  "followup_status": "scheduled_every_30_minutes",
   "next_plan_path": "docs/NEXT-UPSTREAM-FEATURES.md",
-  "verified_upstream_sha": "1304c2a149a031007863559d2b14c1d7edf8f682",
+  "verified_upstream_sha": "a308fabbe070eccd1a1b816d6223508941ed245d",
   "future_maintenance_path": "docs/FUTURE-MAINTENANCE.md",
   "tracking_guide_path": "contributions/README.md",
-  "current_work_scope": "UPD-01 submitted as upstream draft PR #12; one upstream contribution at a time; no merges.",
+  "current_work_scope": "Monitor sequential upstream reviews every 30 minutes; UPD-01 accepted and merged; next adapt UPD-02. Record non-blocking notes and pause on all blockers for user review.",
   "planning_status": "restructured_for_small_feature_prs",
   "plan_revised_at": "2026-12-27T06:44:28+00:00",
   "maintenance_decisions": [
@@ -252,7 +300,7 @@
     "fork_main_before": "d521914e91e8b55597f27f53bae2af3b7af2f7cc",
     "fork_main_after": "d521914e91e8b55597f27f53bae2af3b7af2f7cc"
   },
-  "current_entry": "UPD-01",
+  "current_entry": "UPD-02",
   "feature_entries": [
     {
       "id": "UPD-01",
@@ -261,7 +309,7 @@
       "branch": "codex/upstream-upd01-release-check",
       "head_sha": "355f74e4f8f9c370995363df25c932bd72b38963",
       "old_parent_sha": "1304c2a149a031007863559d2b14c1d7edf8f682",
-      "status": "draft_submitted",
+      "status": "merged",
       "pr_number": 12,
       "pr_url": "https://github.com/sol1/pbsgui/pull/12",
       "body_path": "contributions/prs/upd01-release-check.md",
@@ -280,31 +328,62 @@
       ],
       "hosted_checks": [
         {
-          "link": "https://github.com/sol1/pbsgui/actions/runs/52074386699/job/161016271840",
-          "name": "verify (ubuntu-latest)",
-          "state": "SUCCESS"
-        },
-        {
-          "link": "https://github.com/sol1/pbsgui/actions/runs/52074386774/job/161016272177",
           "name": "Lint, test, build (Linux)",
-          "state": "SUCCESS"
+          "state": "SUCCESS",
+          "link": "https://github.com/sol1/pbsgui/actions/runs/52074386774/job/161016272177"
         },
         {
-          "link": "https://github.com/sol1/pbsgui/actions/runs/52074386699/job/161016272178",
+          "name": "verify (ubuntu-latest)",
+          "state": "SUCCESS",
+          "link": "https://github.com/sol1/pbsgui/actions/runs/52074386699/job/161016271840"
+        },
+        {
           "name": "verify (windows-latest)",
-          "state": "SUCCESS"
+          "state": "SUCCESS",
+          "link": "https://github.com/sol1/pbsgui/actions/runs/52074386699/job/161016272178"
         },
         {
-          "link": "https://github.com/sol1/pbsgui/actions/runs/52074386774/job/161016272424",
           "name": "Build app + installer (Windows)",
-          "state": "IN_PROGRESS"
+          "state": "SUCCESS",
+          "link": "https://github.com/sol1/pbsgui/actions/runs/52074386774/job/161016272424"
         }
       ],
-      "hosted_checks_observed_at": "2026-12-27T07:23:29.764581+00:00",
+      "hosted_checks_observed_at": "2026-12-27T20:51:31.268130+00:00",
       "maintenance_option_ids": [
-        "FM-006"
+        "FM-006",
+        "FM-007",
+        "FM-008",
+        "FM-009",
+        "FM-010"
       ],
-      "hosted_validation": "Linux formatting, strict Clippy, full workspace/socket and Node tests passed. Linux and Windows verification jobs passed. Windows installer build still running at the last observation."
+      "hosted_validation": "All four upstream checks passed, including Linux full workspace/socket/Node tests and the Windows installer build. Maintainer additionally reported clean Windows cross-compilation and an unchanged audit.",
+      "merge_sha": "1bd5729efeca9f22f283a8e4f0e92ed6a11d0010",
+      "merged_at": "2026-12-27T07:30:05Z",
+      "review_state": "APPROVED",
+      "review_url": "https://github.com/sol1/pbsgui/pull/12#pullrequestreview-6519910993"
+    },
+    {
+      "id": "UPD-02",
+      "order": 2,
+      "title": "Select Original or CS releases without version collisions",
+      "depends_on": [
+        "UPD-01"
+      ],
+      "status": "ready_for_preparation",
+      "source_branch": "codex/release-channels-original-installers",
+      "scope": "Adapt source selection to accepted upstream desktop/engine IPC; preserve upstream installer/release defaults and retain CS fork work independently."
     }
-  ]
+  ],
+  "monitoring": {
+    "automation_id": "a5be08bb-2375-48e3-80ce-89303cea6483",
+    "kind": "heartbeat",
+    "status": "ACTIVE",
+    "interval_minutes": 30,
+    "configured_at": "2026-12-27T20:51:31.268130+00:00",
+    "reviewed_sources": [
+      "pull/12/review/6519910993"
+    ],
+    "pause_on_blocker": true,
+    "resume_requires_user": true
+  }
 }

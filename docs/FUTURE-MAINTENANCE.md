@@ -4,15 +4,14 @@ This running file records optional maintainer feedback and remaining qualificati
 work. An entry is an option, not an automatically scheduled change. Keep resolved
 entries here so the decision and evidence remain available.
 
-Current work: UPD-01 is submitted as [draft upstream PR #12](https://github.com/sol1/pbsgui/pull/12).
-Local formatting, strict workspace lint and non-elevated tests passed, with the
-existing administrator-only IPC socket limitation recorded in FM-006.
-Hosted Linux tests and Linux/Windows verification passed; the Windows installer
-build is still running. Keep one upstream PR open and do not merge anything.
+Current work: [upstream PR #12](https://github.com/sol1/pbsgui/pull/12) was approved
+and merged by the maintainer, with all four checks passing. UPD-02 is next.
+The active monitor checks every 30 minutes, keeps one upstream PR open, records
+non-blocking notes here, and pauses on blockers for the user's review. It never
+merges PRs. Service-start logging remains deferred.
 The [branch archive](BRANCH-ARCHIVE.md) preserves 92 obsolete branch tips.
 No bulk merge into fork main is needed; reconcile the retained release-channel
 branch separately before bringing its new changes into the fork.
-Service-start logging is deferred at the user's request.
 
 ## Options
 
@@ -23,7 +22,11 @@ Service-start logging is deferred at the user's request.
 | FM-003 | Reduce the six warnings from the vendored Windows authentication crate. | Optional, non-blocking maintenance. | [Maintainer review of #8](https://github.com/sol1/pbsgui/pull/8#pullrequestreview-6517930194) |
 | FM-004 | Revisit maintenance status of the test-only timezone dependency. | Accepted limitation; monitor. | [Maintainer review of #11](https://github.com/sol1/pbsgui/pull/11#pullrequestreview-6519238114) |
 | FM-005 | Reconcile release-channel and original-installer changes with fork main. | Pending focused fork review; branch retained. | [Preserved branch](https://github.com/Cormier-Solutions-LLC/pbsgui/tree/codex/release-channels-original-installers) |
-| FM-006 | Qualify the update dialog and elevated Windows IPC flow. | Pending native Windows qualification; hosted Linux tests passed. | [Draft upstream #12](https://github.com/sol1/pbsgui/pull/12) |
+| FM-006 | Qualify the update dialog and elevated Windows IPC flow. | Pending native Windows qualification; hosted Linux tests passed. | [Upstream #12](https://github.com/sol1/pbsgui/pull/12) |
+| FM-007 | Document update-check HTTPS egress and manual fallback. | Documented, non-blocking. | [Review of #12](https://github.com/sol1/pbsgui/pull/12#pullrequestreview-6519910993) |
+| FM-008 | Rebuild the engine when PBSGUI_VERSION changes. | Optional when the build script is next touched. | [Review of #12](https://github.com/sol1/pbsgui/pull/12#pullrequestreview-6519910993) |
+| FM-009 | Add an explicit update-check proxy URL and manual-update failure hint. | Non-blocking follow-up. | [Review of #12](https://github.com/sol1/pbsgui/pull/12#pullrequestreview-6519910993) |
+| FM-010 | Verify installer asset signatures before future execution. | Required for future execution, not a blocker for read-only discovery. | [Review of #12](https://github.com/sol1/pbsgui/pull/12#pullrequestreview-6519910993) |
 
 ## FM-001: Windows service failure diagnostics
 
@@ -91,7 +94,7 @@ is an independent adaptation for upstream and does not replace the fork updater.
 
 ## FM-006: Update-check qualification
 
-[Draft upstream PR #12](https://github.com/sol1/pbsgui/pull/12), commit `355f74e`,
+[Upstream PR #12](https://github.com/sol1/pbsgui/pull/12), commit `355f74e`,
 adds explicit read-only release discovery and a desktop result. Local formatting,
 strict Clippy, workspace tests excluding the IPC socket integration, IPC library
 wire tests and three Node dialog tests passed. The initial full local suite
@@ -100,11 +103,59 @@ session is not elevated. Production pipe permissions were not relaxed.
 
 Status: **Pending native Windows qualification.** Hosted Linux formatting,
 strict Clippy, full workspace/socket and Node tests passed, including the new
-terminal-reply regression. Both verification jobs passed. The Windows installer
-build is still running at the recorded observation; check its result in the queue. In an isolated Windows test environment, qualify an elevated IPC
+terminal-reply regression. Both verification jobs and the Windows installer build
+passed. The maintainer also reported clean Windows cross-compilation and an
+unchanged audit. In an isolated Windows test environment, qualify an elevated IPC
 run and the actual desktop dialog's focus, Escape/Close and system-browser link.
-No live PBS/SQL or elevated configuration fixtures were run locally. This draft
-does not establish installation or production deployment qualification.
+No live PBS/SQL or elevated configuration fixtures were run locally. The merged
+feature does not establish production deployment qualification.
+
+## FM-007: Update-check egress documentation
+
+The maintainer's [non-blocking review of #12](https://github.com/sol1/pbsgui/pull/12#pullrequestreview-6519910993) notes that the service
+identity makes an explicit outbound request to `api.github.com` only when the
+operator checks. Direct egress is required today. The release page itself opens
+in the operator's browser.
+
+Status: **Documented, non-blocking.** The maintainer has added a warning and
+manual-update guidance to upstream `docs/UPDATES.md` and release notes. Preserve
+those additions when adapting UPD-02. This does not provision network access or
+expand the current feature scope.
+
+## FM-008: Engine build-version environment tracking
+
+The same [review](https://github.com/sol1/pbsgui/pull/12#pullrequestreview-6519910993) notes that `updates.rs` reads `PBSGUI_VERSION` as a
+fallback while `crates/pbsgui-engine/build.rs` currently watches only
+`PBSGUI_BUILD`. Fresh CI builds were accepted; the suggestion is non-blocking.
+
+Status: **Optional when the build script is next touched.** Add the missing
+rerun directive in a focused future change and verify incremental rebuilds when
+either build identity variable changes. Do not silently add this to UPD-02.
+
+## FM-009: Explicit proxy configuration
+
+The maintainer's [non-blocking follow-up request](https://github.com/sol1/pbsgui/pull/12#pullrequestreview-6519910993) is one explicit proxy
+URL setting for release checks, with no automatic discovery. The current engine
+client does not use Windows proxy settings; sites requiring a proxy must update
+manually. The requested failure hint should explain that the operator can use
+the releases page and install by hand.
+
+Status: **Non-blocking follow-up.** Track a separately scoped configuration and
+error-message change. The documentation warning is already on upstream main;
+the setting and runtime hint are not implemented by this tracking update.
+Validate the chosen proxy path and actionable failures if this option is selected.
+
+## FM-010: Signature verification before asset execution
+
+The [review](https://github.com/sol1/pbsgui/pull/12#pullrequestreview-6519910993) requires signature verification before a future downloaded
+asset runs. The maintainer explicitly accepted keeping this outside read-only
+release discovery.
+
+Status: **Required before future execution; non-blocking for #12 and source
+selection.** Carry this requirement into the UPD-03/UPD-04 design. Use established
+verification mechanisms and qualify rejection of invalid or untrusted assets
+before enabling execution. No download, execution or trust-policy change is made
+by this tracking update.
 
 ## Keeping this file current
 

@@ -52,12 +52,15 @@ existing security rules were preserved. The old review manifest and helper are
 archived under `contributions/archive/initial-stack` and are no longer active.
 The larger feature inventory is reference material, not a bulk submission plan.
 
-## Active feature contribution
+## Sequential feature submissions
 
-[Draft upstream PR #12](https://github.com/sol1/pbsgui/pull/12) adds read-only
-desktop release checks from the original repository. It is the sole open upstream
-contribution. Local validation and the administrator-only IPC limitation are
-recorded in the queue; native follow-up is FM-006. Hosted Linux tests and both
-verification jobs passed; the Windows installer build is still running.
-Await the maintainer's review before submitting the next contribution. No merges
-were performed. Fork main and its feature set remain independent of this patch.
+The maintainer approved and merged [upstream PR #12](https://github.com/sol1/pbsgui/pull/12)
+with all four checks passing. UPD-02 is next. Review notes are preserved as
+FM-007 through FM-010; native qualification remains FM-006.
+
+The active monitor checks every 30 minutes and submits one draft upstream PR at
+a time after the predecessor has been merged and focused validation passes.
+Record non-blocking notes in the maintenance file. On a blocking comment, rejected
+PR, failing required check, conflict or other unresolved obstacle, persist the
+issue, report it to the user and pause the monitor until explicitly resumed.
+Never merge PRs or alter fork main. Read the queue for the automation ID and state.
