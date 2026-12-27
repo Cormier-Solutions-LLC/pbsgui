@@ -70,6 +70,12 @@ Wait for running jobs and transfers to finish and resolve pending SQL backups
 for the host before saving a different folder. Older relays let you manage
 writer access at their current path until they are upgraded.
 
+Starting with RC43, the relay checks the drive and parent folder under the
+PBSGui Backup Service account and reports the result in **Configure**. If the
+relay cannot see the drive letter as a local volume, the error lists the local
+drives it can see. A drive mapped in a Windows sign-in can be absent in the
+service session.
+
 The SQL host opens an outbound pinned-TLS connection to the controller. It needs
 no inbound web listener. The controller needs access to SQL TDS and PBS.
 For scripted CLI enrollment on Windows, pass `--sql-host` to create the scoped

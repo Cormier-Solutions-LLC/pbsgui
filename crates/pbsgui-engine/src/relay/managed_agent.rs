@@ -177,16 +177,7 @@ fn validate_new_root(directory: &str) -> anyhow::Result<()> {
             "Use ordinary Windows folder names for staging"
         );
     }
-    validate_root(root)?;
-    ensure!(
-        root.parent().is_some_and(Path::is_dir),
-        "The staging folder's parent must already exist on the SQL host"
-    );
-    ensure!(
-        !root.try_exists()?,
-        "Choose a new staging folder that does not already exist"
-    );
-    Ok(())
+    validate_root(root)
 }
 
 fn read_enrollment(
@@ -351,7 +342,7 @@ async fn query(action: ManagedAction) -> anyhow::Result<Value> {
     let mut active = staging::load()?;
     let mut root = effective_root(&policy, active.as_ref())?.to_owned();
     let services: Vec<SqlService> =
-        serde_json::from_value(windows_setup(&root, None, false, None).await?)
+        serde_json::from_value(windows_setup(&root, None, false, false, None).await?)
             .context("Reading SQL service identities")?;
     if let ManagedAction::Configure {
         writer_identities,
@@ -391,13 +382,21 @@ async fn apply_staging(
     services: &[SqlService],
 ) -> anyhow::Result<SqlStaging> {
     validate_writers(services, &writer_identities)?;
+    let require_parent = change.is_some();
     if let Some(change) = change {
         ensure!(change.expected_directory == root, "The staging folder changed since you opened it. Reopen Configure and review the current folder");
         validate_new_root(&change.directory)?;
-        root = change.directory;
+        root = change.directory.trim_end_matches(['\\', '/']).to_owned();
         initialized = false;
     }
-    windows_setup(&root, Some(&writer_identities), initialized, Some(services)).await?;
+    windows_setup(
+        &root,
+        Some(&writer_identities),
+        initialized,
+        require_parent,
+        Some(services),
+    )
+    .await?;
     let stage = SqlStaging {
         sql_path: root.clone(),
         read_path: root,
@@ -439,11 +438,12 @@ async fn windows_setup(
     root: &str,
     writers: Option<&[String]>,
     initialized: bool,
+    require_parent: bool,
     services: Option<&[SqlService]>,
 ) -> anyhow::Result<Value> {
     use base64::Engine;
     let data = base64::engine::general_purpose::STANDARD.encode(serde_json::to_vec(
-        &json!({"root":root,"writers":writers,"initialized":initialized,"services":services}),
+        &json!({"root":root,"writers":writers,"initialized":initialized,"require_parent":require_parent,"services":services}),
     )?);
     let script=r#"$ErrorActionPreference='Stop'
 [Console]::OutputEncoding=New-Object Text.UTF8Encoding($false)
@@ -451,8 +451,45 @@ $env:PSModulePath="$PSHOME\Modules;$env:SystemRoot\System32\WindowsPowerShell\v1
 $data=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('@@DATA@@'))|ConvertFrom-Json
 $services=if($null -ne $data.services){@($data.services)}else{@(Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Services' | Where-Object {$_.PSChildName -eq 'MSSQLSERVER' -or $_.PSChildName -like 'MSSQL$*'} | ForEach-Object {$r=Get-ItemProperty -LiteralPath $_.PSPath; $account=$r.ObjectName; if($account -eq 'LocalSystem'){$account='NT AUTHORITY\SYSTEM'}; [pscustomobject]@{name=$_.PSChildName;account=$account}})}
 if ($null -ne $data.writers) {
+ function Write-PathError([string]$message) {
+   ConvertTo-Json -InputObject @{staging_path_error=$message} -Compress
+ }
  $root=[IO.Path]::GetFullPath($data.root)
- if ([IO.DriveInfo]::new([IO.Path]::GetPathRoot($root)).DriveType -notin @('Fixed','Removable')) {throw 'Use a local drive for staging'}
+ $drive=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($root))
+ $hostName=$env:COMPUTERNAME
+ if ($drive.DriveType -notin @('Fixed','Removable')) {
+   $localNames=@([IO.DriveInfo]::GetDrives() | Where-Object {$_.DriveType -in @('Fixed','Removable')} | ForEach-Object {$_.Name})
+   $available=if($localNames.Count){$localNames -join ', '}else{'none'}
+   Write-PathError "Drive $($drive.Name) is not visible as a local drive to the PBSGui Backup Service on $hostName. Local drives visible to the service: $available. A mapped drive in a signed-in Windows session can be unavailable to the service."
+   return
+ }
+ if (-not $drive.IsReady) {
+   Write-PathError "Drive $($drive.Name) is visible on $hostName, but Windows reports that it is not ready."
+   return
+ }
+ $parent=[IO.Path]::GetDirectoryName($root.TrimEnd('\'))
+ if ($data.require_parent) {
+   try {
+     $parentAttributes=[IO.File]::GetAttributes($parent)
+   } catch {
+     $cause=$_.Exception.GetBaseException()
+     if ($cause -is [IO.DirectoryNotFoundException] -or $cause -is [IO.FileNotFoundException]) {
+       Write-PathError "Parent folder '$parent' was not found on $hostName."
+     } else {
+       Write-PathError "The PBSGui Backup Service on $hostName could not inspect parent folder '${parent}'. $($cause.Message)"
+     }
+     return
+   }
+   if (-not ($parentAttributes -band [IO.FileAttributes]::Directory)) {
+     Write-PathError "The staging parent '$parent' on $hostName is a file. Choose an existing parent folder."
+     return
+   }
+ }
+ $exists=Test-Path -LiteralPath $root
+ if ($exists -and -not $data.initialized) {
+   Write-PathError "The staging folder '$root' already exists on $hostName. Choose a new dedicated folder."
+   return
+ }
  $trusted=@('S-1-5-18','S-1-5-32-544')
  $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
  if(([Security.Principal.WindowsPrincipal]::new($identity)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){$trusted+=$identity.User.Value}
@@ -472,9 +509,7 @@ if ($null -ne $data.writers) {
    $next=Split-Path $ancestor -Parent
    if($next -eq $ancestor){break};$ancestor=$next
  }
- $exists=Test-Path -LiteralPath $root
  if ($exists) {
-   if (-not $data.initialized) {throw 'Use a new dedicated staging folder; an existing folder cannot be adopted remotely'}
    $item=Get-Item -LiteralPath $root -Force
    if (-not $item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {throw 'Unsafe staging folder'}
    $owner=(Get-Acl -LiteralPath $root).GetOwner([Security.Principal.SecurityIdentifier]).Value
@@ -497,7 +532,7 @@ if ($null -ne $data.writers) {
  if($exists){
    Set-Acl -LiteralPath $root -AclObject $acl
  } else {
-   $temporary=Join-Path (Split-Path $root -Parent) ('.pbsgui-staging-'+[Guid]::NewGuid().ToString('N'))
+   $temporary=[IO.Path]::Combine($parent,('.pbsgui-staging-'+[Guid]::NewGuid().ToString('N')))
    [IO.Directory]::CreateDirectory($temporary,$acl)|Out-Null
    $marker=Join-Path $temporary '.pbsgui-service-staging'
    try {
@@ -535,13 +570,18 @@ ConvertTo-Json -InputObject @($services) -Compress
         "SQL host staging setup failed: {}",
         String::from_utf8_lossy(&result.stderr).trim()
     );
-    Ok(serde_json::from_slice(&result.stdout)?)
+    let view: Value = serde_json::from_slice(&result.stdout)?;
+    if let Some(error) = view.get("staging_path_error").and_then(Value::as_str) {
+        anyhow::bail!("{error}");
+    }
+    Ok(view)
 }
 #[cfg(not(windows))]
 async fn windows_setup(
     _root: &str,
     _writers: Option<&[String]>,
     _initialized: bool,
+    _require_parent: bool,
     _services: Option<&[SqlService]>,
 ) -> anyhow::Result<Value> {
     anyhow::bail!("Managed SQL host services require Windows")
@@ -577,6 +617,7 @@ mod tests {
             root.to_str().unwrap(),
             Some(&writers),
             false,
+            true,
             Some(&services),
         )
         .await?;
@@ -587,6 +628,7 @@ mod tests {
             root.to_str().unwrap(),
             Some(&writers),
             true,
+            false,
             Some(&services),
         )
         .await?;
@@ -598,6 +640,7 @@ mod tests {
                 unrelated.to_str().unwrap(),
                 Some(&writers),
                 false,
+                true,
                 Some(&services)
             )
             .await
@@ -668,6 +711,7 @@ mod tests {
                 link.to_str().unwrap(),
                 Some(&writers),
                 true,
+                false,
                 Some(&services)
             )
             .await
@@ -681,6 +725,58 @@ mod tests {
         );
         Ok(())
     }
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn staging_path_errors_distinguish_the_drive_parent_and_existing_folder(
+    ) -> anyhow::Result<()> {
+        use windows::Win32::Storage::FileSystem::GetLogicalDrives;
+        let drives = unsafe { GetLogicalDrives() };
+        if let Some(letter) = (0..26).rev().find(|i| drives & (1 << i) == 0) {
+            let directory = format!(
+                "{}:\\unused-{}\\stage",
+                char::from(b'A' + letter as u8),
+                uuid::Uuid::new_v4()
+            );
+            let error = super::windows_setup(&directory, Some(&[]), false, true, Some(&[]))
+                .await
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains("not visible as a local drive"), "{error}");
+            assert!(
+                error.contains("Local drives visible to the service"),
+                "{error}"
+            );
+        }
+
+        let parent = std::env::temp_dir().join(format!("pbsgui-missing-{}", uuid::Uuid::new_v4()));
+        let directory = parent.join("stage");
+        let error = super::windows_setup(
+            &directory.to_string_lossy(),
+            Some(&[]),
+            false,
+            true,
+            Some(&[]),
+        )
+        .await
+        .unwrap_err()
+        .to_string();
+        assert!(
+            error.contains("Parent folder") && error.contains("was not found"),
+            "{error}"
+        );
+        assert!(!parent.exists());
+
+        // Reaching the existing-folder rejection proves an immediate local
+        // drive root passed parent validation. This branch performs no writes.
+        let system_root = std::env::var("SystemRoot")?;
+        let error = super::windows_setup(&system_root, Some(&[]), false, true, Some(&[]))
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("already exists"), "{error}");
+        Ok(())
+    }
+
     #[cfg(windows)]
     #[test]
     fn remote_staging_requires_a_new_local_directory() {
