@@ -233,7 +233,8 @@ function isBrowsable(job) {
 function showView(which) {
   if(which==="notify")which="settings";
   if(which==="relays")which="services";
-  if (["jobs", "browse", "sql", "services", "pbs", "notify", "settings", "reports", "tasks"].includes(which) && location.hash !== `#${which}`) {
+  const onReportPage = which === "reports" && location.hash.startsWith("#reports/");
+  if (["jobs", "browse", "sql", "services", "pbs", "notify", "settings", "reports", "tasks"].includes(which) && !onReportPage && location.hash !== `#${which}`) {
     history.pushState(null, "", `#${which}`);
   }
   el("jobs-view").classList.toggle("hidden", which !== "jobs");
@@ -3051,7 +3052,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   applyDisplay();
   await window.pbsgui.ready;
   el("tab-jobs").onclick = () => showView("jobs");
-  el("tab-reports").onclick=()=>{showView("reports");window.Reports?.load();};
+  el("tab-reports").onclick=()=>{showView("reports");window.Reports?.home();};
   el("tab-browse").onclick = () => {
     showView("browse");
     populateBrowseJobs();
@@ -3176,7 +3177,13 @@ window.addEventListener("DOMContentLoaded", async () => {
   window.ComponentVersions?.refresh();
   loadJobs();
   const restoreView = () => {
-    const view = location.hash.slice(1)==="relays"?"services":location.hash.slice(1);
+    const [route, detail] = location.hash.slice(1).split("/");
+    if (route === "reports") {
+      showView("reports");
+      window.Reports?.route(detail);
+      return;
+    }
+    const view = route === "relays" ? "services" : route;
     const tab = el(`tab-${view}`);
     if (tab) tab.click();
     else showView("jobs");

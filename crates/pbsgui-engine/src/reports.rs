@@ -32,10 +32,18 @@ pub async fn view(
     store: Arc<crate::jobstore::JobStore>,
     days: u16,
     job: Option<String>,
+    selected_outcome: Option<String>,
 ) -> anyhow::Result<Value> {
     ensure!(
         (1..=366).contains(&days),
         "Choose a report range from 1 to 366 days"
+    );
+    ensure!(
+        selected_outcome.as_deref().is_none_or(|result| matches!(
+            result,
+            "success" | "warning" | "failed" | "cancelled" | "paused" | "skipped"
+        )),
+        "Choose a valid backup run outcome"
     );
     ensure!(store.load_error().is_none(), "The job store is unavailable");
     if let Some(id) = &job {
@@ -63,13 +71,23 @@ pub async fn view(
                 Err(error) => errors.push(json!({"job":item.name,"error":format!("{error:#}")})),
             }
         }
-        let mut report = aggregate(records, crate::config::unix_now(), days);
+        let mut report = aggregate(
+            records,
+            crate::config::unix_now(),
+            days,
+            selected_outcome.as_deref(),
+        );
         report["errors"] = errors.into();
         Ok::<_, anyhow::Error>(report)
     })
     .await?
 }
-fn aggregate(records: Vec<(Job, JobRunRecord)>, now: i64, days: u16) -> Value {
+fn aggregate(
+    records: Vec<(Job, JobRunRecord)>,
+    now: i64,
+    days: u16,
+    selected_outcome: Option<&str>,
+) -> Value {
     let from = now.saturating_sub(i64::from(days) * 86400);
     let mut rows = Vec::new();
     let mut counts = BTreeMap::<String, u64>::new();
@@ -80,7 +98,11 @@ fn aggregate(records: Vec<(Job, JobRunRecord)>, now: i64, days: u16) -> Value {
         (0u64, 0u64, 0u64, 0u64, 0u64, 0u128);
     let mut records = records
         .into_iter()
-        .filter(|(_, r)| r.finished >= from && r.finished <= now)
+        .filter(|(_, run)| {
+            run.finished >= from
+                && run.finished <= now
+                && selected_outcome.is_none_or(|selected| outcome(run) == selected)
+        })
         .collect::<Vec<_>>();
     records.sort_by_key(|(_, r)| std::cmp::Reverse(r.finished));
     let truncated = records.len() > 10_000;

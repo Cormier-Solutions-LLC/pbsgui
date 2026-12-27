@@ -1,9 +1,20 @@
 # PBSGui fork release notes
 
-This page covers RC20, the baseline for the previous wiki refresh, through RC44.
+This page covers RC20, the baseline for the previous wiki refresh, through RC45.
 These are prereleases. Use the published release page for installer downloads
 and the full change list. See [Getting started]({{wiki}}/Getting-Started) for
 package selection.
+
+## RC45 · Reports and column filters
+
+- **Reports** has a Settings-style landing page with a **View** button for each of six reports.
+- Each report has a shared toolbar with filters on the left, **Refresh** and **Download CSV** on the right, and **Back to reports** above it.
+- Click a column heading to sort. Its funnel opens a text, choice, date, or numeric filter. Each CSV contains all matching rows in the selected order.
+- The Outcome filter also applies to the totals in Overview and Phase breakdown.
+
+Upgrade the controller to RC45 and open **Reports**. Select **View** on any card. Older history retains its original measurement coverage and storage access still depends on the saved credentials.
+
+[RC45 release]({{repo}}/releases/tag/v0.4.0-cs.rc.45) · [Reports guide]({{wiki}}/Reports-and-Job-Maintenance#reports)
 
 ## RC44 · Relay hosts in SQL Servers and restore
 

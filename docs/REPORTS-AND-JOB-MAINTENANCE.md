@@ -12,7 +12,22 @@ Job History supports outcome and inclusive local-date filters, 10/25/50 rows per
 
 ## Reports
 
-![Reports showing sample backup outcomes, runtimes and sizes](screenshots/rc36-backup-reports.jpg)
+Go to **Reports** and select **View** on a report card. **Back to reports** returns to the list. Each report shares a toolbar with applicable filters on the left, **Refresh** and **Download CSV** on the right, and the update time below.
+
+![Reports landing page with a View button on each report card](screenshots/rc45-reports-landing.jpg)
+
+| Report | Contents |
+| --- | --- |
+| Overview | Outcome, runtime and size totals, daily runs in UTC, and a per-job grid |
+| Phase breakdown | Total measured runtime by backup phase |
+| Run outcomes | Individual backup results, runtimes, sizes and links to logs |
+| Drive and datastore capacity | Sampled controller volumes, SQL volumes and PBS datastores |
+| Retained SQL staging | Staged SQL backup operations and observed file sizes |
+| Staging cleanup | Recorded cleanup results, reclaimed bytes and notes |
+
+![Overview with period, job and outcome filters to the left and report actions to the right](screenshots/rc45-reports-overview.jpg)
+
+Select a column heading to sort and select it again to reverse the order. The funnel on the right of each data column opens its filter. Enter text, select a value, choose a date or inclusive date range, or enter a minimum or maximum for a number. Durations use seconds and sizes use bytes in numeric filters. Filters combine across columns. **Download CSV** exports all matching rows in the current report and sort order, including rows on other grid pages.
 
 Reports summarize outcomes, runtimes, measured phases and committed backup sizes. Failed or cancelled runs can include sizes of databases that actually committed. Older missing measurements remain unknown. Logical bytes, bytes transferred and new stored bytes have different meanings; PBS reuse means new stored bytes are not a snapshot's total physical allocation. Run summaries survive detailed-log cleanup, and deleted jobs retain their signed descriptor and history for reports.
 
