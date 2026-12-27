@@ -11,7 +11,7 @@ function fixture(role="admin",protocol="https:",responses={}){
  const el=id=>{if(!elements.has(id))elements.set(id,new Element());return elements.get(id);};
  const setup={bind:"0.0.0.0",port:8317,listening:true,build:"0.4.0-cs.rc.12 (fixture)",agents:[{name:"db01",host:"DB01",version:"fixture",connected:true,managed:true}]};
  const config={staging_root:"C:\\PBSGuiSqlStaging",sql_services:[{name:"MSSQLSERVER",account:"DOMAIN\\sqlsvc"}],writer_identities:[]};
- const context={setInterval(){},Blob,URL:{createObjectURL:b=>{blobs.push(b);return "blob:private-fixture";},revokeObjectURL(){}},location:{protocol,hostname:"manager"},document:{getElementById:el,createElement:t=>new Element(t),createTextNode:text=>({textContent:text}),body:new Element()},window:{addEventListener:(e,h)=>events[e]=h,confirm:()=>true,pbsgui:{web:true,user:{username:"fixture",role},invoke:async(command,args)=>{calls.push({command,args});return responses[command]?responses[command](args):command==="get_backup_service_setup"?setup:command==="get_backup_service_config"?config:{enrollment:{agent_name:"db01",token:"PRIVATE-FIXTURE-TOKEN"},setup};}}}};
+ const context={setInterval(){},Blob,URL:{createObjectURL:b=>{blobs.push(b);return "blob:private-fixture";},revokeObjectURL(){}},location:{protocol,hostname:"manager"},document:{getElementById:el,createElement:t=>new Element(t),createTextNode:text=>({textContent:text}),body:new Element()},window:{addEventListener:(e,h)=>events[e]=h,confirm:()=>true,pbsgui:{web:true,user:{username:"fixture",role},invoke:async(command,args)=>{calls.push({command,args});return responses[command]?responses[command](args):command==="get_backup_service_setup"?setup:["get_backup_service_config","configure_backup_service"].includes(command)?config:{enrollment:{agent_name:"db01",token:"PRIVATE-FIXTURE-TOKEN"},setup};}}}};
  vm.runInNewContext(fs.readFileSync(require.resolve("../services.js"),"utf8"),context);
  return {context,el,calls,blobs,setup,config,events};
 }
@@ -54,6 +54,7 @@ test("read-only can view service identities while Config saves only selected dis
   await f.el("services-list").children[0].children[1].onclick();
   const check=f.el("service-config-writers").children[0].children[0];check.checked=true;
   assert.equal(check.disabled,role==="read_only");
+  assert.equal(f.el("service-config-root").readOnly,true);
   await f.el("service-config").onsubmit({preventDefault(){}});
   const sent=f.calls.filter(c=>c.command==="configure_backup_service");
   assert.equal(sent.length,role==="config"?1:0);
@@ -120,4 +121,40 @@ test("an admin can delete an offline registration after confirmation",async()=>{
  assert.equal(f.calls.at(-1).command,"remove_backup_service");
  assert.equal(f.calls.at(-1).args.name,"db01");
  assert.match(f.el("services-list").textContent,/No SQL-host services/);
+});
+
+test("an admin can change staging on a supported relay using the originally displayed path",async()=>{
+ const f=fixture("admin","https:",{
+  configure_backup_service:args=>({...f.config,staging_root:args.staging.directory,writer_identities:args.writerIdentities})
+ });
+ f.config.staging_change_capable=true;
+ await f.context.window.BackupServices.load();
+ await f.el("services-list").children[0].children[1].onclick();
+ const directory=f.el("service-config-root");
+ assert.equal(directory.value,f.config.staging_root);
+ assert.equal(directory.readOnly,false);
+ f.el("service-config-writers").children[0].children[0].checked=true;
+ directory.value="D:\\Dedicated staging";
+ await f.el("service-config").onsubmit({preventDefault(){}});
+ const sent=f.calls.at(-1);
+ assert.equal(sent.command,"configure_backup_service");
+ assert.equal(sent.args.staging.expected_directory,f.config.staging_root);
+ assert.equal(sent.args.staging.directory,"D:\\Dedicated staging");
+ assert.equal(directory.value,"D:\\Dedicated staging");
+ assert.match(f.el("services-status").textContent,/Dedicated staging/);
+});
+
+test("an older relay still supports saving writers with its staging path unchanged",async()=>{
+ const f=fixture();
+ await f.context.window.BackupServices.load();
+ await f.el("services-list").children[0].children[1].onclick();
+ const directory=f.el("service-config-root");
+ assert.equal(directory.readOnly,true);
+ f.el("service-config-writers").children[0].children[0].checked=true;
+ directory.value="D:\\Ignored";
+ await f.el("service-config").onsubmit({preventDefault(){}});
+ const sent=f.calls.at(-1);
+ assert.equal(sent.command,"configure_backup_service");
+ assert.equal(sent.args.staging,undefined);
+ assert.equal(directory.value,f.config.staging_root);
 });

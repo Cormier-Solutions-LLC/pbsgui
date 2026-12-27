@@ -1,7 +1,8 @@
-## PBSGui 0.4.0-cs.rc.41
+## PBSGui 0.4.0-cs.rc.42
 
-- Close the relay configuration and staging connections cleanly after sending the reply. This prevents Windows error 10054 from discarding the reply while the relay still appears connected.
+- Admins can set the staging folder for a connected SQL-host relay from **Relay agents > Configure**. The relay creates a new dedicated folder with access for the selected SQL Server service accounts.
+- Existing staging files stay in the previous folder. A folder change waits for controller jobs and transfers to finish and requires pending SQL backups for the affected relay to be resolved.
 
-Upgrade the controller while jobs and transfers are idle, then update the SQL-host relays to RC41. You can install the service-only package locally if the relay update cannot start. Leave enrollment and staging blank during a local upgrade to keep the saved settings. After the relay reconnects, open **Configure** to verify that it responds.
+Upgrade both the controller and the relay service to RC42. Enter a new local folder beneath an existing parent, select the SQL service accounts and save. Older relays continue to support editing writer access at their current path.
 
-[Relay update and recovery guide](https://github.com/Cormier-Solutions-LLC/pbsgui/wiki/Relay-Updates)
+[Configure relay staging](https://github.com/Cormier-Solutions-LLC/pbsgui/wiki/Backup-Services#change-a-relays-staging-folder)

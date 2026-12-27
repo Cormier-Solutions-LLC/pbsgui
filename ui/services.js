@@ -2,7 +2,7 @@
   "use strict";
   const $=id=>document.getElementById(id);
   const invoke=(...args)=>window.pbsgui.invoke(...args);
-  let selected=null, busy=false, download=null, generation=0, session=0, enrolling=false;
+  let selected=null, stagingRoot="", busy=false, download=null, generation=0, session=0, enrolling=false;
   const role=()=>window.pbsgui.user?.role;
   const canEdit=()=>["admin","config"].includes(role());
   const message=text=>$("services-status").textContent=text;
@@ -124,9 +124,20 @@
     const revision=++generation;
     const setup=await invoke("get_backup_service_config",{name});
     if(revision!==generation)return;
+    renderConfig(name,setup);
+  }
+  function renderConfig(name,setup){
     selected=name;
+    stagingRoot=setup.staging_root;
     $("service-config-title").textContent=`SQL-host configuration: ${name}`;
-    $("service-config-root").textContent=setup.staging_root;
+    const directory=$("service-config-root");
+    directory.value=stagingRoot;
+    directory.readOnly=role()!=="admin"||setup.staging_change_capable!==true;
+    $("service-config-root-help").textContent=role()!=="admin"
+      ? "An Admin can change this folder."
+      : directory.readOnly
+        ? "Update this relay to change the staging folder from PBSGui."
+        : "Enter a new folder on a local drive. PBSGui creates it under an existing parent and keeps files in the previous folder.";
     const writers=$("service-config-writers");writers.replaceChildren();
     const seen=new Set();
     for(const service of setup.sql_services){
@@ -168,9 +179,17 @@
       const writerIdentities=Array.from($("service-config-writers").querySelectorAll("input:checked")).map(i=>i.value);
       if(!writerIdentities.length)throw new Error("Select the SQL service identities allowed to write.");
       const name=selected, savingGeneration=generation;
-      await invoke("configure_backup_service",{name,writerIdentities});
+      const args={name,writerIdentities};
+      const input=$("service-config-root");
+      if (role()==="admin"&&!input.readOnly) {
+        const directory=input.value.trim();
+        if (!directory) throw new Error("Enter a staging folder on the SQL host.");
+        if (directory!==stagingRoot) args.staging={expected_directory:stagingRoot,directory};
+      }
+      const setup=await invoke("configure_backup_service",args);
       if(savingGeneration!==generation||selected!==name)return;
-      await open(name);message("Staging configured on the SQL host. Bind its SQL connection to this service, select databases and configure backup jobs in PBSGui.");
+      renderConfig(name,setup);
+      message(`Staging configured on the SQL host at ${setup.staging_root}.`);
     });
   };
   $("service-config-close").onclick=()=>{$("service-config").classList.add("hidden");selected=null;generation++;};

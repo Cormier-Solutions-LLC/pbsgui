@@ -1559,6 +1559,7 @@ async fn backup_services_menu(client: &Client) -> anyhow::Result<()> {
                     .execute(Request::ConfigureBackupService {
                         name,
                         writer_identities,
+                        staging: None,
                     })
                     .await?;
             }

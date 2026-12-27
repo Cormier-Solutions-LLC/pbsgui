@@ -317,7 +317,20 @@ pub async fn handle(request: Request) -> anyhow::Result<Value> {
         Request::ConfigureBackupService {
             name,
             writer_identities,
+            staging,
         } => {
+            let _activity = if staging.is_some() {
+                let guard = crate::updates::ACTIVITY.try_write().map_err(|_| {
+                    anyhow::anyhow!("Wait for active jobs, transfers and updates before changing the staging folder")
+                })?;
+                ensure!(
+                    !crate::updates::installing() && !crate::engine_control::restarting(),
+                    "Application maintenance is in progress; retry after it finishes"
+                );
+                Some(guard)
+            } else {
+                None
+            };
             let name = registered_name(&name)?;
             let connections = crate::connstore::sql_connections().list();
             let bound: Vec<_> = connections
@@ -331,16 +344,18 @@ pub async fn handle(request: Request) -> anyhow::Result<Value> {
                 .map(|c| c.id.as_str())
                 .collect();
             ensure!(
-                !crate::sql::native::pending()?
-                    .iter()
-                    .any(|p| p["connection_id"]
-                        .as_str()
-                        .is_some_and(|id| bound.contains(&id))),
+                !crate::sql::native::has_pending_relay(&name, &bound)?,
                 "Finish or recover pending SQL backups before changing service staging access"
             );
             server::global()
                 .context("Relay listener is not running")?
-                .manage(&name, ManagedAction::Configure { writer_identities })
+                .manage(
+                    &name,
+                    ManagedAction::Configure {
+                        writer_identities,
+                        staging,
+                    },
+                )
                 .await
         }
         _ => anyhow::bail!("Unsupported backup service operation"),

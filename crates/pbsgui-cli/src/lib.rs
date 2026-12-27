@@ -691,6 +691,7 @@ pub async fn run() -> anyhow::Result<()> {
                     .execute(Request::ConfigureBackupService {
                         name,
                         writer_identities,
+                        staging: None,
                     })
                     .await?;
             }

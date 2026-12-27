@@ -44,6 +44,10 @@ then opens a fresh sign-in page with the new version in its cache-busting URL. T
 session is discarded during the readiness check; late old-session responses cannot lock
 a newer login. The installation screen is persisted before sending the install request.
 
+Once both the controller and the relay reach RC42, Admin can change the
+SQL-host staging folder in **Relay agents > Configure**. See
+[Change a relay's staging folder](SERVICE.md#change-a-relays-staging-folder).
+
 ## Push upgrades from the controller
 
 Starting with RC33, open **Relay agents > Push upgrade** to upgrade an existing

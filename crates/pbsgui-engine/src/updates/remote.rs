@@ -632,6 +632,7 @@ async fn deploy(
                         &options.name,
                         crate::relay::proto::ManagedAction::Configure {
                             writer_identities: options.writer_identities.clone(),
+                            staging: None,
                         },
                     )
                     .await?;

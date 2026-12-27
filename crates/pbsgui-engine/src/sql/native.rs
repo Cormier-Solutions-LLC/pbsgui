@@ -152,7 +152,7 @@ fn lock_for(connection: &str, database: &str) -> Arc<tokio::sync::Mutex<()>> {
         .or_default()
         .clone()
 }
-pub fn pending() -> anyhow::Result<Vec<Value>> {
+fn pending_journals() -> anyhow::Result<Vec<Journal>> {
     let mut result = Vec::new();
     if !root().exists() {
         return Ok(result);
@@ -164,12 +164,28 @@ pub fn pending() -> anyhow::Result<Vec<Value>> {
             .is_some_and(|n| n.to_string_lossy().ends_with(".pending.json"))
         {
             if let Some(j) = load::<Journal>(&path)? {
-                result.push(json!({"operation":j.operation,"job_id":j.job_id,"connection_id":j.connection_id,"database":j.database,"source":j.source.server,"kind":j.kind,"staged_file":j.read_file,"completed":j.meta.is_some(),"uploaded":j.uploaded,"bytes":j.bytes,"pbs_server":j.pbs_server}));
+                result.push(j);
             }
         }
     }
     Ok(result)
 }
+pub fn pending() -> anyhow::Result<Vec<Value>> {
+    Ok(pending_journals()?.into_iter().map(|j| {
+        json!({"operation":j.operation,"job_id":j.job_id,"connection_id":j.connection_id,"database":j.database,"source":j.source.server,"kind":j.kind,"staged_file":j.read_file,"completed":j.meta.is_some(),"uploaded":j.uploaded,"bytes":j.bytes,"pbs_server":j.pbs_server})
+    }).collect())
+}
+
+pub(crate) fn has_pending_relay(name: &str, bound_connections: &[&str]) -> anyhow::Result<bool> {
+    Ok(pending_journals()?.iter().any(|journal| {
+        journal
+            .relay_agent
+            .as_ref()
+            .is_some_and(|relay| relay.eq_ignore_ascii_case(name))
+            || bound_connections.contains(&journal.connection_id.as_str())
+    }))
+}
+
 /// Refresh completion evidence only. Upload and cleanup still run through the job.
 pub async fn refresh_pending_metadata(
     connection: &SqlConnection,
