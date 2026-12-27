@@ -12,7 +12,7 @@
     "hold_on": "changes requested, failing CI, ambiguous feedback or rebase conflicts"
   },
   "control_branch": "codex/upstream-series",
-  "status": "waiting_for_upstream_10",
+  "status": "waiting_for_upstream_11",
   "entries": [
     {
       "order": 1,
@@ -53,7 +53,7 @@
       "branch": "codex/upstream-fix-03-config-permissions",
       "head_sha": "04430b98a13a3bf6198cd57de2eabd36163b2905",
       "old_parent_sha": "d28b27099a6e8840dea355cf4e3bc231a1e3e091",
-      "status": "submitted",
+      "status": "merged",
       "body_path": "contributions/prs/03-config-permissions.md",
       "validation": [
         "cargo test --locked -p pbsgui-core config:: -- --test-threads=1",
@@ -66,20 +66,30 @@
       },
       "pr_number": 10,
       "pr_url": "https://github.com/sol1/pbsgui/pull/10",
-      "validation_result": "Configuration error test, isolated startup integration, workspace formatting and strict engine/core Clippy passed after rebasing. Elevated Windows ACL test is pending hosted CI."
+      "validation_result": "Configuration error test, isolated startup integration, workspace formatting and strict engine/core Clippy passed after rebasing. Elevated Windows ACL test is pending hosted CI.",
+      "merge_sha": "0eeb95a4747e8ca3825312ef2326800d5d1727eb",
+      "merged_at": "2026-12-27T03:26:36Z",
+      "hosted_validation": "All four upstream checks passed, including the elevated native Windows configuration ownership and junction test."
     },
     {
       "order": 4,
       "title": "Resolve scheduled backups across non-hour DST gaps",
       "branch": "codex/upstream-fix-04-scheduling",
-      "head_sha": "2147739b3a5244c6c37225b9373eeb2ad4b9c14e",
-      "old_parent_sha": "ee3eb242272885d9d4768234bf0f365340a54a17",
-      "status": "prepared",
+      "head_sha": "553728222bebf4ee0f5e0f91d526073df3062e6f",
+      "old_parent_sha": "4a9eb7ca90a6f928cae2bb2ed9932b7c3081672d",
+      "status": "submitted",
       "body_path": "contributions/prs/04-scheduling.md",
       "validation": [
         "cargo test --locked -p pbsgui-engine scheduler::tests -- --test-threads=1",
         "cargo clippy --locked -p pbsgui-engine -p pbsgui-core --all-targets -- -D warnings"
-      ]
+      ],
+      "rebased_from": {
+        "head_sha": "2147739b3a5244c6c37225b9373eeb2ad4b9c14e",
+        "parent_sha": "ee3eb242272885d9d4768234bf0f365340a54a17"
+      },
+      "pr_number": 11,
+      "pr_url": "https://github.com/sol1/pbsgui/pull/11",
+      "validation_result": "All 12 scheduler tests, workspace formatting and strict engine/core Clippy passed after rebasing and minimizing lockfile changes. Existing dependency edges were retained."
     },
     {
       "order": 5,
@@ -153,7 +163,7 @@
   ],
   "retired_ruleset_id": 30455730,
   "notification_state": {
-    "last_reported_event": "upstream-9-merged-submitted-10"
+    "last_reported_event": "upstream-10-merged-submitted-11"
   },
   "preparation_checks": [
     {
@@ -168,6 +178,16 @@
         "run_id": 51684443723,
         "reason": "Release validator rejected the headless CI suffix; CI also staged the retired two-file layout. Fixed by explicit CI validation and the restored seven-file build."
       }
+    }
+  ],
+  "maintainer_notes": [
+    {
+      "pr_number": 10,
+      "source_url": "https://github.com/sol1/pbsgui/pull/10",
+      "author": "davekempe",
+      "kind": "non_blocking_followup",
+      "summary": "Improve refused Windows service startup diagnostics by recording the reason in the Windows event log or a protected file. The maintainer plans a LocalSystem upgrade/startup check during the Windows release pass.",
+      "status": "not_queued"
     }
   ]
 }
