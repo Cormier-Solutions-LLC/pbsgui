@@ -34,6 +34,11 @@ blocking the session, upgrade the controller and run the RC40 service-only
 installer locally on the affected SQL host. Leave enrollment and staging blank
 to retain their saved values.
 
+If a connected RC40 or older relay reports Windows error 10054 when you open
+**Configure** after refreshing status, update the SQL host to RC41 or newer.
+RC41 closes the relay connection cleanly after sending the response. Verify
+that **Configure** opens after the updated relay reconnects.
+
 After a controller update, the browser waits for the target version and engine readiness,
 then opens a fresh sign-in page with the new version in its cache-busting URL. The previous
 session is discarded during the readiness check; late old-session responses cannot lock

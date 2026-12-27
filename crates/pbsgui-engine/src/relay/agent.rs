@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::Context;
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::mpsc;
 use tokio_rustls::rustls::pki_types::ServerName;
@@ -334,6 +335,7 @@ async fn connect_and_serve(
                                 )
                                 .await;
                             }
+                            finish_send(&mut stream).await;
                             result
                         };
                         let result = tokio::select! {r=task=>r,_=cancellation.cancelled()=>Err(anyhow::anyhow!("Native file transfer cancelled; staged file retained"))};
@@ -388,6 +390,7 @@ async fn connect_and_serve(
                                 )
                                 .await;
                             }
+                            finish_send(&mut stream).await;
                             result
                         };
                         let result = tokio::select! {r=work=>r,_=cancellation.cancelled()=>Err(anyhow::anyhow!("Service configuration cancelled"))};
@@ -480,6 +483,18 @@ fn spawn_session(
     });
 }
 
+/// Send TLS close_notify and consume any unread records before dropping the
+/// socket. Send-only sessions can otherwise reset the TCP connection with
+/// post-handshake bytes in the receive buffer, discarding the final reply.
+async fn finish_send(stream: &mut (impl AsyncRead + AsyncWrite + Unpin)) {
+    let close = async {
+        let _ = stream.shutdown().await;
+        let mut sink = [0u8; 1024];
+        while matches!(stream.read(&mut sink).await, Ok(n) if n > 0) {}
+    };
+    let _ = tokio::time::timeout(Duration::from_secs(10), close).await;
+}
+
 /// One backup device session: dial the data connection, bind it with Hello,
 /// bridge the device runner's buffers into data frames, and close with the
 /// End verdict. Returns the device loop's byte count.
@@ -510,7 +525,7 @@ async fn run_backup_session(
         .context("creating the VDI device set")?;
 
     let stream = dial(cfg).await.context("dialing the data connection")?;
-    let (mut rd, mut wr) = tokio::io::split(stream);
+    let (rd, mut wr) = tokio::io::split(stream);
     write_control(
         &mut wr,
         &ControlMsg::Hello {
@@ -550,15 +565,7 @@ async fn run_backup_session(
     )
     .await;
 
-    // Orderly teardown: this side never reads during the session, so unread
-    // bytes (rustls post-handshake session tickets) sit in the receive buffer,
-    // and dropping the socket now would RST it, discarding the in-flight End
-    // frame. Shut down our write half and drain until the proxy closes.
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let _ = wr.shutdown().await;
-    let mut sink = [0u8; 1024];
-    let drain = async { while matches!(rd.read(&mut sink).await, Ok(n) if n > 0) {} };
-    let _ = tokio::time::timeout(Duration::from_secs(10), drain).await;
+    finish_send(&mut rd.unsplit(wr)).await;
 
     if let Some(e) = send_error {
         return Err(anyhow::Error::new(e).context("sending backup data to the proxy"));
@@ -649,4 +656,48 @@ fn hostname() -> String {
     std::env::var("COMPUTERNAME")
         .or_else(|_| std::env::var("HOSTNAME"))
         .unwrap_or_else(|_| "unknown".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn send_only_reply_closes_after_delivering_its_terminal_frame() -> anyhow::Result<()> {
+        let directory = tempfile::tempdir()?;
+        let tls = super::super::tls::server_tls(directory.path())?;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+        let config = AgentConfig {
+            proxy_addr: listener.local_addr()?.to_string(),
+            proxy_fingerprint: tls.fingerprint,
+            agent_name: "test-relay".into(),
+            token: "test-token".into(),
+        };
+        let end = ControlMsg::End {
+            ok: true,
+            error: None,
+        };
+        let proxy = async {
+            let (tcp, _) = listener.accept().await?;
+            let mut stream = tls.acceptor.accept(tcp).await?;
+            assert_eq!(
+                read_frame(&mut stream).await?,
+                Some(Frame::Control(end.clone()))
+            );
+            assert_eq!(read_frame(&mut stream).await?, None);
+            stream.shutdown().await?;
+            Ok::<_, anyhow::Error>(())
+        };
+        let agent = async {
+            let mut stream = dial(&config).await?;
+            write_control(&mut stream, &end).await?;
+            finish_send(&mut stream).await;
+            Ok::<_, anyhow::Error>(())
+        };
+        tokio::time::timeout(Duration::from_secs(5), async {
+            tokio::try_join!(proxy, agent)
+        })
+        .await??;
+        Ok(())
+    }
 }

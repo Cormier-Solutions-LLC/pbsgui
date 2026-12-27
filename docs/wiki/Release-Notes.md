@@ -1,9 +1,22 @@
 # PBSGui fork release notes
 
-This page covers RC20, the baseline for the previous wiki refresh, through RC40.
+This page covers RC20, the baseline for the previous wiki refresh, through RC41.
 These are prereleases. Use the published release page for installer downloads
 and the full change list. See [Getting started]({{wiki}}/Getting-Started) for
 package selection.
+
+## RC41 · Relay configuration replies
+
+- Close the relay configuration and staging connections cleanly after sending
+  the reply. This prevents Windows error 10054 from discarding the reply while
+  the relay still appears connected.
+
+Upgrade the controller and bring the SQL-host relays to RC41 while jobs and
+transfers are idle. If the relay update cannot start, run the service-only
+installer locally with enrollment and staging blank. After reconnection, open
+**Configure** to verify that the SQL host responds.
+
+[RC41 release]({{repo}}/releases/tag/v0.4.0-cs.rc.41) · [Relay updates]({{wiki}}/Relay-Updates)
 
 ## RC40 · Relay update completion
 
