@@ -4,8 +4,10 @@ This running file records optional maintainer feedback and remaining qualificati
 work. An entry is an option, not an automatically scheduled change. Keep resolved
 entries here so the decision and evidence remain available.
 
-Current work: [upstream PR #12](https://github.com/sol1/pbsgui/pull/12) was approved
-and merged by the maintainer, with all four checks passing. UPD-02 is next.
+Current work: UPD-02 is [draft upstream PR #13](https://github.com/sol1/pbsgui/pull/13).
+Its predecessor #12 was merged by the maintainer with all checks passing. Local
+validation passed for #13; hosted checks are running. UPD-03 remains gated on
+maintainer merge of #13 with passing checks.
 The active monitor checks every 30 minutes, keeps one upstream PR open, records
 non-blocking notes here, and pauses on blockers for the user's review. It never
 merges PRs. Service-start logging remains deferred.
@@ -109,6 +111,15 @@ unchanged audit. In an isolated Windows test environment, qualify an elevated IP
 run and the actual desktop dialog's focus, Escape/Close and system-browser link.
 No live PBS/SQL or elevated configuration fixtures were run locally. The merged
 feature does not establish production deployment qualification.
+
+UPD-02 is [draft upstream PR #13](https://github.com/sol1/pbsgui/pull/13), commit
+`8ac9c00`. All 10 update/preference tests, 3 IPC library tests, 7 Node fixtures,
+workspace tests excluding administrator-only IPC integration, formatting and strict
+workspace lint passed locally. The final socket fixture also passed strict IPC
+lint. Hosted CI is running. Extend the native smoke pass to saved/unsaved channel
+choices, reopening during a request and browser handoff to both repositories.
+The known elevated Windows socket limitation remains separate from these passing
+local fixture tests. No new maintainer feedback is present at submission.
 
 ## FM-007: Update-check egress documentation
 

@@ -9,14 +9,14 @@ automatically. The original author can review or decline each change independent
 | 2 | [Precise file change detection](https://github.com/sol1/pbsgui/pull/9) | Merged by the maintainer |
 | 3 | [Configuration permissions and fail-closed startup](https://github.com/sol1/pbsgui/pull/10) | Merged by the maintainer |
 | 4 | [Scheduling across clock changes](https://github.com/sol1/pbsgui/pull/11) | Merged by the maintainer |
-| 5 | [Original/CS release channels and desktop packaging](https://github.com/Cormier-Solutions-LLC/pbsgui/tree/codex/release-channels-original-installers) | Prepared on the fork; upstream updater prerequisites needed |
+| Reference | [Original/CS release channels and desktop packaging](https://github.com/Cormier-Solutions-LLC/pbsgui/tree/codex/release-channels-original-installers) | Retained fork source; upstream channel behavior adapted separately in #13 |
 
 The four maintenance contributions (#8-#11) and UPD-01 (#12) were merged by the
 maintainer. Submission monitoring resumed with the selected updater sequence.
 The [restructured feature sequence](NEXT-UPSTREAM-FEATURES.md) describes focused
 updater contributions. [Future maintenance options](FUTURE-MAINTENANCE.md) records
 optional feedback and qualification work; service-start logging is deferred by
-the user. UPD-02 is being prepared; full fork feature parity remains future work.
+the user. UPD-02 is draft upstream #13; full fork feature parity remains future work.
 
 [queue.json](../contributions/queue.json) records exact source tips, old parent
 tips, focused validation commands and contribution boundaries. The PR descriptions
@@ -55,8 +55,11 @@ The larger feature inventory is reference material, not a bulk submission plan.
 ## Sequential feature submissions
 
 The maintainer approved and merged [upstream PR #12](https://github.com/sol1/pbsgui/pull/12)
-with all four checks passing. UPD-02 is next. Review notes are preserved as
-FM-007 through FM-010; native qualification remains FM-006.
+with all four checks passing. UPD-02 is now
+[draft upstream PR #13](https://github.com/sol1/pbsgui/pull/13), with passing local
+checks and hosted CI running. Only this one upstream contribution is open.
+Review notes are preserved as FM-007 through FM-010; native qualification remains
+FM-006. UPD-03 waits for the maintainer to merge #13 with passing checks.
 
 The active monitor checks every 30 minutes and submits one draft upstream PR at
 a time after the predecessor has been merged and focused validation passes.

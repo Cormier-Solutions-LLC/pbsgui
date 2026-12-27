@@ -15,7 +15,7 @@
     ]
   },
   "control_branch": "codex/upstream-series",
-  "status": "preparing_upd02",
+  "status": "awaiting_upstream_review",
   "entries": [
     {
       "order": 1,
@@ -111,8 +111,8 @@
       "branch": "codex/release-channels-original-installers",
       "head_sha": "6e9f1336524b3eb4f614848e6e1e8ade1e0912b9",
       "old_parent_sha": "b970e416b328195b82b2e62cc0346fcb691e6ee0",
-      "status": "blocked_upstream_prerequisites",
-      "reason": "Requires an updater adapter for the existing upstream desktop/engine. The fork configuration/recovery/UI integration must be adapted before a focused upstream channel PR.",
+      "status": "retained_fork_source",
+      "reason": "The channel-selection behavior is adapted independently in upstream draft #13. Retain this unmerged fork source for FM-005 reconciliation; its publishing/installer changes are not part of the upstream PR.",
       "upstream_exclusions": [
         ".github/workflows/release-cs.yml",
         ".github/FORK-RELEASE.md",
@@ -177,7 +177,7 @@
   ],
   "retired_ruleset_id": 30455730,
   "notification_state": {
-    "last_reported_event": "upstream-12-merged-monitor-enabled"
+    "last_reported_event": "upstream-13-draft-submitted"
   },
   "preparation_checks": [
     {
@@ -283,7 +283,7 @@
   "verified_upstream_sha": "a308fabbe070eccd1a1b816d6223508941ed245d",
   "future_maintenance_path": "docs/FUTURE-MAINTENANCE.md",
   "tracking_guide_path": "contributions/README.md",
-  "current_work_scope": "Adapt UPD-02 release channel selection to upstream desktop/engine. No upstream PR is open; UPD-01 is merged with passing checks.",
+  "current_work_scope": "UPD-02 submitted as upstream draft PR #13; no next contribution until maintainer merge with passing checks. Monitor remains active; no merges performed.",
   "planning_status": "restructured_for_small_feature_prs",
   "plan_revised_at": "2026-12-27T06:44:28+00:00",
   "maintenance_decisions": [
@@ -369,12 +369,47 @@
       "depends_on": [
         "UPD-01"
       ],
-      "status": "preparing",
+      "status": "draft_submitted",
       "source_branch": "codex/release-channels-original-installers",
       "scope": "Adapt source selection to accepted upstream desktop/engine IPC; preserve upstream installer/release defaults and retain CS fork work independently.",
       "branch": "codex/upstream-upd02-release-channels",
       "old_parent_sha": "a308fabbe070eccd1a1b816d6223508941ed245d",
-      "preparation_started_at": "2026-12-27T21:27:46.733615+00:00"
+      "preparation_started_at": "2026-12-27T21:27:46.733615+00:00",
+      "pr_number": 13,
+      "pr_url": "https://github.com/sol1/pbsgui/pull/13",
+      "head_sha": "8ac9c00dc3c4405c6823ed401659daead6408170",
+      "submitted_at": "2026-12-27T21:33:31Z",
+      "body_path": "contributions/prs/upd02-release-channels.md",
+      "validation": [
+        "cargo fmt --all -- --check",
+        "cargo test --locked -p pbsgui-engine updates:: -- --test-threads=1",
+        "cargo test --locked -p pbsgui-ipc --lib",
+        "cargo clippy --locked --workspace --all-targets -- -D warnings",
+        "cargo test --locked --workspace --exclude pbsgui-ipc",
+        "cargo clippy --locked -p pbsgui-ipc --all-targets -- -D warnings",
+        "node --test ui/tests/updates.test.cjs"
+      ],
+      "validation_result": "All listed local checks passed on Windows: 10 update/preference tests, 3 IPC library tests, 7 Node dialog tests, whole-workspace strict Clippy and workspace tests excluding administrator-only IPC socket integration. No new dependencies or lockfile changes.",
+      "hosted_checks": [
+        {
+          "name": "Lint, test, build (Linux)",
+          "state": "IN_PROGRESS",
+          "link": "https://github.com/sol1/pbsgui/actions/runs/52174778450/job/161338068090"
+        },
+        {
+          "name": "Build app + installer (Windows)",
+          "state": "IN_PROGRESS",
+          "link": "https://github.com/sol1/pbsgui/actions/runs/52174778450/job/161338067603"
+        }
+      ],
+      "hosted_checks_observed_at": "2026-12-27T21:34:51.259694+00:00",
+      "local_limitations": [
+        "Native dialog focus/Escape/Close, multi-source browser handoff and elevated Windows socket integration remain qualification items under FM-006. Existing SYSTEM/Administrators pipe permissions were preserved.",
+        "The source-aware real-socket regression compiles; hosted Linux CI is running. Live PBS/SQL, installer execution and cross-channel deployment/downgrade scenarios were not run."
+      ],
+      "maintenance_option_ids": [
+        "FM-006"
+      ]
     }
   ],
   "monitoring": {
@@ -387,6 +422,7 @@
       "pull/12/review/6519910993"
     ],
     "pause_on_blocker": true,
-    "resume_requires_user": true
+    "resume_requires_user": true,
+    "last_check_at": "2026-12-27T21:34:51.259694+00:00"
   }
 }

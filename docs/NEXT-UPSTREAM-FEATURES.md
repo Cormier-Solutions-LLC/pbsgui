@@ -70,8 +70,13 @@ it. Fork CI results alone do not establish compatibility with upstream.
 
 UPD-01 was approved and merged by the maintainer as
 [upstream PR #12](https://github.com/sol1/pbsgui/pull/12), merge commit `1bd5729`,
-with all four hosted checks passing. UPD-02 is next and must be adapted to current
-upstream main, including the maintainer's new proxy/egress documentation.
+with all four hosted checks passing. UPD-02 is submitted as
+[draft upstream PR #13](https://github.com/sol1/pbsgui/pull/13), based on `a308fab`
+and preserving the maintainer's proxy/egress documentation. Its local formatting,
+strict workspace lint, update/preference tests, IPC library tests, workspace tests
+excluding administrator-only socket integration, and seven Node fixtures passed.
+Hosted checks are running; native qualification remains FM-006. UPD-03 waits for
+the maintainer to merge #13 with passing checks.
 Non-blocking review notes are FM-007 through FM-010 in the maintenance file.
 
 The active monitor checks every 30 minutes. Submit one small draft at a time,
