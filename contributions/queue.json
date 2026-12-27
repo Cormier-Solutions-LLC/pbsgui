@@ -12,7 +12,7 @@
     "hold_on": "changes requested, failing CI, ambiguous feedback or rebase conflicts"
   },
   "control_branch": "codex/upstream-series",
-  "status": "waiting_for_upstream_8",
+  "status": "waiting_for_upstream_9",
   "entries": [
     {
       "order": 1,
@@ -20,21 +20,30 @@
       "branch": "codex/upstream-01-winauth-rng",
       "head_sha": "6fbb6c4b2da1e1e7bc4916ea19c473b0addc448c",
       "old_parent_sha": "4f53e24d7425a3bd55f02ab66fe3ee9a49d2838e",
-      "status": "submitted",
+      "status": "merged",
       "pr_number": 8,
-      "pr_url": "https://github.com/sol1/pbsgui/pull/8"
+      "pr_url": "https://github.com/sol1/pbsgui/pull/8",
+      "merge_sha": "ffb19269bf6b91c3a50e33be9026bacd1fee6da0",
+      "merged_at": "2026-12-26T23:29:37Z"
     },
     {
       "order": 2,
       "title": "Detect rapid same-size changes before skipping backups",
       "branch": "codex/upstream-fix-02-file-changes",
-      "head_sha": "96a68f8ee21fb3226e6cd77e8c06ec937d577359",
-      "old_parent_sha": "6fbb6c4b2da1e1e7bc4916ea19c473b0addc448c",
-      "status": "prepared",
+      "head_sha": "086f5f616b1099fe2adefe5481bd591651dd9576",
+      "old_parent_sha": "ffb19269bf6b91c3a50e33be9026bacd1fee6da0",
+      "status": "submitted",
       "body_path": "contributions/prs/02-file-changes.md",
       "validation": [
         "cargo test --locked -p pbsgui-engine changedet::tests -- --test-threads=1"
-      ]
+      ],
+      "rebased_from": {
+        "head_sha": "96a68f8ee21fb3226e6cd77e8c06ec937d577359",
+        "parent_sha": "6fbb6c4b2da1e1e7bc4916ea19c473b0addc448c"
+      },
+      "pr_number": 9,
+      "pr_url": "https://github.com/sol1/pbsgui/pull/9",
+      "validation_result": "Three focused file-change tests and workspace formatting passed on Windows after rebasing."
     },
     {
       "order": 3,
@@ -135,7 +144,7 @@
   ],
   "retired_ruleset_id": 30455730,
   "notification_state": {
-    "last_reported_event": "channels-ci-51692540603-success"
+    "last_reported_event": "upstream-8-merged-submitted-9"
   },
   "preparation_checks": [
     {
