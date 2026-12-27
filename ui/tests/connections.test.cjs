@@ -139,3 +139,24 @@ test("adding a connection from a relay preselects the relay explicitly", () => {
   app.el("sqlc-server").value = "DB02";
   assert.equal(app.context.gatherSqlConnForm().connection.relay_agent, null);
 });
+
+test("an excessive-credentials result for a changed SQL login cannot add the setup step", async () => {
+  let finishCheck;
+  const app = page(async name => name === "check_sql" ? new Promise(resolve => { finishCheck = resolve; }) : undefined);
+  const results = [];
+  app.context.window.SqlConnectionWizard = {
+    reset() {}, connectionTesting() {}, connectionChecks(checks) { results.push(checks); }
+  };
+  app.context.openSqlConnForm(null, { server: "SQLHOST" });
+  app.el("sqlc-auth").value = "sql_login";
+  app.el("sqlc-user").value = "fixture-admin";
+  app.el("sqlc-pass").value = "fixture-password";
+  const first = app.context.testSqlConnForm();
+  app.el("sqlc-user").value = "fixture-backup";
+  app.context.invalidateSqlConnCheck();
+  finishCheck([{ name: "Excessive SQL privileges", status: "warn" }]);
+  await first;
+  assert.equal(results.length, 1);
+  assert.equal(results[0].length, 0);
+  assert.equal(app.el("sqlc-checks").innerHTML, "");
+});

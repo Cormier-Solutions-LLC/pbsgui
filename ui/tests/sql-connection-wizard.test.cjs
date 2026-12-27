@@ -16,17 +16,44 @@ test('VDI defaults to three steps and skips staging credentials and retain value
  const p=page();p.next();p.next();assert.equal(p.step(),2);assert.equal(p.el('sqlc-save').disabled,false);
  p.back();assert.equal(p.step(),1);p.back();assert.equal(p.step(),0);assert.equal(p.el('sqlc-server').value,'DB01');
 });
-test('Backup Options inserts Staging before credentials and validates its paths only when leaving Staging',()=>{
+test('Backup Options inserts Staging before replica settings and validates its paths when leaving Staging',()=>{
  const p=page();p.next();assert.equal(p.el('sqlw-progress').children[1].textContent,'2. Backup Options');
  p.el('sqln-vdi').checked=false;p.el('sqln-enabled').checked=true;p.wizard.optionsChanged();
- assert.deepEqual(p.el('sqlw-progress').children.map(b=>b.textContent),['1. Connection','2. Backup Options','3. Staging','4. Credentials & replicas','5. Review & save']);
+ assert.deepEqual(p.el('sqlw-progress').children.map(b=>b.textContent),['1. Connection','2. Backup Options','3. Staging','4. Replicas & readiness','5. Review & save']);
  assert.equal(p.el('sqln-fields').classList.contains('hidden'),true);
  p.next();assert.equal(p.step(),2);assert.equal(p.el('sqlw-staging').classList.contains('hidden'),false);
  p.next();assert.equal(p.step(),2);assert.match(p.el('sqlw-error').textContent,/staging paths/);
- p.el('sqln-sqlpath').value='\\DB01\Backups$';p.el('sqln-readpath').value='D:\Backups';p.next();assert.equal(p.step(),3);assert.equal(p.el('sqln-credentials').open,true);
+ p.el('sqln-sqlpath').value='\\DB01\Backups$';p.el('sqln-readpath').value='D:\Backups';p.next();assert.equal(p.step(),3);assert.equal(p.el('sqlw-replicas').classList.contains('hidden'),false);
  p.next();assert.equal(p.step(),4);assert.equal(p.el('sqlc-save').disabled,true);assert.match(p.el('sqlw-error').textContent,/at least one backup database/);
  p.back();p.el('sqln-databases').value='Orders';p.next();assert.equal(p.el('sqlc-save').disabled,false);
  assert.ok(p.el('sqlw-summary').children.some(node=>node.textContent==='Orders'));
+});
+
+test('excessive privileges insert Credential Setup directly after Connection before choosing a backup method',()=>{
+ const p=page();
+ p.wizard.connectionTesting(true);p.next();assert.equal(p.step(),0);assert.equal(p.el('sqlw-next').disabled,true);
+ p.wizard.connectionChecks([{name:'Excessive SQL privileges',status:'warn'}]);
+ p.wizard.connectionTesting(false);
+ assert.deepEqual(p.el('sqlw-progress').children.map(b=>b.textContent),['1. Connection','2. Credential Setup','3. Backup Options','4. Review & save']);
+ p.next();assert.equal(p.el('sqlw-credential-setup').classList.contains('hidden'),false);
+ assert.equal(p.el('sqln-fields').classList.contains('hidden'),true);
+ p.el('sqln-databases').value='Orders';p.next();assert.equal(p.step(),2);
+ p.el('sqln-enabled').checked=true;p.wizard.optionsChanged();p.next();
+ assert.equal(p.step(),3);assert.equal(p.el('sqlw-staging-scope').classList.contains('hidden'),true);
+ assert.equal(p.el('sqln-databases').value,'Orders');
+ p.back();p.back();p.back();
+ p.wizard.connectionChecks([{name:'Runtime SQL privileges',status:'ok'}]);
+ assert.equal(p.el('sqlw-progress').children[1].textContent,'2. Backup Options');
+});
+
+test('VIEW SERVER STATE alone leaves the extra step off while manual setup stays available',()=>{
+ const p=page();
+ p.wizard.connectionChecks([{name:'Runtime SQL privileges',status:'ok',detail:'VIEW SERVER STATE granted'}]);
+ assert.equal(p.el('sqlw-progress').children[1].textContent,'2. Backup Options');
+ p.el('sqlw-setup-credentials').onclick();
+ assert.equal(p.el('sqlw-progress').children[p.step()].textContent,'2. Credential Setup');
+ p.wizard.reset();
+ assert.equal(p.el('sqlw-progress').children[1].textContent,'2. Backup Options');
 });
 
 test('VDI fallback adds Staging, preserves values across toggles and invalidates downstream progress',()=>{

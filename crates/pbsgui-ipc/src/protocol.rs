@@ -589,6 +589,8 @@ pub struct SqlProvisionPlan {
     pub windows_integrated: bool,
     pub databases: Vec<String>,
     pub log_backups: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub view_server_state: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -15,6 +15,9 @@ Assert ($script.Contains('DENY SELECT,INSERT,UPDATE,DELETE,EXECUTE')) 'Runtime t
 Assert (-not $script.Contains('ADD SERVER ROLE') -and -not $script.Contains('ALTER SERVER ROLE')) 'Runtime account received a server role.'
 Assert ($script.Contains('GRANT VIEW SERVER STATE TO [PBSGui_Backup_Metadata_v12_Login]')) 'Metadata signing principal lacks its bounded module capability.'
 Assert (-not $script.Contains('GRANT VIEW SERVER STATE TO [backup''login]')) 'Runtime account received broad server-state rights.'
+$serverState=& $generator -Databases @('Orders') -LoginName 'report]backup' -ViewServerState -MetadataDirectory $metadata
+Assert ($serverState.Contains('GRANT VIEW SERVER STATE TO [report]]backup];')) 'Opt-in server-state grant missing.'
+Assert (-not $serverState.Contains('ALTER SERVER ROLE')) 'Opt-in server-state grant changed server role membership.'
 Assert ($script.Contains('bs.name=@operation') -and $script.Contains('mf.physical_device_name=@device')) 'Exact backup-history correlation missing.'
 $windows=& $generator -Databases @('Orders') -WindowsAccount 'DOMAINBackup' -MetadataDirectory $metadata
 Assert ($windows.Contains('CREATE LOGIN [DOMAINBackup] FROM WINDOWS;')) 'Existing Windows mapping missing.'

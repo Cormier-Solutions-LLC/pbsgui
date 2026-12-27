@@ -55,6 +55,10 @@ pub fn targets(plan: &SqlProvisionPlan) -> Vec<SqlReplica> {
 fn validate(plan: &SqlProvisionPlan) -> anyhow::Result<()> {
     ensure!(plan.databases.len() <= 256, "Select one or more databases");
     ensure!(
+        !plan.repair_metadata || !plan.view_server_state,
+        "VIEW SERVER STATE can be granted only during backup login creation"
+    );
+    ensure!(
         plan.login_name.encode_utf16().count() <= 128
             && !plan.login_name.trim().is_empty()
             && !plan.login_name.chars().any(char::is_control),
@@ -69,21 +73,13 @@ fn validate(plan: &SqlProvisionPlan) -> anyhow::Result<()> {
             "Invalid backup database"
         );
     }
-    if plan.repair_metadata {
-        ensure!(targets(plan).len() <= 32, "Too many replica targets");
-        return Ok(());
-    }
-    let stage = plan
-        .connection
-        .staging
-        .as_ref()
-        .context("Configure SQL staging and its local/shared read path before provisioning")?;
-    ensure!(
-        !stage.sql_path.is_empty() && !stage.read_path.is_empty(),
-        "Both SQL-visible staging and engine-readable staging paths are required"
-    );
     ensure!(targets(plan).len() <= 32, "Too many replica targets");
     Ok(())
+}
+fn has_staging_paths(plan: &SqlProvisionPlan) -> bool {
+    plan.connection.staging.as_ref().is_some_and(|stage| {
+        !stage.sql_path.trim().is_empty() && !stage.read_path.trim().is_empty()
+    })
 }
 async fn login(
     target: &SqlReplica,
@@ -214,7 +210,7 @@ async fn preview_inner(
         })
         .cloned()
         .collect();
-    let allowed = views.iter().all(|v| {
+    let credentials_ready = views.iter().all(|v| {
         v["can_provision"] == true
             && (plan.repair_metadata
                 || (v["login_exists"] == false
@@ -228,8 +224,9 @@ async fn preview_inner(
     }) && missing.is_empty()
         && (plan.repair_metadata || databases_without_writable_primary.is_empty())
         && (plan.repair_metadata || !plan.databases.is_empty());
+    let can_apply = credentials_ready && (plan.repair_metadata || has_staging_paths(plan));
     Ok(
-        json!({"available_databases":available,"staging_commands":plan.connection.staging.as_ref().map(super::native::setup_commands).unwrap_or_default(),"engine_host":std::env::var("COMPUTERNAME").unwrap_or_default(),"identity":views.first().and_then(|v|v.get("identity")),"targets":views,"discovered_replicas":discovered,"unreviewed_replicas":missing,"databases_without_writable_primary":databases_without_writable_primary,"can_apply":allowed,"preview_token":token,"login_name":plan.windows_account.as_deref().unwrap_or(&plan.login_name),"databases":plan.databases,"log_backups":plan.log_backups,"sql_preview":grant_preview(plan),"instructions":"Review all discovered replica ports and certificates, then preview again. CONTROL SERVER is required on each instance; selected-database CONTROL is required only on writable primaries. AG secondaries receive database users and grants through replication. Every selected database needs an approved writable primary. Existing logins are never overwritten/adopted. Windows-only instances require an existing dedicated Windows identity or manual setup; mixed mode is never changed."}),
+        json!({"available_databases":available,"staging_commands":plan.connection.staging.as_ref().filter(|_|has_staging_paths(plan)).map(super::native::setup_commands).unwrap_or_default(),"engine_host":std::env::var("COMPUTERNAME").unwrap_or_default(),"identity":views.first().and_then(|v|v.get("identity")),"targets":views,"discovered_replicas":discovered,"unreviewed_replicas":missing,"databases_without_writable_primary":databases_without_writable_primary,"credentials_ready":credentials_ready,"can_apply":can_apply,"preview_token":token,"login_name":plan.windows_account.as_deref().unwrap_or(&plan.login_name),"databases":plan.databases,"log_backups":plan.log_backups,"sql_preview":grant_preview(plan),"instructions":"Review all discovered replica ports and certificates, then preview again. CONTROL SERVER is required on each instance; selected-database CONTROL is required only on writable primaries. AG secondaries receive database users and grants through replication. Every selected database needs an approved writable primary. Existing logins are never overwritten/adopted. Windows-only instances require an existing dedicated Windows identity or manual setup; mixed mode is never changed."}),
     )
 }
 pub fn grant_preview(plan: &SqlProvisionPlan) -> String {
@@ -238,7 +235,11 @@ pub fn grant_preview(plan: &SqlProvisionPlan) -> String {
     }
     let login = plan.windows_account.as_deref().unwrap_or(&plan.login_name);
     let mut out=match &plan.windows_account{Some(_)=>format!("CREATE LOGIN {} FROM WINDOWS;\n",ident(login)),None=>format!("CREATE LOGIN {} WITH PASSWORD = N'<generated securely at apply>', SID = <same generated SID on all replicas>, CHECK_POLICY = ON, CHECK_EXPIRATION = OFF;\n",ident(login))};
-    out.push_str("-- Install immutable certificate-signed master metadata procedures; grant runtime EXECUTE only.\n-- The metadata certificate principal receives bounded metadata-read rights; the runtime login receives no server-state grants.\n");
+    out.push_str("-- Install immutable certificate-signed master metadata procedures and grant runtime EXECUTE on them.\n");
+    if let Some(grant) = view_server_state_grant(plan, login) {
+        out.push_str(&grant);
+        out.push('\n');
+    }
     for db in &plan.databases {
         if db.eq_ignore_ascii_case("master") {
             out.push_str(&format!("USE master; GRANT CONNECT,BACKUP DATABASE{} TO {}; -- Retain bounded helper EXECUTE rights.\n",if plan.log_backups{",BACKUP LOG"}else{""},ident(login)));
@@ -247,6 +248,10 @@ pub fn grant_preview(plan: &SqlProvisionPlan) -> String {
         out.push_str(&format!("-- Run database grants only on its writable primary; AG replication carries the user/SID.\nUSE {};\nCREATE USER {} FOR LOGIN {};\nGRANT CONNECT, BACKUP DATABASE{} TO {};\nDENY SELECT, INSERT, UPDATE, DELETE, EXECUTE TO {};\n",ident(db),ident(login),ident(login),if plan.log_backups{", BACKUP LOG"}else{""},ident(login),ident(login)));
     }
     out
+}
+fn view_server_state_grant(plan: &SqlProvisionPlan, login: &str) -> Option<String> {
+    plan.view_server_state
+        .then(|| format!("GRANT VIEW SERVER STATE TO {};", ident(login)))
 }
 async fn install_metadata(client: &mut SqlClient) -> anyhow::Result<()> {
     let password = generated_password();
@@ -336,6 +341,7 @@ fn saved_repair_plan(connection: SqlConnection) -> SqlProvisionPlan {
         windows_integrated: false,
         databases: vec![],
         log_backups: false,
+        view_server_state: false,
     }
 }
 pub async fn repair_metadata(
@@ -379,6 +385,10 @@ pub async fn apply(
         confirmed,
         "Preview and explicitly confirm the credential changes before applying"
     );
+    ensure!(
+        has_staging_paths(plan),
+        "Both SQL-visible staging and engine-readable staging paths are required"
+    );
     let view = preview(plan, creds, invoker).await?;
     ensure!(
         view["preview_token"].as_str() == Some(token),
@@ -409,6 +419,7 @@ pub async fn apply(
    let create=match &plan.windows_account{Some(_)=>format!("CREATE LOGIN {} FROM WINDOWS;",ident(login_name)),None=>format!("CREATE LOGIN {} WITH PASSWORD={},SID={sid},CHECK_POLICY=ON,CHECK_EXPIRATION=OFF;",ident(login_name),literal(password.as_deref().unwrap_or_default()))};
    // Each instance is transactional. Cross-instance partial results are reported.
    let mut sql=format!("USE master; SET XACT_ABORT ON; BEGIN TRANSACTION; IF SUSER_ID({name}) IS NOT NULL THROW 51020,'The requested login already exists; its password/permissions were not changed',1; {create} IF USER_ID({name}) IS NOT NULL THROW 51021,'Master user name already exists',1; CREATE USER {user} FOR LOGIN {user}; GRANT EXECUTE ON dbo.pbsgui_v12_state TO {user}; GRANT EXECUTE ON dbo.pbsgui_v12_backup TO {user}; GRANT EXECUTE ON dbo.pbsgui_v12_topology TO {user};",name=literal(login_name),user=ident(login_name));
+   if let Some(grant) = view_server_state_grant(plan, login_name) {sql.push_str(&grant);}
    for db in &plan.databases{if db.eq_ignore_ascii_case("master") {sql.push_str(&format!(" GRANT CONNECT,BACKUP DATABASE{} TO {};",if plan.log_backups{",BACKUP LOG"}else{""},ident(login_name)));continue;}sql.push_str(&format!(" IF DATABASEPROPERTYEX({db},'Updateability')='READ_WRITE' BEGIN EXEC({grant}); END;",db=literal(db),grant=literal(&format!("USE {}; IF USER_ID({}) IS NOT NULL THROW 51022,'Database user already exists; review the conflict',1; CREATE USER {} FOR LOGIN {}; GRANT CONNECT,BACKUP DATABASE{} TO {}; DENY SELECT,INSERT,UPDATE,DELETE,EXECUTE TO {};",ident(db),literal(login_name),ident(login_name),ident(login_name),if plan.log_backups{",BACKUP LOG"}else{""},ident(login_name),ident(login_name)))));}
    sql.push_str(" COMMIT TRANSACTION;");client.simple_query(sql).await?.into_results().await?;Ok::<_,anyhow::Error>(())
   }.await;
@@ -467,6 +478,29 @@ mod tests {
         assert!(!sql.contains("CREATE LOGIN"));
         assert!(!sql.contains("CREATE USER"));
         assert!(sql.contains("No runtime login"));
+    }
+    #[tokio::test]
+    async fn credentials_can_be_reviewed_without_paths_but_creation_requires_staging() {
+        let connection = serde_json::from_value(json!({
+            "id":"new","name":"SQL","server":"SQL01","auth":{"kind":"integrated"},"backup_method":"vdi"
+        })).unwrap();
+        let mut plan = saved_repair_plan(connection);
+        plan.repair_metadata = false;
+        plan.login_name = "backup]login".into();
+        plan.databases = vec!["Orders".into()];
+        validate(&plan).unwrap();
+        assert!(!grant_preview(&plan).contains("GRANT VIEW SERVER STATE"));
+        plan.view_server_state = true;
+        assert!(grant_preview(&plan).contains("GRANT VIEW SERVER STATE TO [backup]]login];"));
+        let temporary = SqlTemporaryCredentials {
+            auth: SqlAuth::Integrated,
+            password: None,
+        };
+        let error = apply(&plan, &temporary, "not-reviewed", true, false)
+            .await
+            .err()
+            .unwrap();
+        assert!(error.to_string().contains("staging paths are required"));
     }
     #[test]
     fn reflected_temporary_credentials_are_redacted_from_errors() {

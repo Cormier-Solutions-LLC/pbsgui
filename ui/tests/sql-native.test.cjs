@@ -17,6 +17,21 @@ test("browser provisioning refuses HTTP before sending temporary credentials",as
  const app=page(undefined,false);await app.el("sqln-preview").onclick();assert.equal(app.calls.length,0);assert.match(app.output(),/Enable TLS/);
 });
 
+test("credential checks can run without staging, but applying grants requires a reviewed staging path",async()=>{
+ const app=page(async()=>({credentials_ready:true,can_apply:false,databases:["Orders"]}));
+ app.context.window.SqlNative.open(null);
+ app.el("sqln-admin-pass").value="temporary-credential";
+ app.el("sqln-databases").value="Orders";
+ await app.el("sqln-preview").onclick();
+ assert.equal(app.calls[0].args.plan.connection.staging,null);
+ assert.deepEqual(app.calls[0].args.plan.databases,["Orders"]);
+ assert.match(app.el("sqln-status").textContent,/Credential checks passed/);
+ assert.equal(app.el("sqln-apply").disabled,true);
+ await app.el("sqln-final-preview").onclick();
+ assert.equal(app.calls.length,1);
+ assert.match(app.output(),/enter both staging paths/);
+});
+
 test("new connections default to VDI and opt-in fallback retains staging scope",()=>{
  const app=page();app.context.window.SqlNative.open(null);
  let value=app.context.window.SqlNative.fields();assert.equal(value.backup_method,'vdi');assert.equal(value.fallback_to_staging,false);assert.equal(value.staging,null);
@@ -47,7 +62,7 @@ test("scoped setup requires preview and explicit confirmation, preserves one pro
   if(name==="sql_provision_apply"){applied=args;return {connection:app.connection,message:"created"};}
  });
  await app.el("sqln-apply").onclick();assert.equal(applied,undefined);
- await app.el("sqln-preview").onclick();assert.equal(app.el("sqln-apply").disabled,true);
+ await app.el("sqln-final-preview").onclick();assert.equal(app.el("sqln-apply").disabled,true);
  assert.equal(app.el("sqln-confirm").disabled,false);assert.match(app.el("sqln-status").textContent,/Tick the review confirmation/);
  app.el("sqln-confirm").checked=true;app.el("sqln-confirm").onchange();assert.equal(app.el("sqln-apply").disabled,false);
  assert.match(app.el("sqln-status").textContent,/Ready to create/);
@@ -63,7 +78,7 @@ test("declining a discovered replica leaves it untrusted and blocks apply",async
 });
 test("failed credential creation clears temporary password fields",async()=>{
  const app=page(async(name)=>{if(name==="sql_provision_preview")return {can_apply:true,preview_token:"review",unreviewed_replicas:[]};throw new Error("Partial result; inspect newly created users");});
- await app.el("sqln-preview").onclick();app.el("sqln-confirm").checked=true;await app.el("sqln-apply").onclick();assert.equal(app.el("sqln-admin-pass").value,"");assert.match(app.output(),/Partial result/);
+ await app.el("sqln-final-preview").onclick();app.el("sqln-confirm").checked=true;await app.el("sqln-apply").onclick();assert.equal(app.el("sqln-admin-pass").value,"");assert.match(app.output(),/Partial result/);
 });
 test("saved staging and pending-upload checks retain exact IDs and database scope",async()=>{
  const app=page(async()=>[]);await app.el("sqln-readiness").onclick();await app.el("sqln-pending").onclick();assert.equal(app.calls[0].args.connectionId,"single-profile");assert.deepEqual(Array.from(app.calls[0].args.databases),["Orders"]);assert.equal(app.calls[1].name,"list_sql_pending");
@@ -108,7 +123,7 @@ test("repreviewing reviewed replicas enables creation only after a fresh confirm
   previews++;
   return {can_apply:previews>1,preview_token:`review-${previews}`,databases:["Orders"],targets:[{server:"DB02",identity:"sa",can_provision:previews>1,login_exists:false,mixed_mode:true,databases:[{database:"Orders",can_grant:true}]}],unreviewed_replicas:previews===1?[{server:"DB01",port:1433,trust_server_certificate:null}]:[]};
  },true,false,true);
- await app.el("sqln-preview").onclick();assert.equal(previews,2);assert.equal(app.prompts.length,1);assert.equal(app.el("sqln-confirm").disabled,false);assert.equal(app.el("sqln-confirm").checked,false);assert.equal(app.el("sqln-apply").disabled,true);
+ await app.el("sqln-final-preview").onclick();assert.equal(previews,2);assert.equal(app.prompts.length,1);assert.equal(app.el("sqln-confirm").disabled,false);assert.equal(app.el("sqln-confirm").checked,false);assert.equal(app.el("sqln-apply").disabled,true);
  app.el("sqln-confirm").checked=true;
  app.el("sqlc-form").children[0].dispatchEvent({type:"input",target:{id:"sqln-confirm"}});
  app.el("sqln-confirm").onchange();assert.equal(app.el("sqln-apply").disabled,false);
@@ -125,4 +140,29 @@ test("editing the connection during certificate preview prevents a trust prompt"
  while(!resolve)await new Promise(done=>setImmediate(done));
  app.el("sqlc-server").dispatchEvent({type:"input"});resolve(replicaCertificate);await request;
  assert.equal(app.prompts.length,0);assert.equal(app.context.window.SqlNative.fields().replicas.length,0);assert.equal(app.el("sqln-apply").disabled,true);
+});
+
+test("creation reuses the entered administrator and carries only the selected optional server grant",async()=>{
+ const app=page(async name=>name==="sql_provision_preview"
+  ? {can_apply:true,preview_token:"approved",databases:["Orders"]}
+  : {message:"created"});
+ app.el("sqlc-auth").value="windows_account";
+ app.el("sqlc-user").value="DOMAIN\\Admin";
+ app.el("sqlc-pass").value="first-step-password";
+ app.el("sqlc-pass").dispatchEvent({type:"input"});
+ assert.equal(app.el("sqln-use-connection-credentials").checked,true);
+ assert.equal(app.el("sqln-admin-pass").value,"");
+ await app.el("sqln-preview").onclick();
+ assert.equal(app.calls[0].args.provision.auth.username,"DOMAIN\\Admin");
+ assert.equal(app.calls[0].args.plan.view_server_state,undefined);
+ assert.equal(app.calls[0].args.plan.connection.auth.kind,"integrated");
+ app.el("sqln-view-server-state").checked=true;
+ await app.el("sqln-final-preview").onclick();
+ app.el("sqln-confirm").checked=true;
+ app.el("sqln-confirm").onchange();
+ await app.el("sqln-apply").onclick();
+ assert.equal(app.calls[2].args.plan.view_server_state,true);
+ assert.equal(app.calls[2].args.provision.password,"first-step-password");
+ assert.equal(app.calls[2].args.plan.windows_password,null);
+ assert.match(JSON.stringify(app.el("sqln-guide").children),/ViewServerState/);
 });

@@ -1892,6 +1892,7 @@ let sqlCertAccepted = null;
 let sqlCertPreview = null;
 let sqlCertGeneration = 0;
 let sqlCertLoading = false;
+let sqlCheckGeneration = 0;
 
 function sqlCertificateTarget() {
   const server = el("sqlc-server").value.trim();
@@ -1951,7 +1952,7 @@ function acceptSqlCertificate() {
 const sqlAuthHelp = {
   integrated:
     "Connects as the pbsgui service account. As LocalSystem, a remote SQL Server sees the " +
-    "computer account (DOMAIN\\HOSTNAME$). Routine backups need selected-database backup grants and scoped metadata helpers; use the credential setup below.",
+    "computer account (DOMAIN\\HOSTNAME$). For restricted backups, grant access only to the selected databases and scoped metadata helpers.",
   windows_account:
     "Connects as this domain account (DOMAIN\\user) using NTLM. The account needs a SQL " +
     "Server login with selected-database backup grants and scoped metadata helper access. The pbsgui service stays on LocalSystem.",
@@ -1965,6 +1966,7 @@ function needsPassword(kind) {
 // Open the connection form, either to edit a saved connection or to add one
 // (optionally prefilled from a discovered instance).
 function openSqlConnForm(conn, prefill) {
+  sqlCheckGeneration++;
   editingSqlConn = conn || null;
   sqlFormId = conn?.id || createId();
   const src = conn || prefill || {};
@@ -1999,6 +2001,7 @@ function openSqlConnForm(conn, prefill) {
 }
 
 function closeSqlConnForm() {
+  sqlCheckGeneration++;
   sqlCertGeneration++;
   editingSqlConn = null;
   sqlFormRelay = null;
@@ -2072,8 +2075,9 @@ async function testSqlConnForm() {
     el("sqlc-checks").innerHTML = `<div class="check-row check-fail">${escapeHtml(msg)}</div>`;
     return;
   }
-  const btn = el("sqlc-test");
-  btn.disabled = true;
+  const generation = ++sqlCheckGeneration;
+  el("sqlc-test").disabled = true;
+  window.SqlConnectionWizard?.connectionTesting(true);
   el("sqlc-checks").innerHTML = loadingHtml("testing...");
   try {
     const checks = await invoke("check_sql", {
@@ -2085,8 +2089,12 @@ async function testSqlConnForm() {
       connectionId: form.secret ? null : editingSqlConn?.id || null,
       trustServerCertificate: form.connection.trust_server_certificate,
     });
+    if (generation !== sqlCheckGeneration) return;
     el("sqlc-checks").innerHTML = checks.map(renderCheck).join("");
+    window.SqlConnectionWizard?.connectionChecks(checks);
   } catch (err) {
+    if (generation !== sqlCheckGeneration) return;
+    window.SqlConnectionWizard?.connectionChecks([]);
     el("sqlc-checks").innerHTML = renderCheck({
       name: "Test",
       status: "fail",
@@ -2094,8 +2102,19 @@ async function testSqlConnForm() {
       hint: null,
     });
   } finally {
-    btn.disabled = false;
+    if (generation === sqlCheckGeneration) {
+      window.SqlConnectionWizard?.connectionTesting(false);
+      renderSqlCertificate();
+    }
   }
+}
+
+function invalidateSqlConnCheck() {
+  sqlCheckGeneration++;
+  el("sqlc-checks").innerHTML = "";
+  window.SqlConnectionWizard?.connectionChecks([]);
+  window.SqlConnectionWizard?.connectionTesting(false);
+  renderSqlCertificate();
 }
 
 async function submitSqlConnForm(ev) {
@@ -3093,6 +3112,9 @@ window.addEventListener("DOMContentLoaded", async () => {
   el("sqlc-cert-preview").onclick = previewSqlCertificate;
   el("sqlc-cert-accept").onclick = acceptSqlCertificate;
   el("sqlc-test").onclick = testSqlConnForm;
+  for (const id of ["sqlc-server", "sqlc-port", "sqlc-auth", "sqlc-user", "sqlc-pass", "sqlc-trust"]) {
+    el(id).addEventListener("input", invalidateSqlConnCheck);
+  }
   el("sqlc-cancel").onclick = closeSqlConnForm;
   el("pbs-form").addEventListener("submit", savePbsServer);
   el("pbs-test").onclick = testPbsForm;
