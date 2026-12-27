@@ -393,7 +393,7 @@
       "hosted_checks": [
         {
           "name": "Lint, test, build (Linux)",
-          "state": "IN_PROGRESS",
+          "state": "SUCCESS",
           "link": "https://github.com/sol1/pbsgui/actions/runs/52174778450/job/161338068090"
         },
         {
@@ -402,14 +402,15 @@
           "link": "https://github.com/sol1/pbsgui/actions/runs/52174778450/job/161338067603"
         }
       ],
-      "hosted_checks_observed_at": "2026-12-27T21:34:51.259694+00:00",
+      "hosted_checks_observed_at": "2026-12-27T21:36:43.771516+00:00",
       "local_limitations": [
         "Native dialog focus/Escape/Close, multi-source browser handoff and elevated Windows socket integration remain qualification items under FM-006. Existing SYSTEM/Administrators pipe permissions were preserved.",
-        "The source-aware real-socket regression compiles; hosted Linux CI is running. Live PBS/SQL, installer execution and cross-channel deployment/downgrade scenarios were not run."
+        "The source-aware real-socket regression passed in hosted Linux CI. Live PBS/SQL, installer execution and cross-channel deployment/downgrade scenarios were not run locally."
       ],
       "maintenance_option_ids": [
         "FM-006"
-      ]
+      ],
+      "hosted_validation": "Linux formatting, strict workspace Clippy, full workspace/socket tests and seven Node dialog tests passed. Windows installer build is still in progress at this observation."
     }
   ],
   "monitoring": {

@@ -10,6 +10,6 @@ Validation on Windows:
 - Workspace formatting and strict workspace/all-target Clippy passed; the final transport-fixture adjustment also passed strict IPC/all-target Clippy.
 - All workspace tests excluding administrator-only IPC socket integration passed, as did all 3 IPC library tests.
 - All 10 update-check/preference tests and 7 Node dialog fixtures passed. Coverage includes source separation, lower-numbered channel switches, preserving saved/legacy choices and corrupt files, unsaved previews, loading failures, request races and stale links.
-- The source-aware real-socket regression compiles and awaits hosted Linux CI or an elevated Windows run. As documented with #12, this local session is not elevated; pipe permissions were preserved. Native dialog/browser behavior and production migration/downgrade scenarios have not been qualified.
+- The source-aware real-socket regression passed in hosted Linux CI; an elevated Windows run remains pending. As documented with #12, this local session is not elevated; pipe permissions were preserved. Native dialog/browser behavior and production migration/downgrade scenarios have not been qualified.
 
-Operator details and preference recovery are in `docs/UPDATES.md`. Hosted checks are pending.
+Operator details and preference recovery are in `docs/UPDATES.md`. Hosted Linux formatting, strict workspace lint, full workspace/socket tests and seven Node fixtures passed. The Windows installer build is still running at this update.

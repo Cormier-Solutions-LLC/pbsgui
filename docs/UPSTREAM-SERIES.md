@@ -57,7 +57,8 @@ The larger feature inventory is reference material, not a bulk submission plan.
 The maintainer approved and merged [upstream PR #12](https://github.com/sol1/pbsgui/pull/12)
 with all four checks passing. UPD-02 is now
 [draft upstream PR #13](https://github.com/sol1/pbsgui/pull/13), with passing local
-checks and hosted CI running. Only this one upstream contribution is open.
+checks and passing hosted Linux lint/tests. The Windows installer build is
+running. Only this one upstream contribution is open.
 Review notes are preserved as FM-007 through FM-010; native qualification remains
 FM-006. UPD-03 waits for the maintainer to merge #13 with passing checks.
 

@@ -75,7 +75,8 @@ with all four hosted checks passing. UPD-02 is submitted as
 and preserving the maintainer's proxy/egress documentation. Its local formatting,
 strict workspace lint, update/preference tests, IPC library tests, workspace tests
 excluding administrator-only socket integration, and seven Node fixtures passed.
-Hosted checks are running; native qualification remains FM-006. UPD-03 waits for
+Hosted Linux lint, workspace/socket and Node tests passed; the Windows installer
+build is running. Native qualification remains FM-006. UPD-03 waits for
 the maintainer to merge #13 with passing checks.
 Non-blocking review notes are FM-007 through FM-010 in the maintenance file.
 
