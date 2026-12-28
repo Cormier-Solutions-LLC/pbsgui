@@ -1,9 +1,18 @@
 # PBSGui fork release notes
 
-This page covers RC20, the baseline for the previous wiki refresh, through RC48.
+This page covers RC20, the baseline for the previous wiki refresh, through RC49.
 These are prereleases. Use the published release page for installer downloads
 and the full change list. See [Getting started]({{wiki}}/Getting-Started) for
 package selection.
+
+## RC49 · SQL backup login field placement
+
+- **New backup login** appears below **Runtime account type** when generating a SQL login. Windows account mapping shows its own fields in the same place.
+- **Repair metadata helpers** hides the account creation fields and preserves existing logins and passwords.
+
+Upgrade the controller to RC49. In **SQL Servers**, add or edit a connection and open **Credential Setup** to review the fields for each account type. Live SQL validation is left to the operator.
+
+[RC49 release]({{repo}}/releases/tag/v0.4.0-cs.rc.49) · [SQL credential setup guide]({{wiki}}/SQL-Credentials#guided-creation)
 
 ## RC48 · Outbound proxy and controller-delivered relay updates
 

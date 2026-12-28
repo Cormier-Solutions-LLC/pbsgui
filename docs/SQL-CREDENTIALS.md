@@ -9,13 +9,18 @@ instructions instead of falling back to privileged VDI backups.
 
 ## Guided creation
 
-![Credential Setup as step 2 with the entered connection credentials selected](screenshots/rc46-sql-credential-setup.jpg)
-
 In **SQL Servers**, add or edit a connection and select **Test connection**.
 If the account has sysadmin or effective CONTROL SERVER, **Credential Setup**
 appears immediately after **Connection**. You can also open it with **Set up
-backup credentials**. The default new login is `pbsBackupUser`. Select the
-databases and any optional transaction-log or VIEW SERVER STATE grant.
+backup credentials**.
+
+Choose **Runtime account type** first. **Generate a SQL login and password**
+shows **New backup login** below the dropdown and suggests `pbsBackupUser`.
+**Map an existing dedicated Windows account** shows the Windows identity and
+its password in the same place. **Repair metadata helpers for existing backup
+accounts** hides account creation fields and preserves existing logins and
+passwords. When creating an account, select the databases and any optional
+transaction-log or VIEW SERVER STATE grant.
 
 PBSGui uses the SQL or Windows credentials entered in **Connection** as the
 temporary provisioning credentials by default. Clear **Use the credentials

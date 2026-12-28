@@ -1,8 +1,8 @@
-## PBSGui 0.4.0-cs.rc.48
+## PBSGui 0.4.0-cs.rc.49
 
-- **Settings > Outbound proxy** defaults to the service account's system settings. Administrators can supply one HTTP or HTTPS proxy and optional bypass hosts.
-- With a global proxy, PBSGui downloads and verifies relay updates on the controller and transfers the packages over enrolled relay connections. In system mode each relay uses its local proxy settings.
+- **New backup login** appears below **Runtime account type** when generating a SQL login. Windows account mapping shows its own fields in the same place.
+- **Repair metadata helpers** hides the account creation fields and preserves existing logins and passwords.
 
-Upgrade the controller to RC48. Upgrade older relays once by WinRM or with the service-only installer before using controller delivery. Explicit proxy URLs omit embedded credentials. Windows system mode supports static proxy settings and proxy environment variables.
+Upgrade the controller to RC49. In **SQL Servers**, add or edit a connection and open **Credential Setup** to review the fields for each account type. Live SQL validation is left to the operator.
 
-[Outbound proxy guide](https://github.com/Cormier-Solutions-LLC/pbsgui/wiki/Automatic-Updates#outbound-proxy)
+[SQL credential setup guide](https://github.com/Cormier-Solutions-LLC/pbsgui/wiki/SQL-Credentials#guided-creation)
