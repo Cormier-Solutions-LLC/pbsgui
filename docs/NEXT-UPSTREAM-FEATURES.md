@@ -67,6 +67,8 @@ PBSGui is an independent product in both repositories. Do not introduce Access,
 LicensingServer, Common.UI, Install Manager, shared settings/theme clients or
 suite host registration. Keep its local/Proxmox accounts and bundled interface.
 The owner's December 28 decision and registry cleanup are tracked as FM-011.
+That policy, suite-specific tests and cleanup notes are fork-only. Do not include
+them or references to suite integration in upstream commits or PR descriptions.
 
 Existing original installers lack the fork's extraction-only transport; account
 for that explicitly when preparing download and installation changes. Reconcile

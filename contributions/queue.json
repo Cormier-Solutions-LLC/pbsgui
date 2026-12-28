@@ -14,7 +14,8 @@
       "Service-start logging implementation; deferred by user.",
       "Access, LicensingServer, Common.UI, Install Manager and other Cormier suite integrations; PBSGui is an independent product."
     ],
-    "product_boundary": "Preserve PBSGui-owned local/Proxmox authentication, settings and bundled UI. Never enroll PBSGui in suite identity, licensing, host check-ins, shared settings or hosted themes. Owner decision tracked as FM-011."
+    "product_boundary": "Preserve PBSGui-owned local/Proxmox authentication, settings and bundled UI. Never enroll PBSGui in suite identity, licensing, host check-ins, shared settings or hosted themes. Owner decision tracked as FM-011.",
+    "fork_only_material": "Keep suite separation policies, tests, registry-cleanup records and related commentary only in the fork. Exclude them from extracted upstream commits, PR titles, descriptions and comments."
   },
   "control_branch": "codex/upstream-series",
   "status": "awaiting_upstream_review",

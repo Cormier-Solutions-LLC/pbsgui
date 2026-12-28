@@ -188,7 +188,7 @@ token or binding. Common.UI had no application or theme assignment. All three
 services passed readiness afterward; no other products or accounts were changed.
 
 [Fork draft PR #142](https://github.com/Cormier-Solutions-LLC/pbsgui/pull/142),
-head `7398c1f`, replaces bundled UI's remaining shared selectors and token names
+head `6049815`, replaces bundled UI's remaining shared selectors and token names
 with PBSGui-owned styles, records the boundary and adds a source-level regression.
 All 230 local Node UI tests and the patch whitespace check passed. Hosted checks
 were pending at submission. This PR is not merged or released, and is not a
@@ -200,6 +200,13 @@ settings or hosted theme dependencies when extracting future contributions.
 Preserve PBSGui local accounts, optional Proxmox VE sign-in, operator-owned
 notifications and GitHub update sources. Historical audit records and Git
 history are not active integrations and were not purged.
+
+The owner clarified that this policy, suite-specific tests and cleanup record
+belong only in the fork. Exclude them and any commentary about suite integration
+from upstream commits, PR titles, descriptions and comments. The pending upstream
+PR #13's branch tree, both commit messages and live PR description were checked:
+they contain none of these product references, so its head and description were
+left unchanged. The merged #12 description also contains no such reference.
 
 ## Keeping this file current
 
