@@ -1,0 +1,8 @@
+{
+  "protocol": "0.1",
+  "id": "com.cormierconsulting.pbsgui",
+  "name": "PBSGui Windows Backup",
+  "version": "0.0.1",
+  "runtime": "remote-agent",
+  "capabilities": ["jobs.read", "jobs.write", "jobs.run", "tasks.read", "tasks.cancel", "snapshots.read", "files.restore", "sql.discover", "sql.restore", "notifications.configure", "metrics.read", "relay.read"]
+}

@@ -42,6 +42,38 @@ async fn login(app: &axum::Router, key: &str) -> String {
 }
 
 #[tokio::test]
+async fn plugin_discovery_requires_session_and_returns_only_manifest() {
+    let (config, key) = configuration();
+    let app = router(config);
+    let path = "/api/plugin/manifest";
+    let denied = app
+        .clone()
+        .oneshot(request("GET", path, None, Value::Null))
+        .await
+        .unwrap();
+    assert_eq!(denied.status(), StatusCode::UNAUTHORIZED);
+    let cookie = login(&app, &key).await;
+    let response = app
+        .clone()
+        .oneshot(request("GET", path, Some(&cookie), Value::Null))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()["cache-control"], "no-store");
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    let value: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(value, pbsgui_web::plugin::manifest());
+    let mut hostile = request("GET", path, Some(&cookie), Value::Null);
+    hostile
+        .headers_mut()
+        .insert("origin", "https://attacker.example".parse().unwrap());
+    assert_eq!(
+        app.oneshot(hostile).await.unwrap().status(),
+        StatusCode::FORBIDDEN
+    );
+}
+
+#[tokio::test]
 async fn authentication_origin_host_and_logout_protect_privileged_api() {
     let (config, key) = configuration();
     let app = router(config);
