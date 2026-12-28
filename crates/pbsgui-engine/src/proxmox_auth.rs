@@ -83,10 +83,9 @@ fn client(p: &Policy) -> anyhow::Result<reqwest::Client> {
         "Preview and accept the Proxmox certificate first"
     );
     let tls = pbs_client::session::pinned_tls_config(&p.sha256)?;
-    Ok(reqwest::Client::builder()
+    Ok(pbsgui_core::proxy::client_builder()?
         .use_preconfigured_tls((*tls).clone())
         .https_only(true)
-        .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(5))
         .build()?)

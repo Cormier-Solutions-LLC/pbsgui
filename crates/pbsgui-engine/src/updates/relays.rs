@@ -2,6 +2,9 @@
 use super::*;
 use std::collections::BTreeMap;
 use std::sync::{Mutex, OnceLock};
+use tokio::io::{AsyncRead, AsyncWriteExt};
+
+pub const MAX_RELAY_UPDATE: u64 = 256 * 1024 * 1024;
 
 #[derive(Default)]
 struct Progress {
@@ -129,6 +132,10 @@ pub fn enqueue(name: &str) -> anyhow::Result<()> {
         "Install the current service-only package locally once to enable remote updates"
     );
     ensure!(
+        pbsgui_core::proxy::load()?.url.is_none() || agent.update_transfer_capable,
+        "This relay needs one local or WinRM upgrade before it can receive packages through the controller proxy"
+    );
+    ensure!(
         agent
             .version
             .as_deref()
@@ -150,12 +157,8 @@ pub async fn install(source: &str, tag: &str) -> anyhow::Result<Value> {
         crate::relay::managed_agent::enabled(),
         "Remote updates require an enrolled service-only installation"
     );
+    validate_target(tag)?;
     let repository = repository(source)?;
-    let target = version(tag).context("Invalid controller release")?;
-    ensure!(
-        tag == format!("v{target}") && version(current()).is_some_and(|v| target > v),
-        "Relay updates require a newer exact release tag"
-    );
     install_directory()?; // Validate Windows service ownership before downloading.
     let metadata: Value = serde_json::from_slice(
         &bytes(
@@ -187,10 +190,116 @@ pub async fn install(source: &str, tag: &str) -> anyhow::Result<Value> {
     };
     reconcile(&mut state)?;
     download_inner(&settings, &mut state).await?;
-    install_inner(&settings, &mut state, None).await?;
+    start_staged(&settings, &mut state, tag).await
+}
+
+fn validate_target(tag: &str) -> anyhow::Result<()> {
+    let target = version(tag).context("Invalid controller release")?;
+    ensure!(
+        valid_release_tag(tag)
+            && tag == format!("v{target}")
+            && version(current()).is_some_and(|v| target > v),
+        "Relay updates require a newer exact release tag"
+    );
+    Ok(())
+}
+
+async fn start_staged(
+    settings: &UpdateSettings,
+    state: &mut State,
+    tag: &str,
+) -> anyhow::Result<Value> {
+    install_inner(settings, state, None).await?;
     Ok(
         json!({"message":"Verified update installer started; relay will reconnect after restart","version":tag}),
     )
+}
+
+pub async fn install_stream<R: AsyncRead + Unpin>(
+    stream: &mut R,
+    tag: &str,
+    size: u64,
+    expected: &str,
+) -> anyhow::Result<Value> {
+    ensure!(
+        crate::relay::managed_agent::enabled(),
+        "Relayed updates require an enrolled service-only installation"
+    );
+    validate_target(tag)?;
+    install_directory()?;
+    ensure!(
+        (1..=MAX_RELAY_UPDATE).contains(&size)
+            && github_digest(&format!("sha256:{expected}")).is_some(),
+        "Invalid relay update size or checksum"
+    );
+    let _operation = OPERATIONS.lock().await;
+    ensure!(!installing(), "A relay installation is already active");
+    let release = Release {
+        tag: tag.to_owned(),
+        prerelease: version(tag).is_some_and(|v| !v.pre.is_empty()),
+        asset: format!("pbsgui-windows-{tag}-windows-x64.zip"),
+        size,
+        digest: Some(format!("sha256:{expected}")),
+    };
+    let path = package_path(&release)?;
+    let staging = path.with_extension("partial");
+    crate::sql::native::no_reparse(&staging)?;
+    crate::sql::native::no_reparse(&path)?;
+    tokio::fs::create_dir_all(path.parent().context("Missing update package folder")?).await?;
+    let result = tokio::time::timeout(Duration::from_secs(900), async {
+        let mut file = tokio::fs::File::create(&staging).await?;
+        receive_update(stream, &mut file, size, expected).await?;
+        file.sync_all().await?;
+        drop(file);
+        if path.exists() {
+            tokio::fs::remove_file(&path).await?;
+        }
+        tokio::fs::rename(&staging, &path).await?;
+        Ok::<_, anyhow::Error>(())
+    })
+    .await
+    .context("Timed out receiving the verified relay update");
+    if !matches!(&result, Ok(Ok(()))) {
+        let _ = tokio::fs::remove_file(&staging).await;
+    }
+    result??;
+    let mut settings = load_settings()?;
+    settings.include_prereleases = true;
+    let mut state = State {
+        repository: settings.repository.clone(),
+        available: Some(release),
+        downloaded_sha256: Some(expected.to_owned()),
+        ..Default::default()
+    };
+    start_staged(&settings, &mut state, tag).await
+}
+
+async fn receive_update<R: AsyncRead + Unpin, W: tokio::io::AsyncWrite + Unpin>(
+    stream: &mut R,
+    file: &mut W,
+    size: u64,
+    expected: &str,
+) -> anyhow::Result<()> {
+    use crate::relay::proto::{read_frame, ControlMsg, Frame};
+    let mut received = 0;
+    let mut hash = Sha256::new();
+    loop {
+        match read_frame(stream).await? {
+            Some(Frame::Data(data)) => {
+                received += data.len() as u64;
+                ensure!(received <= size, "Relay update exceeded its declared size");
+                file.write_all(&data).await?;
+                hash.update(data);
+            }
+            Some(Frame::Control(ControlMsg::End { ok: true, .. })) => break,
+            _ => anyhow::bail!("Relay update transfer did not finish"),
+        }
+    }
+    ensure!(
+        received == size && format!("{:x}", hash.finalize()) == expected,
+        "Relay update checksum did not match"
+    );
+    Ok(())
 }
 pub async fn run() {
     loop {
@@ -209,6 +318,7 @@ pub async fn run() {
             continue;
         }
         let agents = crate::relay::setup::agent_infos();
+        let mut controller_package = None;
         for agent in agents {
             let behind = agent
                 .version
@@ -227,6 +337,21 @@ pub async fn run() {
                     && now - p.attempted >= 300
             };
             if !queued {
+                continue;
+            }
+            let through_controller = match pbsgui_core::proxy::load() {
+                Ok(proxy) => proxy.url.is_some(),
+                Err(error) => {
+                    tracing::warn!("Relay update proxy settings: {error:#}");
+                    continue;
+                }
+            };
+            if through_controller && !agent.update_transfer_capable {
+                let mut entries = progress().lock().unwrap();
+                let p = entries.entry(agent.name.clone()).or_default();
+                p.queued = false;
+                p.attempted = now;
+                p.message = "Install the current relay package locally or use Push upgrade once to enable updates through the controller proxy.".into();
                 continue;
             }
             let Ok(_activity) = ACTIVITY.try_write() else {
@@ -286,8 +411,18 @@ pub async fn run() {
                         .into();
             }
             let tag = format!("v{}", version(current()).unwrap());
-            let result = match crate::relay::server::global() {
-                Some(server) => {
+            let result = async {
+                let server =
+                    crate::relay::server::global().context("Relay listener is unavailable")?;
+                if through_controller {
+                    if controller_package.is_none() {
+                        controller_package = Some(remote::package().await?);
+                    }
+                    let (path, hash, _) = controller_package
+                        .as_ref()
+                        .context("Relay package is unavailable")?;
+                    server.send_update(&agent.name, path, hash, &tag).await
+                } else {
                     server
                         .manage(
                             &agent.name,
@@ -298,8 +433,8 @@ pub async fn run() {
                         )
                         .await
                 }
-                None => Err(anyhow::anyhow!("Relay listener is unavailable")),
-            };
+            }
+            .await;
             let mut entries = progress().lock().unwrap();
             record_install_reply(entries.get_mut(&agent.name).unwrap(), result);
         }
@@ -309,6 +444,40 @@ pub async fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn transferred_update_requires_an_exact_length_checksum_and_success_frame() {
+        use crate::relay::proto::{write_control, write_data, ControlMsg};
+        let package = b"fixture update package";
+        let hash = format!("{:x}", Sha256::digest(package));
+        for (size, digest, finished, accepted) in [
+            (package.len() as u64, hash.as_str(), true, true),
+            (package.len() as u64 - 1, hash.as_str(), true, false),
+            (package.len() as u64, hash.as_str(), false, false),
+            (package.len() as u64, "different", true, false),
+        ] {
+            let (mut sender, mut receiver) = tokio::io::duplex(256);
+            write_data(&mut sender, package).await.unwrap();
+            if finished {
+                write_control(
+                    &mut sender,
+                    &ControlMsg::End {
+                        ok: true,
+                        error: None,
+                    },
+                )
+                .await
+                .unwrap();
+            }
+            drop(sender);
+            let mut output = Vec::new();
+            let result = receive_update(&mut receiver, &mut output, size, digest).await;
+            assert_eq!(result.is_ok(), accepted);
+            if accepted {
+                assert_eq!(output, package);
+            }
+        }
+    }
 
     fn pending() -> Progress {
         Progress {

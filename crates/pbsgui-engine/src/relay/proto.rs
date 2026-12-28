@@ -79,6 +79,8 @@ pub enum ControlMsg {
         #[serde(default)]
         update_capable: bool,
         #[serde(default)]
+        update_transfer_capable: bool,
+        #[serde(default)]
         staging_change_capable: bool,
     },
     /// A device session finished on the agent (its device-loop outcome; the
@@ -145,6 +147,11 @@ pub enum ManagedAction {
     Update {
         repository: String,
         tag: String,
+    },
+    InstallUpdate {
+        tag: String,
+        bytes: u64,
+        sha256: String,
     },
 }
 
@@ -272,6 +279,7 @@ mod tests {
                 proto: RELAY_PROTO_VERSION,
                 managed: false,
                 update_capable: false,
+                update_transfer_capable: false,
                 staging_change_capable: false,
             }),
             Frame::Data(vec![0u8; 65536]),

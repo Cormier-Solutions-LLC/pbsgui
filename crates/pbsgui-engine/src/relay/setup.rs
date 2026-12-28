@@ -247,6 +247,7 @@ pub fn agent_infos() -> Vec<pbsgui_ipc::RelayAgentInfo> {
                 name: name.clone(),
                 managed: live.is_some_and(|a| a.managed),
                 update_capable: live.is_some_and(|a| a.update_capable),
+                update_transfer_capable: live.is_some_and(|a| a.update_transfer_capable),
                 incompatible: live.is_some_and(|a| a.incompatible),
                 update_status: crate::updates::relays::message(&name),
             }

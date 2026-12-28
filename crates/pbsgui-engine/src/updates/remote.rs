@@ -375,7 +375,7 @@ pub fn status(id: &str) -> anyhow::Result<Value> {
     }
     Ok(value)
 }
-async fn package() -> anyhow::Result<(PathBuf, String, String)> {
+pub(super) async fn package() -> anyhow::Result<(PathBuf, String, String)> {
     let _operation = OPERATIONS.lock().await;
     let mut settings = load_settings()?;
     settings.repository = installed_repository(&settings.repository).to_owned();
@@ -717,6 +717,7 @@ mod tests {
             connected: true,
             managed: true,
             update_capable: false,
+            update_transfer_capable: false,
             incompatible: false,
             update_status: None,
         };

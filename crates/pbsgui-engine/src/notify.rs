@@ -382,7 +382,7 @@ async fn send_webhook(o: &JobOutcome<'_>) -> anyhow::Result<()> {
         });
     }
 
-    let resp = reqwest::Client::new()
+    let resp = pbsgui_core::proxy::client_builder()?.build()?
         .post(&url)
         .json(&payload)
         .send()

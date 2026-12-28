@@ -410,7 +410,7 @@ fn select_source_release(
         .find_map(|(_, release)| (release.tag == tag).then_some(release))
 }
 fn client() -> anyhow::Result<reqwest::Client> {
-    Ok(reqwest::Client::builder()
+    Ok(pbsgui_core::proxy::client_builder()?
         .https_only(true)
         .user_agent(format!("PBSGui/{}", current()))
         .connect_timeout(Duration::from_secs(15))

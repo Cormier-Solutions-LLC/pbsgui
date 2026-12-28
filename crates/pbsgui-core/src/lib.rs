@@ -23,6 +23,7 @@ pub mod secrets;
 pub mod signed;
 pub mod storage;
 pub mod tls;
+pub mod proxy;
 
 /// The identity that separates one engine's on-disk state from another's.
 #[derive(Clone, Copy, Debug)]

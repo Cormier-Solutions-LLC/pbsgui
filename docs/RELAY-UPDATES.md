@@ -19,6 +19,9 @@ management formats may require local installation.
 
 Pre-RC29 agents require one local service-only installer upgrade to gain remote-update
 support; the disabled button explains this. Agents need access to GitHub release assets.
+From RC48, agents that receive updates through the [controller proxy](UPDATES.md#outbound-proxy)
+only need to reach the enrolled controller. Upgrade older relays once by WinRM
+or with the service-only installer before selecting the global proxy for relay updates.
 Updates verify the published ZIP and SHA-256 metadata before using the existing service
 installer and rollback helper. No SQL permissions are added. Only administrators can
 queue updates. Manual queues/status are runtime state; requeue after controller restart.

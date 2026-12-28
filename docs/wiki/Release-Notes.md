@@ -1,9 +1,18 @@
 # PBSGui fork release notes
 
-This page covers RC20, the baseline for the previous wiki refresh, through RC47.
+This page covers RC20, the baseline for the previous wiki refresh, through RC48.
 These are prereleases. Use the published release page for installer downloads
 and the full change list. See [Getting started]({{wiki}}/Getting-Started) for
 package selection.
+
+## RC48 · Outbound proxy and controller-delivered relay updates
+
+- **Settings > Outbound proxy** defaults to the system proxy for the service account. Admins can set one HTTP or HTTPS proxy and optional bypass hosts for PBSGui outbound HTTP.
+- With a global proxy configured, the controller downloads and verifies the relay package and sends it over the existing enrolled connection. In system mode each relay downloads through its local settings.
+
+Upgrade the controller to RC48. Upgrade older relays once with **Push upgrade** or the service-only installer before using controller delivery. Explicit proxy URLs are configured without embedded credentials. Windows system mode supports static proxy settings and proxy environment variables. SQL, PBS backup streams, SMTP and browser downloads use their normal connections.
+
+[RC48 release]({{repo}}/releases/tag/v0.4.0-cs.rc.48) · [Outbound proxy guide]({{wiki}}/Automatic-Updates#outbound-proxy)
 
 ## RC47 · Release compatibility, relay replacement and status indicators
 

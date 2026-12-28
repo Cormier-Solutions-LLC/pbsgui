@@ -451,6 +451,16 @@ fn update_installation_and_policy_changes_require_admin() {
 }
 
 #[test]
+fn proxy_settings_require_admin() {
+    use pbsgui_ipc::{Request, UserRole};
+    for request in [Request::GetProxySettings, Request::SaveProxySettings { proxy_url: None, bypass: String::new() }] {
+        assert!(super::allowed(UserRole::Admin, &request));
+        assert!(!super::allowed(UserRole::Config, &request));
+        assert!(!super::allowed(UserRole::ReadOnly, &request));
+    }
+}
+
+#[test]
 fn runtime_controls_preserve_admin_boundaries() {
     for request in [
         Request::RestartEngine { confirmed: true },

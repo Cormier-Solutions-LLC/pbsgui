@@ -47,6 +47,7 @@ pub struct AgentStatus {
     pub version: String,
     pub managed: bool,
     pub update_capable: bool,
+    pub update_transfer_capable: bool,
     pub incompatible: bool,
     pub protocol: u32,
     pub connection_id: Uuid,
@@ -60,6 +61,7 @@ struct AgentConn {
     control: mpsc::Sender<ControlMsg>,
     managed: bool,
     update_capable: bool,
+    update_transfer_capable: bool,
     staging_change_capable: bool,
     proto: u32,
     cancel: CancellationToken,
@@ -183,6 +185,7 @@ impl RelayServer {
                 version: a.version.clone(),
                 managed: a.managed,
                 update_capable: a.update_capable,
+                update_transfer_capable: a.update_transfer_capable,
                 incompatible: a.proto != RELAY_PROTO_VERSION,
                 protocol: a.proto,
                 connection_id: a.id,
@@ -254,36 +257,90 @@ impl RelayServer {
                 action,
             })
             .await?;
-        tokio::time::timeout(Duration::from_secs(limit), async {
-            let view = match read_frame(&mut stream).await? {
-                Some(Frame::Control(ControlMsg::ManagedInfo { view })) => view,
-                Some(Frame::Control(ControlMsg::End { error, .. })) => anyhow::bail!(
-                    "{}",
-                    error.unwrap_or_else(|| "Service configuration failed".into())
-                ),
-                None => {
-                    return Err(std::io::Error::new(
-                        std::io::ErrorKind::UnexpectedEof,
-                        "Relay closed the management session before replying",
-                    )
-                    .into())
+        tokio::time::timeout(Duration::from_secs(limit), Self::managed_reply(&mut stream))
+            .await
+            .context("Service configuration timed out")?
+    }
+
+    pub async fn send_update(
+        &self,
+        agent: &str,
+        package: &std::path::Path,
+        sha256: &str,
+        tag: &str,
+    ) -> anyhow::Result<serde_json::Value> {
+        let mut file = tokio::fs::File::open(package).await?;
+        let bytes = file.metadata().await?.len();
+        anyhow::ensure!(
+            (1..=crate::updates::relays::MAX_RELAY_UPDATE).contains(&bytes),
+            "Invalid relay package size"
+        );
+        let mut stream = self
+            .open_session(agent, |session_id| ControlMsg::Manage {
+                session_id,
+                action: super::proto::ManagedAction::InstallUpdate {
+                    tag: tag.to_owned(),
+                    bytes,
+                    sha256: sha256.to_owned(),
+                },
+            })
+            .await?;
+        tokio::time::timeout(Duration::from_secs(900), async {
+            use tokio::io::AsyncReadExt;
+            let transfer = async {
+                let mut buffer = vec![0; 1024 * 1024];
+                let mut sent = 0;
+                while sent < bytes {
+                    let chunk = (bytes - sent).min(buffer.len() as u64) as usize;
+                    file.read_exact(&mut buffer[..chunk]).await?;
+                    super::proto::write_data(&mut stream, &buffer[..chunk]).await?;
+                    sent += chunk as u64;
                 }
-                _ => anyhow::bail!("Invalid service configuration response"),
-            };
-            let end = read_frame(&mut stream).await?.ok_or_else(|| {
-                std::io::Error::new(
-                    std::io::ErrorKind::UnexpectedEof,
-                    "Relay closed the management session before completing its reply",
+                write_control(
+                    &mut stream,
+                    &ControlMsg::End {
+                        ok: true,
+                        error: None,
+                    },
                 )
-            })?;
-            anyhow::ensure!(
-                matches!(end, Frame::Control(ControlMsg::End { ok: true, .. })),
-                "Incomplete service configuration response"
-            );
-            Ok(view)
+                .await
+            };
+            transfer
+                .await
+                .map_err(|error| anyhow::anyhow!("Relay package transfer failed: {error}"))?;
+            Self::managed_reply(&mut stream).await
         })
         .await
-        .context("Service configuration timed out")?
+        .context("Timed out transferring the verified update to the relay")?
+    }
+
+    async fn managed_reply(stream: &mut TlsStream) -> anyhow::Result<serde_json::Value> {
+        let view = match read_frame(stream).await? {
+            Some(Frame::Control(ControlMsg::ManagedInfo { view })) => view,
+            Some(Frame::Control(ControlMsg::End { error, .. })) => anyhow::bail!(
+                "{}",
+                error.unwrap_or_else(|| "Service configuration failed".into())
+            ),
+            None => {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::UnexpectedEof,
+                    "Relay closed the management session before replying",
+                )
+                .into())
+            }
+            _ => anyhow::bail!("Invalid service configuration response"),
+        };
+        let end = read_frame(stream).await?.ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::UnexpectedEof,
+                "Relay closed the management session before completing its reply",
+            )
+        })?;
+        anyhow::ensure!(
+            matches!(end, Frame::Control(ControlMsg::End { ok: true, .. })),
+            "Incomplete service configuration response"
+        );
+        Ok(view)
     }
 
     /// Accept relay connections until `shutdown` trips.
@@ -397,7 +454,8 @@ impl RelayServer {
                 &command,
                 ControlMsg::Manage {
                     action: super::proto::ManagedAction::Status
-                        | super::proto::ManagedAction::Update { .. },
+                        | super::proto::ManagedAction::Update { .. }
+                        | super::proto::ManagedAction::InstallUpdate { .. },
                     ..
                 }
             );
@@ -410,6 +468,15 @@ impl RelayServer {
                 }
             ) {
                 anyhow::ensure!(a.update_capable, "Install the current service-only package locally once to enable remote updates");
+            }
+            if matches!(
+                &command,
+                ControlMsg::Manage {
+                    action: super::proto::ManagedAction::InstallUpdate { .. },
+                    ..
+                }
+            ) {
+                anyhow::ensure!(a.managed && a.update_transfer_capable, "This relay needs the current service-only package before it can receive updates from the controller");
             }
             if matches!(
                 &command,
@@ -620,6 +687,7 @@ async fn handle_conn(shared: Arc<Shared>, stream: TlsStream) -> anyhow::Result<(
             proto,
             managed,
             update_capable,
+            update_transfer_capable,
             staging_change_capable,
         }) => {
             serve_control(
@@ -632,6 +700,7 @@ async fn handle_conn(shared: Arc<Shared>, stream: TlsStream) -> anyhow::Result<(
                 proto,
                 managed,
                 update_capable,
+                update_transfer_capable,
                 staging_change_capable,
             )
             .await
@@ -664,6 +733,7 @@ async fn serve_control(
     proto: u32,
     managed: bool,
     update_capable: bool,
+    update_transfer_capable: bool,
     staging_change_capable: bool,
 ) -> anyhow::Result<()> {
     let (mut rd, mut wr) = tokio::io::split(stream);
@@ -717,6 +787,7 @@ async fn serve_control(
                 control: ctl_tx,
                 managed,
                 update_capable,
+                update_transfer_capable,
                 staging_change_capable,
                 proto,
                 cancel: cancel.clone(),

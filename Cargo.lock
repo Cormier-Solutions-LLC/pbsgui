@@ -1924,9 +1924,11 @@ dependencies = [
  "pin-project-lite",
  "socket2",
  "sync_wrapper",
+ "system-configuration",
  "tokio",
  "tower-service",
  "tracing",
+ "windows-registry",
 ]
 
 [[package]]
@@ -3034,7 +3036,7 @@ dependencies = [
 
 [[package]]
 name = "pbs-client"
-version = "0.4.0-cs.rc.47"
+version = "0.4.0-cs.rc.48"
 dependencies = [
  "aes-gcm",
  "bytes",
@@ -3062,7 +3064,7 @@ dependencies = [
 
 [[package]]
 name = "pbsgui"
-version = "0.4.0-cs.rc.47"
+version = "0.4.0-cs.rc.48"
 dependencies = [
  "pbsgui-ipc",
  "rfd",
@@ -3076,7 +3078,7 @@ dependencies = [
 
 [[package]]
 name = "pbsgui-ad-engine"
-version = "0.4.0-cs.rc.47"
+version = "0.4.0-cs.rc.48"
 dependencies = [
  "anyhow",
  "clap",
@@ -3095,7 +3097,7 @@ dependencies = [
 
 [[package]]
 name = "pbsgui-cli"
-version = "0.4.0-cs.rc.47"
+version = "0.4.0-cs.rc.48"
 dependencies = [
  "anyhow",
  "clap",
@@ -3112,7 +3114,7 @@ dependencies = [
 
 [[package]]
 name = "pbsgui-core"
-version = "0.4.0-cs.rc.47"
+version = "0.4.0-cs.rc.48"
 dependencies = [
  "anyhow",
  "argon2",
@@ -3121,6 +3123,7 @@ dependencies = [
  "keyring",
  "pbs-client",
  "rand 0.8.8",
+ "reqwest 0.12.28",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -3133,7 +3136,7 @@ dependencies = [
 
 [[package]]
 name = "pbsgui-engine"
-version = "0.4.0-cs.rc.47"
+version = "0.4.0-cs.rc.48"
 dependencies = [
  "anyhow",
  "argon2",
@@ -3178,7 +3181,7 @@ dependencies = [
 
 [[package]]
 name = "pbsgui-ipc"
-version = "0.4.0-cs.rc.47"
+version = "0.4.0-cs.rc.48"
 dependencies = [
  "interprocess",
  "pbsgui-core",
@@ -3191,7 +3194,7 @@ dependencies = [
 
 [[package]]
 name = "pbsgui-vss"
-version = "0.4.0-cs.rc.47"
+version = "0.4.0-cs.rc.48"
 dependencies = [
  "anyhow",
  "windows 0.58.0",
@@ -3200,7 +3203,7 @@ dependencies = [
 
 [[package]]
 name = "pbsgui-web"
-version = "0.4.0-cs.rc.47"
+version = "0.4.0-cs.rc.48"
 dependencies = [
  "anyhow",
  "axum",
@@ -4365,6 +4368,27 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "system-configuration"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "501336eb7ba9e417300a6a0fa985721065467aa83a6dcf0422a8e43e4c0328fa"
+dependencies = [
+ "bitflags 2.13.2",
+ "core-foundation",
+ "system-configuration-sys",
+]
+
+[[package]]
+name = "system-configuration-sys"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8e1d1b10ced5ca923a1fcb8d03e96b8d3268065d724548c0211415ff6ac6bac4"
+dependencies = [
+ "core-foundation-sys",
+ "libc",
 ]
 
 [[package]]
@@ -5645,6 +5669,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "windows-registry"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "12fbe4d85e19fcacc2735a3585205c4fb144b6a434db14d4c17919f2caca2ae7"
+dependencies = [
+ "windows-link 0.101.0",
+ "windows-result 0.101.0",
+ "windows-strings 0.101.0",
+]
+
+[[package]]
 name = "windows-result"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5660,6 +5695,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7781fa89eaf60850ac3d2da7af8e5242a5ea78d1a11c49bf2910bb5a73853eb5"
 dependencies = [
  "windows-link 0.2.1",
+]
+
+[[package]]
+name = "windows-result"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a02baed928b12dbc90e3a37d1504af179d275e13427510f6bcded0607c9251a7"
+dependencies = [
+ "windows-link 0.101.0",
 ]
 
 [[package]]
@@ -5690,6 +5734,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7837d08f69c77cf6b07689544538e017c1bfcf57e34b4c0ff58e6c2cd3b37091"
 dependencies = [
  "windows-link 0.2.1",
+]
+
+[[package]]
+name = "windows-strings"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3301e29c2a308301e0e84fe4242684b1310864f3e15aba65b4ae41f1a44f7f95"
+dependencies = [
+ "windows-link 0.101.0",
 ]
 
 [[package]]
