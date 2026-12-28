@@ -42,13 +42,15 @@
       <p id="sqlw-excessive-credentials" class="hidden">The tested account has server-wide SQL privileges. Set up a backup login with grants for the selected databases.</p>
       <p>Restricted accounts use SQL Staging. VDI streaming requires an existing sysadmin account. You can continue to Backup Options with your current account.</p>
       <div>
-        <p>Create a new database-scoped backup account. Existing accounts are never overwritten or adopted. Provisioning credentials are temporary.</p>
         <label><input id="sqln-repair" type="checkbox"> Repair metadata helpers for existing backup accounts (preserve logins and passwords)</label>
-        <label>New backup login<input id="sqln-login" value="pbsBackupUser"></label>
-        <label>Runtime account type<select id="sqln-runtime"><option value="sql_login">Generate a SQL login and password (mixed mode)</option><option value="windows_account">Map an existing dedicated Windows account</option></select></label>
-        <div id="sqln-runtime-label" class="hidden"><label>Existing Windows account<input id="sqln-windows" placeholder="DOMAIN\\pbsBackupUser"></label><label>Runtime password<input id="sqln-runtime-pass" type="password" autocomplete="off"></label></div>
-        <label class="check"><input id="sqln-view-server-state" type="checkbox"> Grant VIEW SERVER STATE to the new login</label>
-        <p class="muted">Optional. Allows the login to read server-wide status and diagnostic information.</p>
+        <div id="sqln-account-creation">
+          <p>Create a new database-scoped backup account. Existing accounts are never overwritten or adopted. Provisioning credentials are temporary.</p>
+          <label>Runtime account type<select id="sqln-runtime"><option value="sql_login">Generate a SQL login and password (mixed mode)</option><option value="windows_account">Map an existing dedicated Windows account</option></select></label>
+          <label id="sqln-login-label">New backup login<input id="sqln-login" value="pbsBackupUser"></label>
+          <div id="sqln-runtime-label" class="hidden"><label>Existing Windows account<input id="sqln-windows" placeholder="DOMAIN\\pbsBackupUser"></label><label>Runtime password<input id="sqln-runtime-pass" type="password" autocomplete="off"></label></div>
+          <label class="check"><input id="sqln-view-server-state" type="checkbox"> Grant VIEW SERVER STATE to the new login</label>
+          <p class="muted">Optional. Allows the login to read server-wide status and diagnostic information.</p>
+        </div>
         <label id="sqln-connection-credentials-label" class="check hidden"><input id="sqln-use-connection-credentials" type="checkbox"> Use the credentials entered in Connection</label>
         <div id="sqln-other-provisioner">
         <label>Provision as<select id="sqln-admin-kind"><option value="sql_login">Temporary SQL administrator</option><option value="windows_account">Temporary Windows administrator</option></select></label>
@@ -162,7 +164,7 @@
     if (final && !repair && (!connection.staging?.sql_path || !connection.staging?.read_path)) {
       throw new Error("Select SQL Staging in Backup Options and enter both staging paths before applying credentials.");
     }
-    const windows = $("sqln-runtime").value === "windows_account";
+    const windows = !repair && $("sqln-runtime").value === "windows_account";
     return {connection,repair_metadata:repair,login_name:$("sqln-login").value.trim() || "pbsBackupUser",databases:discover?[]:lines("sqln-databases"),
       log_backups:$("sqln-log").checked,windows_account:windows?$("sqln-windows").value.trim():null,
       windows_password:windows?$("sqln-runtime-pass").value:null,windows_integrated:false,
@@ -235,7 +237,15 @@
   for(const id of ["sqlc-server","sqlc-port","sqlc-auth","sqlc-user","sqlc-pass","sqlc-trust"])$(id).addEventListener("input",()=>{clear();updateProvisioner();});
   const methodChanged=()=>{if($("sqln-enabled").checked)$("sqln-fallback").checked=false;$("sqln-fallback-panel").classList.toggle("hidden",!$("sqln-vdi").checked);$("sqln-fields").classList.toggle("hidden",!needsStaging());invalidate();window.SqlConnectionWizard?.optionsChanged();};
   $("sqln-enabled").onchange=methodChanged;$("sqln-vdi").onchange=methodChanged;$("sqln-fallback").onchange=methodChanged;
-  $("sqln-runtime").onchange=()=>$("sqln-runtime-label").classList.toggle("hidden",$("sqln-runtime").value!=="windows_account");
+  function updateRuntimeFields() {
+    const repair = $("sqln-repair").checked;
+    const windows = $("sqln-runtime").value === "windows_account";
+    $("sqln-account-creation").classList.toggle("hidden", repair);
+    $("sqln-login-label").classList.toggle("hidden", windows);
+    $("sqln-runtime-label").classList.toggle("hidden", !windows);
+    $("sqln-view-server-state").disabled = repair;
+  }
+  $("sqln-runtime").onchange=updateRuntimeFields;
   $("sqln-admin-kind").onchange=()=>$("sqln-admin-label").classList.toggle("hidden",$("sqln-admin-kind").value==="integrated");
   $("sqln-admin-kind").onchange();
   $("sqln-use-connection-credentials").onchange=()=>updateProvisioner();
@@ -245,7 +255,7 @@
   $("sqln-final-preview").onclick=()=>work(()=>review(false,true));
   $("sqln-repair").onchange=()=>{
     const repair = $("sqln-repair").checked;
-    $("sqln-view-server-state").disabled = repair;
+    updateRuntimeFields();
     invalidate();
     $("sqln-apply").textContent = repair ? "Repair metadata helpers" : "Create required credentials";
   };
@@ -279,7 +289,7 @@
   $("sqln-readiness").onclick=()=>work(async()=>{if(!savedId)throw new Error("Save this connection first.");output(await invoke("check_sql_backup",{connectionId:savedId,databases:lines("sqln-databases")}));});
   $("sqln-pending").onclick=()=>work(async()=>output(await invoke("list_sql_pending")));
   window.SqlNative={fields,clear,open(connection){clear();updateProvisioner(true);savedId=connection?.id||null;const stage=connection?.staging;
-    $("sqln-repair").checked=false;$("sqln-view-server-state").checked=false;$("sqln-view-server-state").disabled=false;$("sqln-apply").textContent="Create required credentials";
+    $("sqln-repair").checked=false;$("sqln-view-server-state").checked=false;updateRuntimeFields();$("sqln-apply").textContent="Create required credentials";
     const policy=connection?.recovery_policy||{};for(const[id,key]of[["retry-full","retry_full_after_failure"],["cleanup-full","cleanup_after_full"],["cleanup-retained","cleanup_retained"],["cleanup-failed","cleanup_failed"],["cleanup-cancelled","cleanup_cancelled"]])$("sqln-"+id).checked=policy[key]??(id.startsWith("cleanup-")&&id!=="cleanup-full");
     const useStaging=!!connection&&connection.backup_method!=="vdi";$("sqln-enabled").checked=useStaging;$("sqln-vdi").checked=!useStaging;$("sqln-fallback").checked=!!connection?.fallback_to_staging;$("sqln-fallback-panel").classList.toggle("hidden",useStaging);$("sqln-fields").classList.toggle("hidden",!needsStaging());
     for(const [id,key] of [["sqln-sqlpath","sql_path"],["sqln-readpath","read_path"]])$(id).value=stage?.[key]||"";
