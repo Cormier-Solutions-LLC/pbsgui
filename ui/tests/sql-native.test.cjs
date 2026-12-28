@@ -3,7 +3,10 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs"),vm=require("node:vm");
 function page(handler=async()=>({}),https=true,native=false,acceptReplica=false){
  const elements=new Map(),calls=[],prompts=[];
- function element(){return {value:"",checked:false,disabled:false,children:[],listeners:{},style:{},classList:{toggle(){},add(){},remove(){}},append(...children){this.children.push(...children);},prepend(child){this.children.unshift(child);},replaceChildren(...children){this.children=children;},insertBefore(child){this.children.push(child);},addEventListener(type,handler){(this.listeners[type]??=[]).push(handler);},dispatchEvent(event){for(const handler of this.listeners[event.type]||[])handler(event);}};}
+ function element(){
+  const classes=new Set();
+  return {value:"",checked:false,disabled:false,children:[],listeners:{},style:{},classList:{toggle(name,enabled){enabled?classes.add(name):classes.delete(name);},add(name){classes.add(name);},remove(name){classes.delete(name);},contains(name){return classes.has(name);}},append(...children){this.children.push(...children);},prepend(child){this.children.unshift(child);},replaceChildren(...children){this.children=children;},insertBefore(child){this.children.push(child);},addEventListener(type,handler){(this.listeners[type]??=[]).push(handler);},dispatchEvent(event){for(const handler of this.listeners[event.type]||[])handler(event);}};
+ }
  const el=id=>{if(!elements.has(id))elements.set(id,element());return elements.get(id);};
  const context=vm.createContext({console,structuredClone,location:{protocol:https?"https:":"http:"},Option:function(text,value){return {text,value};},window:{...(native?{__TAURI__:{core:{}}}:{}),confirm:message=>{prompts.push(message);return acceptReplica;},pbsgui:{invoke:async(name,args)=>{calls.push({name,args:structuredClone(args)});return handler(name,args);}}},document:{getElementById:el,createElement:element,createTextNode:text=>({text})},gatherSqlConnForm:()=>({connection:{id:"single-profile",name:"SQL",server:"DB01",port:1433,auth:{kind:"integrated"},...context.window.SqlNative.fields()}}),openSqlConnForm:connection=>context.window.SqlNative.open(connection),loadSqlConnections:async()=>{}});
  vm.runInContext(fs.readFileSync(require.resolve("../sql-setup-guide.js"),"utf8"),context);
@@ -15,6 +18,28 @@ function page(handler=async()=>({}),https=true,native=false,acceptReplica=false)
 }
 test("browser provisioning refuses HTTP before sending temporary credentials",async()=>{
  const app=page(undefined,false);await app.el("sqln-preview").onclick();assert.equal(app.calls.length,0);assert.match(app.output(),/Enable TLS/);
+});
+
+test("credential fields follow the runtime choice and stay hidden during metadata repair",async()=>{
+ const app=page();
+ const content=app.el("sqlc-form").children[0].innerHTML;
+ assert.match(content,/id="sqln-runtime"[\s\S]*id="sqln-login"/);
+ assert.equal(app.el("sqln-login-label").classList.contains("hidden"),false);
+ assert.equal(app.el("sqln-runtime-label").classList.contains("hidden"),true);
+ app.el("sqln-runtime").value="windows_account";
+ app.el("sqln-runtime").onchange();
+ assert.equal(app.el("sqln-login-label").classList.contains("hidden"),true);
+ assert.equal(app.el("sqln-runtime-label").classList.contains("hidden"),false);
+ app.el("sqln-runtime-pass").value="unsaved-runtime-password";
+ app.el("sqln-repair").checked=true;
+ app.el("sqln-repair").onchange();
+ assert.equal(app.el("sqln-account-creation").classList.contains("hidden"),true);
+ await app.el("sqln-preview").onclick();
+ assert.equal(app.calls[0].args.plan.windows_password,null);
+ app.el("sqln-repair").checked=false;
+ app.el("sqln-repair").onchange();
+ assert.equal(app.el("sqln-account-creation").classList.contains("hidden"),false);
+ assert.equal(app.el("sqln-runtime-label").classList.contains("hidden"),false);
 });
 
 test("credential checks can run without staging, but applying grants requires a reviewed staging path",async()=>{
