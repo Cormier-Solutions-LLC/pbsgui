@@ -18,12 +18,12 @@ pub mod accounts;
 pub mod config;
 pub mod console;
 pub mod engine_control;
+pub mod proxy;
 pub mod recovery;
 pub mod secrets;
 pub mod signed;
 pub mod storage;
 pub mod tls;
-pub mod proxy;
 
 /// The identity that separates one engine's on-disk state from another's.
 #[derive(Clone, Copy, Debug)]
