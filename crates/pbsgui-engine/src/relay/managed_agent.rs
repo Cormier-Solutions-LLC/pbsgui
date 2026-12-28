@@ -416,10 +416,14 @@ pub async fn serve(
     stream: &mut tokio_rustls::client::TlsStream<tokio::net::TcpStream>,
     action: ManagedAction,
 ) -> anyhow::Result<u64> {
-    let view = if let ManagedAction::Update { repository, tag } = action {
-        crate::updates::relays::install(&repository, &tag).await?
-    } else {
-        query(action).await?
+    let view = match action {
+        ManagedAction::Update { repository, tag } => {
+            crate::updates::relays::install(&repository, &tag).await?
+        }
+        ManagedAction::InstallUpdate { tag, bytes, sha256 } => {
+            crate::updates::relays::install_stream(stream, &tag, bytes, &sha256).await?
+        }
+        action => query(action).await?,
     };
     super::proto::write_control(stream, &ControlMsg::ManagedInfo { view }).await?;
     super::proto::write_control(

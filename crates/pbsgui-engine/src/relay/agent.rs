@@ -199,6 +199,7 @@ async fn connect_and_serve(
             proto: RELAY_PROTO_VERSION,
             managed: super::managed_agent::enabled(),
             update_capable: super::managed_agent::enabled(),
+            update_transfer_capable: super::managed_agent::enabled(),
             staging_change_capable: cfg!(windows) && super::managed_agent::enabled(),
         },
     )
@@ -246,7 +247,8 @@ async fn connect_and_serve(
             let requested = matches!(
                 &msg,
                 ControlMsg::Manage {
-                    action: super::proto::ManagedAction::Update { .. },
+                    action: super::proto::ManagedAction::Update { .. }
+                        | super::proto::ManagedAction::InstallUpdate { .. },
                     ..
                 }
             );

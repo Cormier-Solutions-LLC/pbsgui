@@ -13,6 +13,7 @@ anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "system-proxy"] }
 sha2 = "0.10"
 # Sign the on-disk JSON stores (HMAC-SHA256) so tampering or corruption is caught.
 hmac = "0.12"
@@ -31,6 +32,7 @@ keyring = { version = "3", features = ["windows-native"] }
 # Security APIs used to restrict the config directory's ACL.
 windows = { version = "0.58", features = [
     "Win32_Foundation",
+    "Win32_Networking_WinHttp",
     "Win32_Security",
     "Win32_Security_Authorization",
     "Win32_Security_Credentials",

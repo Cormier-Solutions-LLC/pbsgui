@@ -1,10 +1,8 @@
-## PBSGui 0.4.0-cs.rc.47
+## PBSGui 0.4.0-cs.rc.48
 
-- Choose the update repository from a dropdown. `sol1/pbsgui` is the Default for new installations. `Cormier-Solutions-LLC/pbsgui` is Experimental. Existing sources remain selected, and **Add a repo** accepts a custom GitHub repository.
-- Choose an exact release before saving a repository or channel change. The compatibility review names affected relays, SQL connections, and jobs and offers **Cancel** and **Continue**.
-- Use **Install on a server** or **Replace relay** to install the controller's relay build over an existing verified enrollment. PBSGui retains the enrollment and staging data. Incompatible relay paths stay disabled until a compatible agent authenticates again.
-- Headers show a red circled exclamation for errors and available updates and a yellow one for warnings, including known excessive permissions on saved SQL logins.
+- **Settings > Outbound proxy** defaults to the service account's system settings. Administrators can supply one HTTP or HTTPS proxy and optional bypass hosts.
+- With a global proxy, PBSGui downloads and verifies relay updates on the controller and transfers the packages over enrolled relay connections. In system mode each relay uses its local proxy settings.
 
-Upgrade the controller to RC47 and open **Settings > Application updates > Update checks**. Apply the chosen version from **Available update**. Automatic controller and relay upgrades pause while the switch is pending. Releases without compatibility information, including older original desktop installers, require manual installation. Run the connection check and save in RC47 to record a SQL permission warning.
+Upgrade the controller to RC48. Upgrade older relays once by WinRM or with the service-only installer before using controller delivery. Explicit proxy URLs omit embedded credentials. Windows system mode supports static proxy settings and proxy environment variables.
 
-[Update source and version guide](https://github.com/Cormier-Solutions-LLC/pbsgui/wiki/Automatic-Updates)
+[Outbound proxy guide](https://github.com/Cormier-Solutions-LLC/pbsgui/wiki/Automatic-Updates#outbound-proxy)

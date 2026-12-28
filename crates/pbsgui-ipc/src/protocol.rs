@@ -400,6 +400,8 @@ pub struct RelayAgentInfo {
     #[serde(default)]
     pub update_capable: bool,
     #[serde(default)]
+    pub update_transfer_capable: bool,
+    #[serde(default)]
     pub incompatible: bool,
     #[serde(default)]
     pub update_status: Option<String>,
@@ -1352,6 +1354,7 @@ pub enum Request {
     /// Get the Prometheus metrics exporter settings.
     GetMetrics,
     GetTlsSettings,
+    GetProxySettings,
     GetEngineControl,
     WebHostSettings {
         action: WebHostAction,
@@ -1378,6 +1381,11 @@ pub enum Request {
     },
     SaveTlsSettings {
         ignore_certificate_errors: bool,
+    },
+    SaveProxySettings {
+        proxy_url: Option<String>,
+        #[serde(default)]
+        bypass: String,
     },
     /// Save the metrics settings and (re)start or stop the exporter accordingly.
     SaveMetrics {
@@ -1548,6 +1556,10 @@ pub enum Reply {
     TlsSettings {
         ignore_certificate_errors: bool,
     },
+    ProxySettings {
+        proxy_url: Option<String>,
+        bypass: String,
+    },
     EngineControl {
         view: serde_json::Value,
     },
@@ -1637,6 +1649,7 @@ impl Reply {
             self,
             Reply::SqlProvisionPreview { .. }
                 | Reply::TlsSettings { .. }
+                | Reply::ProxySettings { .. }
                 | Reply::EngineControl { .. }
                 | Reply::WebHostSettings { .. }
                 | Reply::JobHistory { .. }

@@ -448,6 +448,8 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
         | Request::InstallUpdate
         | Request::GetTlsSettings
         | Request::SaveTlsSettings { .. }
+        | Request::GetProxySettings
+        | Request::SaveProxySettings { .. }
         | Request::AuthEmailStart { .. }
         | Request::AuthEmailFinish { .. }
         | Request::AuthProvider

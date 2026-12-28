@@ -20,6 +20,7 @@
     "sql_provision_preview", "sql_provision_apply", "repair_sql_metadata", "reconcile_sql_pending", "check_sql_backup", "list_sql_pending",
     "backup_configuration", "inspect_configuration_backup", "restore_configuration", "save_configuration_job",
     "get_tls_settings", "save_tls_settings",
+    "get_proxy_settings", "save_proxy_settings",
     "get_sql_backup_settings", "save_sql_backup_settings", "get_engine_control", "restart_engine", "web_host_settings", "get_cli_component", "prepare_cli_component", "install_cli_component", "download_and_install_update", "get_configuration_schedule", "save_configuration_schedule",
     "get_updates", "save_update_settings", "list_update_releases", "check_updates", "download_update", "install_update",
   ]);
@@ -156,7 +157,7 @@
       case "auth_user": return reply.user;
       case "proxmox_auth": return reply.view;
       case "configuration_backup": return reply.view;
-      case "tls_settings": case "sql_backup_settings": return reply;
+      case "tls_settings": case "sql_backup_settings": case "proxy_settings": return reply;
       case "integrations": case "engine_control": case "web_host_settings": return reply.view;
       case "task_view": case "sql_restore_wizard_view": return reply.view;
       case "updates": return reply.view;

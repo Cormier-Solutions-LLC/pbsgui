@@ -27,6 +27,7 @@ pub fn writes_configuration(request: &pbsgui_ipc::Request) -> bool {
             | SaveNotifications { .. }
             | SaveMetrics { .. }
             | SaveTlsSettings { .. }
+            | SaveProxySettings { .. }
             | SaveSqlBackupSettings { .. }
             | SqlProvisionApply { .. }
             | RepairSqlMetadata { .. }

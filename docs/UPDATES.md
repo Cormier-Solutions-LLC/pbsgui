@@ -57,6 +57,28 @@ PBSGui engine service registered to the current installation directory. Isolated
 foreground instances and Linux installations cannot automatically install a
 Windows package. SQL-host agents are maintained separately.
 
+## Outbound proxy
+
+Open **Settings > Outbound proxy** as an administrator. **Use system proxy
+settings** uses the HTTP proxy configured for the running service account. On
+Windows this includes the configured static machine WinHTTP proxy. Process
+environment settings such as `HTTPS_PROXY` and `NO_PROXY` also apply. Each
+relay downloads its own updates using its host's system settings.
+
+Choose **Use one proxy for PBSGui** to set an HTTP or HTTPS proxy URL and an
+optional comma-separated bypass list. The controller uses this configuration
+for HTTPS release checks, installer and CLI downloads, and supported outbound
+HTTP requests. Updates go from GitHub to the controller through the proxy,
+then through the existing authenticated relay connection. Relays that receive
+the package from the controller need no GitHub access or proxy credentials.
+
+Upgrade a relay to RC48 or later once with **Push upgrade** or the service-only
+installer before using controller-delivered updates. Its existing enrollment
+and staged backups are retained. The application proxy applies to outbound HTTP.
+SQL Server, PBS backup traffic, SMTP, and browser downloads use their existing
+connections. The explicit proxy URL accepts an origin without embedded credentials.
+Windows system mode supports static settings and proxy environment variables.
+
 ## Download and install options
 
 **Download updates automatically** stages a release in the engine's protected

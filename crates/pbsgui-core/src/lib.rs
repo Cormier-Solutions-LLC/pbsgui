@@ -18,6 +18,7 @@ pub mod accounts;
 pub mod config;
 pub mod console;
 pub mod engine_control;
+pub mod proxy;
 pub mod recovery;
 pub mod secrets;
 pub mod signed;

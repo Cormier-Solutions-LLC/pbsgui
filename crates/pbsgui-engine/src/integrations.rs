@@ -236,9 +236,8 @@ pub async fn enable(id: &str, enabled: bool) -> anyhow::Result<Value> {
     view()
 }
 fn client() -> anyhow::Result<reqwest::Client> {
-    Ok(reqwest::Client::builder()
+    Ok(pbsgui_core::proxy::client_builder()?
         .https_only(true)
-        .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(20))
         .build()?)
