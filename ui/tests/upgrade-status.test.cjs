@@ -10,7 +10,7 @@ function fixture(){
  const body=new Element();
  const context={URL,AbortSignal,module:{exports:{}},Date,sessionStorage:{setItem:(k,v)=>stored.set(k,v),getItem:k=>stored.get(k)||null,removeItem:k=>stored.delete(k)},setInterval:fn=>{poll=fn;return 1;},clearInterval(){},window:{addEventListener:(name,fn)=>events[name]=fn,FormDialogs:{closeAll(){}}},document:{body,createElement:()=>new Element(),getElementById:id=>elements.find(e=>e.id===id),querySelector:name=>body.querySelector(name),querySelectorAll:()=>elements.filter(e=>e.open)},location:{href:'https://host:8079/?ui=old#settings',replace:url=>redirects.push(url)},fetch:async()=>{const next=responses.shift();if(next instanceof Error)throw next;return next;}};
  vm.runInNewContext(fs.readFileSync(require.resolve('../upgrade-status.js'),'utf8'),context);
- return {api:context.window.UpgradeStatus,context,stored,redirects,responses,poll:()=>poll(),screen:()=>context.document.getElementById('upgrade-status')};
+ return {api:context.window.UpgradeStatus,context,stored,events,redirects,responses,poll:()=>poll(),screen:()=>context.document.getElementById('upgrade-status')};
 }
 const view={available:{tag:'v0.4.0-cs.rc.29'},installing:false};
 test('install intent displays and persists before the request can restart services',()=>{
@@ -44,4 +44,14 @@ test('same-version source switches wait for the selected release to finish insta
  f.responses.push(ready);await f.poll();assert.equal(f.redirects.length,0);
  selected=null;
  f.responses.push(ready);await f.poll();assert.equal(f.redirects.length,1);
+});
+test('reloading during an update restores the target from the engine and only stores a timestamp',async()=>{
+ const initial=fixture();initial.api.start(view);
+ const saved=Array.from(initial.stored.entries());
+ assert.equal(saved.length,1);assert.match(saved[0][1],/^\d+$/);
+ const reloaded=fixture();reloaded.stored.set(...saved[0]);
+ reloaded.context.window.pbsgui={invoke:async()=>({...view,installing:true,current_version:'0.4.0-cs.rc.28'})};
+ reloaded.events.DOMContentLoaded();await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(reloaded.api.active(),true);assert.equal(reloaded.redirects.length,0);
+ assert.match(reloaded.screen().querySelector('.upgrade-target').textContent,/v0\.4\.0-cs\.rc\.29/);
 });
