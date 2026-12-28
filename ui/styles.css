@@ -86,7 +86,7 @@ main.content { flex: 1; overflow: auto; width: 100%; max-width: 1600px; margin-i
 #settings-next-url { color: var(--accent); overflow-wrap: anywhere; }
 @media (max-width: 860px) { .settings-layout { grid-template-columns: minmax(0, 1fr); } }
 .modal-overlay .modal { max-height: 90dvh; overflow: auto; }
-.cui-form-dialog {
+.pbsgui-form-dialog {
   width: min(1080px, calc(100vw - 32px));
   max-width: none;
   max-height: calc(100dvh - 32px);
@@ -97,34 +97,34 @@ main.content { flex: 1; overflow: auto; width: 100%; max-width: 1600px; margin-i
   border: 1px solid var(--border);
   border-radius: 8px;
 }
-.cui-form-dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
-.cui-form-dialog::backdrop { background: var(--bg); opacity: 0.85; }
-.cui-form-dialog-header { display: flex; align-items: center; gap: 16px; padding: 16px 20px; border-bottom: 1px solid var(--border); }
-.cui-form-dialog-header h2 { flex: 1; margin: 0; }
-.cui-form-dialog-body { min-width: 0; overflow: auto; overscroll-behavior: contain; padding: 20px; }
-.cui-form-dialog-body > .settings-panel { border: 0; padding: 0; margin: 0; }
-.cui-form-dialog-body > form > h2:first-child, .cui-form-dialog-body > .settings-panel > h2:first-child { display: none; }
-.cui-form-dialog-body fieldset { min-width: 0; }
-.cui-form-dialog-body pre { overflow-wrap: anywhere; }
-.cui-editor-card { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-bottom: 20px; }
-.cui-editor-card h2, .cui-editor-card p { margin: 0; }
-.cui-editor-card p { max-width: 100%; overflow-wrap: anywhere; }
-.cui-editor-card button { margin-top: auto; }
+.pbsgui-form-dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.pbsgui-form-dialog::backdrop { background: var(--bg); opacity: 0.85; }
+.pbsgui-form-dialog-header { display: flex; align-items: center; gap: 16px; padding: 16px 20px; border-bottom: 1px solid var(--border); }
+.pbsgui-form-dialog-header h2 { flex: 1; margin: 0; }
+.pbsgui-form-dialog-body { min-width: 0; overflow: auto; overscroll-behavior: contain; padding: 20px; }
+.pbsgui-form-dialog-body > .settings-panel { border: 0; padding: 0; margin: 0; }
+.pbsgui-form-dialog-body > form > h2:first-child, .pbsgui-form-dialog-body > .settings-panel > h2:first-child { display: none; }
+.pbsgui-form-dialog-body fieldset { min-width: 0; }
+.pbsgui-form-dialog-body pre { overflow-wrap: anywhere; }
+.pbsgui-editor-card { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-bottom: 20px; }
+.pbsgui-editor-card h2, .pbsgui-editor-card p { margin: 0; }
+.pbsgui-editor-card p { max-width: 100%; overflow-wrap: anywhere; }
+.pbsgui-editor-card button { margin-top: auto; }
 .job-actions { flex-wrap: wrap; }
-.cui-wizard-progress { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 20px; }
+.pbsgui-wizard-progress { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 20px; }
 #sqlw-progress { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
-.cui-wizard-progress button { white-space: normal; }
-.cui-wizard-progress [aria-current="step"] { border-color: var(--accent); color: var(--accent); }
-.cui-wizard-actions { position: sticky; bottom: -20px; padding: 16px 0; margin-bottom: -20px; background: var(--panel); border-top: 1px solid var(--border); }
-#sqlw-summary, .cui-wizard-summary { display: grid; grid-template-columns: minmax(100px, 1fr) 3fr; gap: 10px 16px; overflow-wrap: anywhere; }
-#sqlw-summary dt, .cui-wizard-summary dt { font-weight: 600; }
-#sqlw-summary dd, .cui-wizard-summary dd { margin: 0; }
+.pbsgui-wizard-progress button { white-space: normal; }
+.pbsgui-wizard-progress [aria-current="step"] { border-color: var(--accent); color: var(--accent); }
+.pbsgui-wizard-actions { position: sticky; bottom: -20px; padding: 16px 0; margin-bottom: -20px; background: var(--panel); border-top: 1px solid var(--border); }
+#sqlw-summary, .pbsgui-wizard-summary { display: grid; grid-template-columns: minmax(100px, 1fr) 3fr; gap: 10px 16px; overflow-wrap: anywhere; }
+#sqlw-summary dt, .pbsgui-wizard-summary dt { font-weight: 600; }
+#sqlw-summary dd, .pbsgui-wizard-summary dd { margin: 0; }
 #sqlw-error, #pbsw-error { color: var(--fail); }
 @media (max-width: 600px) {
-  .cui-form-dialog { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); }
-  .cui-form-dialog-header, .cui-form-dialog-body { padding: 12px; }
-  .cui-wizard-progress { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .cui-wizard-actions { bottom: -12px; margin-bottom: -12px; }
+  .pbsgui-form-dialog { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); }
+  .pbsgui-form-dialog-header, .pbsgui-form-dialog-body { padding: 12px; }
+  .pbsgui-wizard-progress { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pbsgui-wizard-actions { bottom: -12px; margin-bottom: -12px; }
 }
 @media (max-width: 860px) {
   .topbar .tabs { order: 2; width: 100%; }
@@ -1368,7 +1368,7 @@ button.running {
 #app-users-list { max-height: 260px; overflow-y: auto; }
 
 /* Settings editors use the same tabs, footer and full-width application notices. */
-.cui-form-dialog.settings-editor[open] { grid-template-rows: auto minmax(0,1fr) auto; }
+.pbsgui-form-dialog.settings-editor[open] { grid-template-rows: auto minmax(0,1fr) auto; }
 .settings-tab-strip { display:flex; flex:1; gap:8px; min-width:0; overflow-x:auto; }
 .settings-tab-strip [role="tab"] { background:transparent; border-color:transparent; white-space:nowrap; }
 .settings-tab-strip [aria-selected="true"] { color:var(--accent); border-bottom-color:var(--accent); }
@@ -1441,7 +1441,7 @@ button.running {
 #app-users-form .settings-editor-footer { position:sticky; bottom:0; margin:20px -20px -20px; }
 #integration-types label { display:flex; gap:10px; align-items:center; }
 #integration-types input { width:auto; }
-#integration-wizard .cui-form-dialog-body { overflow-y:auto; }
+#integration-wizard .pbsgui-form-dialog-body { overflow-y:auto; }
 
 .login-password-heading { display:flex; align-items:center; gap:8px; margin-top:12px; }
 .login-password-heading label { margin:0; }
@@ -1458,7 +1458,7 @@ button.running {
 .job-card.status-running .status-dot { background: var(--accent); }
 .job-card.status-running .chip { color: var(--accent); background: color-mix(in srgb,var(--accent) 15%,var(--panel)); }
 
-.cui-form-dialog-body > #sql-metadata-repair > h2:first-child { display: none; }
+.pbsgui-form-dialog-body > #sql-metadata-repair > h2:first-child { display: none; }
 @media (max-width: 700px) {
   .job-card { flex-direction: column; align-items: stretch; }
   .job-card .job-actions { width: 100%; justify-content: flex-start; }
@@ -1499,8 +1499,8 @@ button.running {
 .run-timing { display:flex; flex-wrap:wrap; gap:10px 24px; padding:12px 0; color:var(--muted); }
 #logging-panel .settings-status, #logging-panel p, #logging-panel textarea { overflow-wrap:anywhere; }
 #logging-panel-dialog { grid-template-columns:minmax(0,1fr); }
-#logging-panel-dialog .cui-form-dialog-header { min-width:0; }
-#logging-panel-dialog .cui-form-dialog-header > button { flex-shrink:0; }
+#logging-panel-dialog .pbsgui-form-dialog-header { min-width:0; }
+#logging-panel-dialog .pbsgui-form-dialog-header > button { flex-shrink:0; }
 
 .job-pause-status { color:var(--warn); margin:12px 0 0; overflow-wrap:anywhere; }
 .job-card[data-pause-state="paused"] { border-left-color:var(--warn); }
@@ -1650,7 +1650,7 @@ main.content {min-height:0;margin-bottom:var(--running-dock-height,0px);padding-
 .running-dock-body[hidden],.running-dock-resize[hidden]{display:none}
 
 .dock-actions{display:flex;gap:8px;margin-left:auto}.dock-actions button{padding:5px 12px}
-#run-dialog .cui-form-dialog-body{max-height:75dvh}#run-dialog #run{margin-top:0;border-top:0;padding-top:0}
+#run-dialog .pbsgui-form-dialog-body{max-height:75dvh}#run-dialog #run{margin-top:0;border-top:0;padding-top:0}
 
 .upgrade-status {margin:0;border:0;width:100vw;max-width:none;height:100dvh;max-height:none;color:var(--text)}
 
@@ -1661,7 +1661,7 @@ main.content {min-height:0;margin-bottom:var(--running-dock-height,0px);padding-
 
 #sql-discovery .settings-editor-footer { position:sticky; bottom:0; margin-top:20px; }
 
-#remote-service-form .cui-wizard-progress { grid-template-columns:repeat(3,minmax(0,1fr)); }
+#remote-service-form .pbsgui-wizard-progress { grid-template-columns:repeat(3,minmax(0,1fr)); }
 
 .task-name .task-value,.task-result .task-value { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 @media(max-width:640px){

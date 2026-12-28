@@ -1,14 +1,14 @@
-// Common.UI enhancement for HTML forms, including fields added by dialogs.
+// PBSGui password visibility control, including fields added by dialogs.
 (() => {
   const selector = 'input[type="password"]';
   const ns = 'http://www.w3.org/2000/svg';
   function attach(input) {
-    if (input.closest('.cui-password, [data-password-toggle]')) return;
+    if (input.closest('.pbsgui-password, [data-password-toggle]')) return;
     const wrapper = document.createElement('span');
-    wrapper.className = 'cui-password';
+    wrapper.className = 'pbsgui-password';
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'cui-password__toggle';
+    button.className = 'pbsgui-password__toggle';
     if (input.id) button.setAttribute('aria-controls', input.id);
     const eye = document.createElementNS(ns, 'svg');
     eye.setAttribute('viewBox', '0 0 24 24');
@@ -53,7 +53,7 @@
     node.querySelectorAll?.(selector).forEach(attach);
   }
   function maskForm(event) {
-    for (const input of event.target.querySelectorAll('.cui-password > input[type="text"]')) {
+    for (const input of event.target.querySelectorAll('.pbsgui-password > input[type="text"]')) {
       input.type = 'password';
     }
   }

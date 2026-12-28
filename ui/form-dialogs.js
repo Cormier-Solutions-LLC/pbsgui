@@ -19,16 +19,16 @@
     if (!node || records.has(node.id)) return;
     if (!node.id) node.id = `form-panel-${records.size + 1}`;
     const dialog = document.createElement("dialog"), header = document.createElement("div"), title = document.createElement("h2"), dismiss = document.createElement("button"), body = document.createElement("div");
-    dialog.className = "cui-form-dialog"; dialog.id = `${node.id}-dialog`;
+    dialog.className = "pbsgui-form-dialog"; dialog.id = `${node.id}-dialog`;
     title.id = `${node.id}-dialog-title`; dialog.setAttribute("aria-labelledby", title.id);
-    header.className = "cui-form-dialog-header"; body.className = "cui-form-dialog-body";
+    header.className = "pbsgui-form-dialog-header"; body.className = "pbsgui-form-dialog-body";
     dismiss.type = "button"; dismiss.textContent = "Close"; dismiss.setAttribute("aria-label", "Close editor");
     dismiss.onclick = () => close(node.id); header.append(title, dismiss);
     const record = {node, dialog, title, header, body, permission: !!options.permission, label: () => options.title || node.querySelector("h2")?.textContent || "Configure", opener: null};
     records.set(node.id, record);
     let card;
     if (options.card) {
-      card = document.createElement("article"); card.className = "settings-panel cui-editor-card";
+      card = document.createElement("article"); card.className = "settings-panel pbsgui-editor-card";
       const heading = document.createElement("h2"), description = document.createElement("p"), button = document.createElement("button");
       heading.textContent = record.label(); description.className = "muted";
       description.textContent = options.description || "Open the editor to review or change these settings.";
@@ -58,7 +58,7 @@
     }).observe(node, {attributes: true, attributeFilter: ["class"]});
     dialog.addEventListener("close", () => {
       if (!record.permission) node.classList.add("hidden");
-      for (const input of node.querySelectorAll('input[type="password"], .cui-password > input, input[type="file"]')) input.value = "";
+      for (const input of node.querySelectorAll('input[type="password"], .pbsgui-password > input, input[type="file"]')) input.value = "";
       options.onClose?.();
       node.dispatchEvent(new Event("pbsgui-form-closed"));
       if (record.opener?.isConnected && !document.body.classList.contains("app-locked")) record.opener.focus();
@@ -86,7 +86,7 @@
     register($("notify-form"), {title:"Notifications",card:true,description:"Choose when to notify and configure email or webhook delivery."});
     register($("metrics-form"), {title:"Prometheus metrics",card:true,description:"Configure the metrics endpoint or exporter textfile."});
     function settings() {
-      for (const panel of $("settings-view").querySelectorAll(".settings-panel:not(.cui-editor-card)")) {
+      for (const panel of $("settings-view").querySelectorAll(".settings-panel:not(.pbsgui-editor-card)")) {
         const record=register(panel, {card:true,permission:true,status:"settings-status",summary:()=>panel.querySelector("#configuration-auto-summary, #updates-version, #engine-control-summary, #cli-component-summary, #settings-active, #settings-cert-summary, #settings-firewall-target, #proxy-summary")});
         const grid=$("settings-view").querySelector(".settings-layout");
         if(record?.card&&grid)grid.append(record.card);
