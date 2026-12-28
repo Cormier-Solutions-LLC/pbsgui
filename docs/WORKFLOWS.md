@@ -4,17 +4,21 @@ Main tabs show saved records and summary cards. Add, Edit and Configure open
 modal editors. Close or Escape returns to the previous control and clears typed
 passwords and selected files. Long editors scroll within the dialog.
 
-SQL setup starts with Connection and Backup Options, with VDI selected by
-default. Under VDI, Use SQL Staging if VDI fails adds a separate Staging step,
-as does choosing SQL Staging. Staging is followed by Credentials and replicas,
-then Review and save. VDI without fallback goes directly to Review and save.
-Step numbers update with the selected options; Back keeps staging inputs. A successful credential preview opens Review for the numbered scripts
-and explicit grant confirmation. Existing connections can be saved without
-creating an account. PBS setup uses Connection, Certificate, Destination, then
-Test and save; manual entry skips the discovery stages. Back retains inputs.
-The job editor remains a separate wizard view.
+SQL setup starts with **Connection**. **Credential Setup** appears after it if
+the tested login has excessive permissions or you request guided setup. Read
+the identity and databases, confirm the grant review, and execute credential
+setup there. Choose the backup method in **Backup Options**, then configure
+staging and replicas as needed. **Review & save** verifies the settings and
+saves the prepared backup login. Back retains entered values. VDI without
+fallback uses its own readiness requirements. PBS setup uses Connection,
+Certificate, Destination, then Test and save. Manual entry skips discovery.
+
+Select a red or yellow exclamation icon beside a heading to see its matching
+errors, updates or warnings. Viewing the list clears those icons for the
+current page session. New or changed items bring the icons back.
 
 Settings cards use two columns on wider screens and one on smaller screens.
+Administrators can review and remove retained SQL staging in **Cleanup**.
 Certificates contains the outbound certificate policy. Apply Changes confirms
 that the web service will restart and end browser sessions; engine jobs continue.
 

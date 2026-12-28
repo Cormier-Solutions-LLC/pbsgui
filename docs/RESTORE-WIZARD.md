@@ -1,5 +1,22 @@
 # SQL restore wizard and task history
 
+## Browse PBS snapshots
+
+Open **Browse & restore**, select a configured PBS repository, and choose
+**Host / backup group** or **Job**. The view queries the accessible PBS namespaces
+directly, so a deleted PBSGui job's snapshots can still appear. Use **Saved job
+restore points** to browse the full and point-in-time SQL restore options for a
+saved job.
+
+For PBSGui file backups, select **Browse files** and choose files or restore
+the entire archive. **Save SQL backup to file** exports the native backup to a
+folder. SQL snapshots with a matching saved job can open the SQL restore wizard
+when the snapshot is a full backup. PBS-native formats link to the PBS restore
+tools. When the saved key is unavailable for an encrypted snapshot, enter its
+backup recovery key in the recovery key field before browsing or restoring.
+
+## SQL restore editor
+
 Web and desktop use the same five-step restore editor from Browse & restore.
 Application administrator access is required; browser sessions require HTTPS.
 

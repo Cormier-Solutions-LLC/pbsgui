@@ -3036,7 +3036,7 @@ dependencies = [
 
 [[package]]
 name = "pbs-client"
-version = "0.4.0-cs.rc.49"
+version = "0.4.0-cs.rc.50"
 dependencies = [
  "aes-gcm",
  "bytes",
@@ -3064,7 +3064,7 @@ dependencies = [
 
 [[package]]
 name = "pbsgui"
-version = "0.4.0-cs.rc.49"
+version = "0.4.0-cs.rc.50"
 dependencies = [
  "pbsgui-ipc",
  "rfd",
@@ -3078,7 +3078,7 @@ dependencies = [
 
 [[package]]
 name = "pbsgui-ad-engine"
-version = "0.4.0-cs.rc.49"
+version = "0.4.0-cs.rc.50"
 dependencies = [
  "anyhow",
  "clap",
@@ -3097,7 +3097,7 @@ dependencies = [
 
 [[package]]
 name = "pbsgui-cli"
-version = "0.4.0-cs.rc.49"
+version = "0.4.0-cs.rc.50"
 dependencies = [
  "anyhow",
  "clap",
@@ -3114,7 +3114,7 @@ dependencies = [
 
 [[package]]
 name = "pbsgui-core"
-version = "0.4.0-cs.rc.49"
+version = "0.4.0-cs.rc.50"
 dependencies = [
  "anyhow",
  "argon2",
@@ -3136,7 +3136,7 @@ dependencies = [
 
 [[package]]
 name = "pbsgui-engine"
-version = "0.4.0-cs.rc.49"
+version = "0.4.0-cs.rc.50"
 dependencies = [
  "anyhow",
  "argon2",
@@ -3181,7 +3181,7 @@ dependencies = [
 
 [[package]]
 name = "pbsgui-ipc"
-version = "0.4.0-cs.rc.49"
+version = "0.4.0-cs.rc.50"
 dependencies = [
  "interprocess",
  "pbsgui-core",
@@ -3194,7 +3194,7 @@ dependencies = [
 
 [[package]]
 name = "pbsgui-vss"
-version = "0.4.0-cs.rc.49"
+version = "0.4.0-cs.rc.50"
 dependencies = [
  "anyhow",
  "windows 0.58.0",
@@ -3203,7 +3203,7 @@ dependencies = [
 
 [[package]]
 name = "pbsgui-web"
-version = "0.4.0-cs.rc.49"
+version = "0.4.0-cs.rc.50"
 dependencies = [
  "anyhow",
  "axum",
