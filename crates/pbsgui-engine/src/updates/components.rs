@@ -27,7 +27,7 @@ fn prepared(settings: &UpdateSettings) -> anyhow::Result<Option<String>> {
     Ok(file_hash(&cli_path()).ok().filter(|hash| hash == expected))
 }
 pub fn status() -> anyhow::Result<Value> {
-    let settings: UpdateSettings = load(SETTINGS)?;
+    let settings: UpdateSettings = load_settings()?;
     let sha = prepared(&settings)?;
     let target = installed_path()?;
     Ok(
@@ -44,7 +44,7 @@ async fn prepare_inner() -> anyhow::Result<()> {
         cfg!(windows),
         "Windows CLI preparation requires a Windows PBSGui engine"
     );
-    let mut settings: UpdateSettings = load(SETTINGS)?;
+    let mut settings: UpdateSettings = load_settings()?;
     if prepared(&settings)?.is_some() {
         return Ok(());
     }
@@ -137,7 +137,7 @@ pub async fn install() -> anyhow::Result<Value> {
         return Ok(view);
     }
     prepare_inner().await?;
-    let settings: UpdateSettings = load(SETTINGS)?;
+    let settings: UpdateSettings = load_settings()?;
     let expected = prepared(&settings)?.context("Prepare and verify the matching CLI first")?;
     install_file(&cli_path(), &target, &expected)?;
     let mut view = status()?;

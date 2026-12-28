@@ -79,6 +79,7 @@
       const visibleButtons = activeSteps.map(([key, label], position) => {
         const button = buttons.get(key);
         button.textContent = `${position + 1}. ${label}`;
+        if(key==="credential-setup") window.HeaderStatus?.mark(button,excessive?"warning":null,"SQL login has excessive permissions");
         button.setAttribute("aria-current", key === current ? "step" : "false");
         button.disabled = position > reached || (current === "connection" && testing && position > index);
         return button;

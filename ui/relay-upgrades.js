@@ -115,6 +115,6 @@
   for(const id of ['relay-batch-user','relay-batch-password','relay-batch-port'])$(id).oninput=invalidate;
   form.onsubmit=e=>{e.preventDefault();if(step===0)verify();else if(step===1)start();};
   window.addEventListener('pbsgui-signed-in',()=>{epoch++;$('relay-batch-password').value='';for(const row of rows)row.review=null;if(!admin()){operation=null;rows=[];renderRows();if(timer)clearInterval(timer);timer=null;window.FormDialogs.close(form.id);}});
-  window.RelayUpgradeBatch={open};state();
+  window.RelayUpgradeBatch={open,older};state();
  });
 })();

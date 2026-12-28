@@ -108,7 +108,7 @@ fn read_registry(path: &std::path::Path) -> anyhow::Result<setup::ServerFile> {
         ),
     }
 }
-fn file() -> anyhow::Result<setup::ServerFile> {
+pub(crate) fn file() -> anyhow::Result<setup::ServerFile> {
     read_registry(&setup::server_file_path())
 }
 fn registered_name(name: &str) -> anyhow::Result<String> {

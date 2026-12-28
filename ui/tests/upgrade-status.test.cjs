@@ -35,3 +35,13 @@ test('a reconnect action always escapes the saved handoff and reloads sign-in',(
  const f=fixture();f.api.start(view);f.screen().querySelector('.upgrade-reconnect').onclick();
  assert.equal(f.api.active(),false);assert.equal(f.stored.size,0);assert.equal(new URL(f.redirects[0]).searchParams.get('signin'),'1');
 });
+test('same-version source switches wait for the selected release to finish installing',async()=>{
+ const f=fixture();
+ let selected=view.available.tag;
+ f.context.window.pbsgui={invoke:async()=>({installing:false,selected_release:selected})};
+ f.api.start({...view,current_version:"0.4.0-cs.rc.29 (old-build)",selected_release:selected});
+ const ready={ok:true,json:async()=>({version:"0.4.0-cs.rc.29",engine_ready:true})};
+ f.responses.push(ready);await f.poll();assert.equal(f.redirects.length,0);
+ selected=null;
+ f.responses.push(ready);await f.poll();assert.equal(f.redirects.length,1);
+});

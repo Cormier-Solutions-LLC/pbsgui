@@ -29,6 +29,22 @@
 
 :root[data-theme="dark"] { color-scheme: dark; }
 
+.header-status {
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  margin-inline-start: .45em;
+  inline-size: 1.25em;
+  block-size: 1.25em;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  font-size: .8em;
+  font-weight: 700;
+  line-height: 1;
+}
+.header-status[data-severity="error"] { color: var(--fail); }
+.header-status[data-severity="warning"] { color: var(--warn); }
+
 body { display: flex; flex-direction: column; overflow: hidden; }
 .topbar { flex-shrink: 0; flex-wrap: wrap; height: auto !important; min-height: 48px; padding-block: 8px !important; }
 .topbar .tabs { overflow-x: auto; }

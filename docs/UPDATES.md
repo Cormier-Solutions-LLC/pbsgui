@@ -14,15 +14,43 @@ The service-only EXE remains available for manual SQL-host installation. Legacy
 ZIP-only repositories remain compatible. A changed selected asset or digest
 invalidates the cached download status before installation.
 
-Open **Settings > Application updates** as a PBSGui administrator. The engine
-checks the published releases in `Cormier-Solutions-LLC/pbsgui`; it does not require
-the desktop or web browser to stay open. Checks are enabled every six hours by
-default. Automatic downloads and installation are off until you enable them.
+Open **Settings > Application updates** as a PBSGui administrator. In **Update
+checks**, the repository dropdown offers `sol1/pbsgui` (Default) and
+`Cormier-Solutions-LLC/pbsgui` (Experimental). Existing saved sources stay
+selected. An installation that previously checked the experimental repository
+also keeps it when its updater state records that source. Choose **Add a repo**
+to enter another GitHub repository as `owner/repository` or as its HTTPS URL.
+
+When changing repositories or release channels, load versions if
+needed, and select **Version to use** before saving. The list includes recent
+published releases with a supported Windows installer or verified archive.
+You can choose a release with an equal or lower version because version
+numbering differs across repositories. PBSGui checks the release's declared
+configuration schema and relay protocol against the controller's saved relay,
+connection, and job inventory. A compatibility warning names affected items.
+Choose **Cancel** to return to the settings or **Continue** to save the selection.
+On a compatible controller, each affected relay path stays unavailable until an
+updated relay authenticates. Jobs can still use a working eligible replica.
+
+Complete the switch from **Available update**. Automatic controller and relay
+upgrades pause during the pending switch. Older installers that do not publish
+compatibility information require manual installation, and PBSGui cannot
+guarantee that they will read the configuration or enforce relay holds. Export
+a configuration backup before using an unverified release.
+
+An available application update marks the Settings header and **Available update**
+tab with a red circled exclamation. The same indicator appears for errors in
+other sections. Yellow indicates warnings, including a saved SQL login whose
+connection check found excessive permissions.
+
+Automatic checks run in the engine every six hours by default. Downloads and
+installation are off until you enable them.
 
 Choose stable releases only or stable plus release candidates. The 0.4.0-cs.rc.N series uses release candidates with whole-number
 counters. Include prereleases to receive candidate updates. Releases are considered available only after the online installer has uploaded
 with a valid GitHub SHA-256 digest, or a legacy Windows ZIP and its checksum
-have both finished uploading. Older versions are never installed.
+have both finished uploading. Regular update checks offer only newer versions
+from the selected source.
 
 Automatic installation supports Windows x64 management installations with the
 PBSGui engine service registered to the current installation directory. Isolated
@@ -83,6 +111,8 @@ pbsgui-cli updates check
 pbsgui-cli updates download
 pbsgui-cli --yes updates install
 pbsgui-cli updates configure --file C:\Protected\updates.json
+pbsgui-cli updates versions sol1/pbsgui
+pbsgui-cli updates configure --file C:\Protected\source-change.json --release v0.3.0-rc.8
 ```
 
 Example: automatically install on the first Monday of each month at 03:00:

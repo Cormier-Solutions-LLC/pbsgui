@@ -3,6 +3,7 @@
   const $=id=>document.getElementById(id);
   const invoke=(...args)=>window.pbsgui.invoke(...args);
   let selected=null, stagingRoot="", busy=false, download=null, generation=0, session=0, enrolling=false;
+  let registeredAgents=[];
   const role=()=>window.pbsgui.user?.role;
   const canEdit=()=>["admin","config"].includes(role());
   const message=text=>$("services-status").textContent=text;
@@ -75,6 +76,7 @@
     }
   }
   function render(view){
+    updateHeader(view.agents,false,view.build);
     $("services-controller").textContent=`Controller relay: ${view.bind}:${view.port} — ${view.listening?"listening":"starts when the first service is enrolled"}. SQL hosts connect outbound using pinned TLS.`;
     if (!$("services-address").value) $("services-address").value = controllerAddress(view.port);
     $("services-firewall").classList.toggle("hidden", !view.controller_firewall);
@@ -95,6 +97,7 @@
       title.textContent=`${agent.name} — ${agent.connected?"Connected":"Offline"}${agent.host?` · ${agent.host}`:""}${agent.version?` · ${agent.version}`:""}${agent.connected&&!agent.managed?" · legacy relay":""}`;
       row.append(title);
       if(agent.incompatible){const warning=document.createElement("p");warning.className="warning";warning.textContent="Disabled: breaking relay protocol change. Update this relay to resume backups and restores.";title.append(warning);}
+      else if(!agent.connected){const warning=document.createElement("p");warning.className="job-error";warning.textContent="Relay work is disabled until the service reconnects with valid enrollment.";title.append(warning);}
       else if(agent.version&&String(agent.version).split(" ")[0]!==version){const warning=document.createElement("p");warning.className="muted";warning.textContent="Version differs from the controller. Existing compatible features continue working; newer features need an update.";title.append(warning);}
       if(agent.update_status){const status=document.createElement("p");status.textContent=agent.update_status;title.append(status);}
       const configure=button(canEdit()?"Configure":"View setup",()=>open(agent.name));
@@ -106,9 +109,9 @@
         update.disabled=!agent.connected||!agent.update_capable||String(agent.version||"").split(" ")[0]===version;
         update.title=agent.update_capable?"Update to the controller version when idle":"Install the current service-only package locally once to enable remote updates";
         row.append(update);
-        const push=button("Push upgrade",()=>window.RemoteServiceWizard?.upgrade(agent));
-        push.disabled=!agent.connected||!agent.managed||String(agent.version||"").split(" ")[0]===version;
-        push.title="Upgrade an existing relay, including older agents, using one-time Windows administrator credentials over WinRM";
+        const push=button(String(agent.version||"").split(" ")[0]===version?"Replace relay":"Push upgrade",()=>window.RemoteServiceWizard?.upgrade(agent));
+        push.disabled=!agent.connected||!agent.managed;
+        push.title="Install the controller's relay version over WinRM and preserve the verified enrollment";
         row.append(push);
       }
       if(role()==="admin")row.append(button(agent.connected ? "Unlink" : "Delete registration",async()=>{
@@ -156,6 +159,7 @@
       try {
         render(await invoke("get_backup_service_setup"));
       } catch (e) {
+        updateHeader([],true);
         message(e?.message || String(e));
         await showControllerInstaller($("services-installer"));
       }
@@ -193,7 +197,7 @@
     });
   };
   $("service-config-close").onclick=()=>{$("service-config").classList.add("hidden");selected=null;generation++;};
-  window.addEventListener("pbsgui-signed-in",()=>{session++;generation++;selected=null;$("service-config").classList.add("hidden");clearEnrollmentDownload();});
+  window.addEventListener("pbsgui-signed-in",()=>{session++;generation++;selected=null;registeredAgents=[];$("service-config").classList.add("hidden");clearEnrollmentDownload();});
   async function choose(current){
     const setup=await invoke("get_backup_service_setup");
     return new Promise(resolve=>{
@@ -229,16 +233,30 @@
     const linked = new Set(connections.map(connection => connection.relay_agent).filter(Boolean));
     return agents.filter(agent => !linked.has(agent.name));
   }
+  function relayIssue(connection, agents) {
+    if (!connection.relay_agent) return "";
+    const agent=agents.find(relay=>relay.name===connection.relay_agent);
+    if (!agent?.connected) return `Relay ${connection.relay_agent} is offline or unenrolled`;
+    if (agent.incompatible) return `Relay ${connection.relay_agent} requires an update`;
+    return "";
+  }
+  function updateHeader(agents, unavailable, build) {
+    registeredAgents=agents;
+    const current=build||document.querySelector?.('meta[name="pbsgui-ui-version"]')?.content;
+    const blocked=agents.some(agent=>!agent.connected||agent.incompatible);
+    const update=agents.some(agent=>agent.managed&&window.RelayUpgradeBatch?.older?.(agent.version,current));
+    const warning=agents.some(agent=>agent.connected&&!agent.managed);
+    window.HeaderStatus?.section("services","agents",unavailable||blocked||update?"error":warning?"warning":null,
+      unavailable?"Relay status could not be loaded":blocked?"A relay is offline or incompatible":update?"A relay update is available":"A legacy relay needs review");
+  }
   function restoreTargets(connections, agents, originalLabel) {
-    const registered = new Map(agents.map(agent => [agent.name, agent]));
     const saved = connections.map(connection => {
       let label = `${connection.name} (${connection.server})`;
+      const issue = relayIssue(connection, agents);
       if (connection.relay_agent) {
-        const relay = registered.get(connection.relay_agent);
-        const status = relay?.incompatible ? " · update required" : relay && !relay.connected ? " · offline" : "";
-        label += ` · relay ${connection.relay_agent}${status}`;
+        label += ` · relay ${connection.relay_agent}`;
       }
-      return {id: connection.id, label};
+      return {id: connection.id, label: issue ? `${label} · ${issue}` : label, disabled: !!issue};
     });
     const unlinked = unlinkedSqlRelays(connections, agents).map(agent => ({
       id: `unlinked:${agent.name}`,
@@ -249,7 +267,7 @@
   }
   window.BackupServices={
     load,choose,enroll,controllerAddress,showInstaller,showControllerInstaller,
-    sqlInventory,unlinkedSqlRelays,restoreTargets
+    sqlInventory,unlinkedSqlRelays,restoreTargets,relayIssue,updateHeader,registeredAgents:()=>registeredAgents
   };
   setInterval(()=>{if(!document.hidden&&!$("services-view").classList.contains("hidden"))load();},15000);
 })();

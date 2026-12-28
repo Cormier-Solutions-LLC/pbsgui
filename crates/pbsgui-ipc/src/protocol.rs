@@ -519,6 +519,9 @@ pub struct SqlConnection {
     #[serde(default)]
     pub port: Option<u16>,
     pub auth: SqlAuth,
+    /// Last check of the saved login found excessive backup privileges.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub credential_warning: bool,
     /// Explicitly accepted leaf certificate. None keeps normal PKI validation.
     #[serde(default)]
     pub trust_server_certificate: Option<SqlCertificateTrust>,
@@ -671,6 +674,9 @@ impl Default for UpdateSchedule {
         Self::Daily { hour: 3, minute: 0 }
     }
 }
+pub const DEFAULT_UPDATE_REPOSITORY: &str = "sol1/pbsgui";
+pub const EXPERIMENTAL_UPDATE_REPOSITORY: &str = "Cormier-Solutions-LLC/pbsgui";
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct UpdateSettings {
@@ -688,7 +694,7 @@ pub struct UpdateSettings {
 impl Default for UpdateSettings {
     fn default() -> Self {
         Self {
-            repository: "Cormier-Solutions-LLC/pbsgui".into(),
+            repository: DEFAULT_UPDATE_REPOSITORY.into(),
             enabled: true,
             check_interval_minutes: 360,
             include_prereleases: true,
@@ -863,6 +869,14 @@ pub enum Request {
     GetUpdates,
     SaveUpdateSettings {
         settings: UpdateSettings,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        selected_release: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        compatibility_review: Option<String>,
+    },
+    ListUpdateReleases {
+        repository: String,
+        include_prereleases: bool,
     },
     CheckUpdates,
     DownloadUpdate,

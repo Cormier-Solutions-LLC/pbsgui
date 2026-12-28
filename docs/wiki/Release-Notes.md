@@ -1,9 +1,20 @@
 # PBSGui fork release notes
 
-This page covers RC20, the baseline for the previous wiki refresh, through RC46.
+This page covers RC20, the baseline for the previous wiki refresh, through RC47.
 These are prereleases. Use the published release page for installer downloads
 and the full change list. See [Getting started]({{wiki}}/Getting-Started) for
 package selection.
+
+## RC47 · Release compatibility, relay replacement and status indicators
+
+- **GitHub repository source** offers `sol1/pbsgui` (Default), `Cormier-Solutions-LLC/pbsgui` (Experimental), and **Add a repo**. Existing repository selections stay selected.
+- Changing a repository or release channel requires an exact release. The review names the relays, SQL connections, and jobs affected and offers **Cancel** and **Continue**.
+- Use **Install on a server** or **Replace relay** to install the matching relay build with its verified enrollment and staging data. Incompatible relay paths remain unavailable until a compatible agent authenticates again.
+- Application headers use a red circled exclamation for errors and available updates and a yellow one for warnings, including excessive SQL permissions recorded by a saved connection check.
+
+Upgrade the controller to RC47 and open **Settings > Application updates > Update checks**. Apply the selected release from **Available update**. Automatic controller and relay upgrades pause while the switch is pending. Releases without compatibility information, including older original desktop installers, require manual installation. Run the connection check and save in RC47 to record a SQL permission warning.
+
+[RC47 release]({{repo}}/releases/tag/v0.4.0-cs.rc.47) · [Automatic updates guide]({{wiki}}/Automatic-Updates) · [Relay replacement guide]({{wiki}}/Relay-Updates)
 
 ## RC46 · SQL Credential Setup
 

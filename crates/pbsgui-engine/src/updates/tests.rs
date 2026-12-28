@@ -149,7 +149,10 @@ fn installer_only_releases_require_a_valid_github_digest_and_support_legacy_arch
         .as_array_mut()
         .unwrap()
         .push(installer.clone());
-    let settings = UpdateSettings::default();
+    let settings = UpdateSettings {
+        repository: EXPERIMENTAL_UPDATE_REPOSITORY.into(),
+        ..Default::default()
+    };
     let selected = choose_release(&json!([metadata.clone()]), &settings, "0.4.0-cs.rc.31").unwrap();
     assert_eq!(selected.asset, "pbsgui_0.4.0-cs.rc.34_x64-setup-online.exe");
     assert!(package_path(&selected).is_ok());
@@ -326,6 +329,7 @@ fn repository_sources_are_normalized_and_changes_discard_cached_install_selectio
 #[test]
 fn first_install_checks_automatically_without_downloading_or_installing() {
     let settings: UpdateSettings = serde_json::from_str("{}").unwrap();
+    assert_eq!(settings.repository, DEFAULT_UPDATE_REPOSITORY);
     assert!(settings.enabled);
     assert!(!settings.auto_download && !settings.auto_install && !settings.auto_install_when_idle);
     assert!(settings.update_relay_agents_asap);
@@ -334,6 +338,64 @@ fn first_install_checks_automatically_without_downloading_or_installing() {
         ..settings
     })
     .is_err());
+}
+
+#[test]
+fn update_source_defaults_to_upstream_and_preserves_the_installed_selection() {
+    assert_eq!(
+        resolve_settings(None, || None).unwrap().repository,
+        DEFAULT_UPDATE_REPOSITORY
+    );
+    for state in [
+        State {
+            repository: EXPERIMENTAL_UPDATE_REPOSITORY.into(),
+            ..State::default()
+        },
+        State {
+            checked_at: 123,
+            ..State::default()
+        },
+    ] {
+        assert_eq!(
+            resolve_settings(Some(json!({"enabled":false})), || Some(state))
+                .unwrap()
+                .repository,
+            EXPERIMENTAL_UPDATE_REPOSITORY
+        );
+    }
+    for source in [
+        DEFAULT_UPDATE_REPOSITORY,
+        EXPERIMENTAL_UPDATE_REPOSITORY,
+        "someone/pbsgui",
+    ] {
+        let settings = resolve_settings(Some(json!({"repository":source,"enabled":false})), || {
+            panic!("An explicit source takes priority")
+        })
+        .unwrap();
+        assert_eq!(settings.repository, source);
+        assert!(!settings.enabled);
+    }
+}
+
+#[test]
+fn switching_sources_selects_the_exact_tag_even_when_versions_are_older_or_equal() {
+    let mut settings = UpdateSettings::default();
+    let tag = "v0.3.0-rc.8";
+    let listing = json!([{
+        "tag_name":tag,"prerelease":true,"draft":false,
+        "assets":[{"name":"pbsgui_0.3.0_x64-setup-online.exe","state":"uploaded","size":123,"digest":format!("sha256:{}", "b".repeat(64))}]
+    }]);
+    assert!(choose_release(&listing, &settings, "0.4.0-cs.rc.46").is_none());
+    assert!(choose_release(&listing, &settings, tag).is_none());
+    let chosen = select_source_release(&listing, tag, &settings).unwrap();
+    assert!(needs_manual_installer(&settings.repository, &chosen));
+    assert!(package_path(&chosen).is_ok());
+    assert!(select_source_release(&listing, "v0.3.0-rc.7", &settings).is_none());
+    settings.include_prereleases = false;
+    assert!(select_source_release(&listing, tag, &settings).is_none());
+    settings.include_prereleases = true;
+    settings.repository = EXPERIMENTAL_UPDATE_REPOSITORY.into();
+    assert!(select_source_release(&listing, tag, &settings).is_none());
 }
 #[tokio::test]
 async fn idle_installation_defers_until_active_work_has_released_the_engine() {

@@ -48,10 +48,13 @@ pub struct AgentStatus {
     pub managed: bool,
     pub update_capable: bool,
     pub incompatible: bool,
+    pub protocol: u32,
+    pub connection_id: Uuid,
 }
 
 /// A connected agent's server-side handle.
 struct AgentConn {
+    id: Uuid,
     host: String,
     version: String,
     control: mpsc::Sender<ControlMsg>,
@@ -181,6 +184,8 @@ impl RelayServer {
                 managed: a.managed,
                 update_capable: a.update_capable,
                 incompatible: a.proto != RELAY_PROTO_VERSION,
+                protocol: a.proto,
+                connection_id: a.id,
             })
             .collect()
     }
@@ -706,6 +711,7 @@ async fn serve_control(
         shared.agents.lock().unwrap().insert(
             agent_name.clone(),
             AgentConn {
+                id: Uuid::new_v4(),
                 host,
                 version,
                 control: ctl_tx,

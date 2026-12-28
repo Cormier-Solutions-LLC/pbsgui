@@ -21,7 +21,7 @@
     "backup_configuration", "inspect_configuration_backup", "restore_configuration", "save_configuration_job",
     "get_tls_settings", "save_tls_settings",
     "get_sql_backup_settings", "save_sql_backup_settings", "get_engine_control", "restart_engine", "web_host_settings", "get_cli_component", "prepare_cli_component", "install_cli_component", "download_and_install_update", "get_configuration_schedule", "save_configuration_schedule",
-    "get_updates", "save_update_settings", "check_updates", "download_update", "install_update",
+    "get_updates", "save_update_settings", "list_update_releases", "check_updates", "download_update", "install_update",
   ]);
   let loginPending;
   let firstLogin;

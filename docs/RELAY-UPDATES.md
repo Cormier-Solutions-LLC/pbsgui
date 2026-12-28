@@ -6,8 +6,8 @@ local/network discovery and probe results.
 
 Settings > Application updates > **Update relay agents as soon as possible** defaults
 to enabled, independently of automatic controller installation. After the controller is
-updated, idle enrolled Windows services are updated to its exact release from the
-configured repository. Disable this setting to use each relay's **Update relay** button
+updated, idle enrolled Windows services can update to its exact release from the
+controller build's repository. Disable this setting to use each relay's **Update relay** button
 manually. Controller jobs and agent sessions must be idle. New agent work is refused
 during installation. Existing staging files, recovery records and enrollment are retained.
 
@@ -54,6 +54,14 @@ Starting with RC33, open **Relay agents > Push upgrade** to upgrade an existing
 connected managed relay, including pre-RC32 agents that cannot consume EXE-only
 GitHub releases. Upgrade the controller first; the push installs the matching
 published controller version. No interactive installation is needed on the relay.
+
+Starting with RC47, **Install on a server** also offers **Replace or update**
+for existing relays. Select the enrolled relay, or open **Replace relay** on its
+row to reinstall the controller build. The wizard verifies the authenticated
+enrollment and the installed relay identity before replacing service files.
+An offline or unpaired relay requires local service repair or re-enrollment.
+SQL backup and restore paths that require it remain unavailable until an
+authenticated, compatible relay reconnects.
 
 1. Enter the SQL host DNS name and one-time **Windows administrator** credentials.
    These are Windows credentials, not the SQL backup login or `sa`. Use existing

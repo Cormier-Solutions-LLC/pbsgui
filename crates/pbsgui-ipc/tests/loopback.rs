@@ -12,6 +12,7 @@ async fn demo_handler(request: Request, mut responder: Responder) {
         | Request::AuthStatus
         | Request::GetUpdates
         | Request::SaveUpdateSettings { .. }
+        | Request::ListUpdateReleases { .. }
         | Request::GetConfigurationSchedule
         | Request::SaveConfigurationSchedule { .. }
         | Request::GetIntegrations

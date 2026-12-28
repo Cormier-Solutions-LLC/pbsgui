@@ -2,7 +2,8 @@
 (()=>{
   "use strict";
   const key="pbsgui-update-handoff";
-  let target=null,timer=null,busy=false,start=0,seenInstalling=false,redirecting=false;
+  let target=null,timer=null,busy=false,start=0,seenInstalling=false,redirecting=false,sameVersionSwitch=false,observedRestart=false;
+  const buildVersion=value=>String(value||"").replace(/^v/,"").split(" ")[0];
   function show(message){
     let screen=document.getElementById("upgrade-status");
     if(!screen){
@@ -25,8 +26,9 @@
     }
     if(target===view.available.tag){seenInstalling ||= !!view.installing;return;}
     window.FormDialogs?.closeAll();for(const dialog of document.querySelectorAll("dialog[open]"))dialog.close();
-    target=view.available.tag;start=Date.now();seenInstalling=!!view.installing;redirecting=false;
-    try{sessionStorage.setItem(key,JSON.stringify({target,start}));}catch{}
+    target=view.available.tag;start=Date.now();seenInstalling=!!view.installing;redirecting=false;observedRestart=false;
+    sameVersionSwitch=!!view.selected_release&&buildVersion(view.current_version)===buildVersion(target);
+    try{sessionStorage.setItem(key,JSON.stringify({target,start,sameVersionSwitch}));}catch{}
     show(requested?"Preparing the verified update. Waiting for the installer and service restart…":null);
     if(!timer)timer=setInterval(poll,3000);
   }
@@ -45,13 +47,17 @@
     try{
       if(window.__TAURI__){
         const view=await window.pbsgui.invoke("get_updates");if(target!==expected)return;
-        if(!view.installing&&String(view.current_version).includes(expected.replace(/^v/,""))){redirecting=true;sessionStorage.removeItem(key);location.replace(signInUrl(location.href,view.current_version));}
+        if(!view.installing&&(!sameVersionSwitch||!view.selected_release)&&buildVersion(view.current_version)===buildVersion(expected)){redirecting=true;sessionStorage.removeItem(key);location.replace(signInUrl(location.href,view.current_version));}
       }else{
         const response=await fetch("/health/startup",{cache:"no-store",signal:AbortSignal.timeout(5000)});
-        if(!response.ok)throw Error("Waiting for web service");
+        if(!response.ok){observedRestart=true;throw Error("Waiting for web service");}
         const info=await response.json();if(target!==expected)return;
-        if(String(info.version).replace(/^v/,"").split(" ")[0]===expected.replace(/^v/,"")){
-          if(!info.engine_ready)throw Error("Waiting for engine readiness");
+        if(buildVersion(info.version)===buildVersion(expected)){
+          if(!info.engine_ready){observedRestart=true;throw Error("Waiting for engine readiness");}
+          if(sameVersionSwitch&&!observedRestart){
+            const update=await window.pbsgui.invoke("get_updates");
+            if(update.installing||update.selected_release)return;
+          }
           if(target!==expected)return;redirecting=true;sessionStorage.removeItem(key);
           location.replace(signInUrl(location.href,info.version));
         }else show("Waiting for the updated services to become ready…");
@@ -63,6 +69,6 @@
     }
   }
   window.UpgradeStatus={observe:begin,start:view=>begin(view,true),failed,active:()=>!!target};
-  window.addEventListener("DOMContentLoaded",()=>{try{if(new URL(location.href).searchParams.get("signin")==="1"){sessionStorage.removeItem(key);return;}const saved=JSON.parse(sessionStorage.getItem(key)||"null");if(saved?.target&&Date.now()-saved.start<30*60*1000){target=saved.target;start=saved.start;show();timer=setInterval(poll,3000);poll();}}catch{}});
+  window.addEventListener("DOMContentLoaded",()=>{try{if(new URL(location.href).searchParams.get("signin")==="1"){sessionStorage.removeItem(key);return;}const saved=JSON.parse(sessionStorage.getItem(key)||"null");if(saved?.target&&Date.now()-saved.start<30*60*1000){target=saved.target;start=saved.start;sameVersionSwitch=!!saved.sameVersionSwitch;show();timer=setInterval(poll,3000);poll();}}catch{}});
   if(typeof module!=="undefined")module.exports={signInUrl};
 })();

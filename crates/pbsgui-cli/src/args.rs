@@ -143,6 +143,18 @@ pub enum Updates {
     Configure {
         #[arg(long)]
         file: PathBuf,
+        /// Select a release tag when changing the configured source.
+        #[arg(long = "release")]
+        selected_release: Option<String>,
+        /// Confirm the compatibility review returned by the previous configure request.
+        #[arg(long)]
+        compatibility_review: Option<String>,
+    },
+    /// List installable releases from a GitHub repository.
+    Versions {
+        repository: String,
+        #[arg(long)]
+        stable_only: bool,
     },
 }
 

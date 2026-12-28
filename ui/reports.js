@@ -272,6 +272,7 @@
         [jobs, data] = await Promise.all([invoke("list_jobs"), storage()]);
       }
       if (!current()) return;
+      window.HeaderStatus?.section("reports",page.report.id,null);
       if (data.loading) {
         $("report-status").textContent = data.message || "Storage collection is in progress. Refresh shortly.";
         return;
@@ -284,7 +285,10 @@
       render(page, resetPage);
       renderNotes(page);
     } catch (error) {
-      if (current()) $("report-status").textContent = String(error);
+      if (current()) {
+        $("report-status").textContent = String(error);
+        window.HeaderStatus?.section("reports",page.report.id,"error",`${page.report.title} could not be loaded`);
+      }
     } finally {
       if (current()) {
         $("report-content").removeAttribute("aria-busy");

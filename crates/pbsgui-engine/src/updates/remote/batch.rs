@@ -52,7 +52,7 @@ pub async fn start(upgrades: Vec<RemoteServiceUpgrade>, confirmed: bool) -> anyh
     let permit = INSTALLS
         .try_acquire()
         .context("Another remote installation is active")?;
-    let source = load::<UpdateSettings>(SETTINGS)?.repository;
+    let source = load_settings()?.repository;
     let reviews = take_reviews(&upgrades, &mut reviews().lock().unwrap(), &source)?;
     let id = uuid::Uuid::new_v4().to_string();
     let children: Vec<_> = upgrades.iter().map(|item| {
