@@ -112,6 +112,7 @@ pub async fn run(socket: &str) -> anyhow::Result<()> {
                 match super::provision::apply(&plan, &provision, &preview_token, confirmed, true)
                     .await
                 {
+                    Ok(applied) if plan.wizard_setup => Ok(applied.into_wizard_reply()),
                     Ok(applied) => {
                         let connection = applied.connection.clone();
                         let message = applied.message;

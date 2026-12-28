@@ -1,5 +1,5 @@
 //! Shared provisioning used by explicit browser credentials and invoking-user helpers.
-use super::probe::{connect, SqlClient};
+use super::probe::{connect_route, SqlClient};
 use anyhow::{ensure, Context};
 use pbsgui_ipc::{SqlAuth, SqlConnection, SqlProvisionPlan, SqlReplica, SqlTemporaryCredentials};
 use serde_json::{json, Value};
@@ -82,19 +82,27 @@ fn has_staging_paths(plan: &SqlProvisionPlan) -> bool {
     })
 }
 async fn login(
+    connection: &SqlConnection,
     target: &SqlReplica,
     creds: &SqlTemporaryCredentials,
     invoker: bool,
 ) -> anyhow::Result<SqlClient> {
     ensure!(invoker||!matches!(creds.auth,SqlAuth::Integrated),"Browser/engine provisioning requires explicit temporary SQL or Windows credentials; integrated setup must run as the invoking desktop/CLI user");
-    connect(
+    let agent = target
+        .relay_agent
+        .as_deref()
+        .filter(|_| !connection.relay_direct);
+    connect_route(
         &target.server,
         target.port,
         &creds.auth,
         creds.password.as_deref(),
         target.trust_server_certificate.as_ref(),
+        agent,
+        connection.relay_fallback_direct,
     )
     .await
+    .map(|(client, _)| client)
     .map_err(|e| redact(e, creds.password.as_deref()))
 }
 pub(super) fn redact(error: anyhow::Error, secret: Option<&str>) -> anyhow::Error {
@@ -117,7 +125,10 @@ pub async fn preview(
 ) -> anyhow::Result<Value> {
     preview_inner(plan, creds, invoker).await.map_err(|e| {
         redact(
-            redact(e, creds.password.as_deref()),
+            redact(
+                redact(e, creds.password.as_deref()),
+                plan.sql_password.as_deref(),
+            ),
             plan.windows_password.as_deref(),
         )
     })
@@ -128,12 +139,29 @@ async fn preview_inner(
     invoker: bool,
 ) -> anyhow::Result<Value> {
     validate(plan)?;
+    let backup_name = plan.windows_account.as_deref().unwrap_or(&plan.login_name);
+    let runtime_type = if plan.windows_account.is_some() {
+        "U"
+    } else {
+        "S"
+    };
     let mut views = Vec::new();
     let mut available = Vec::<String>::new();
     let mut discovered = Vec::<SqlReplica>::new();
     let known = targets(plan);
+    let relay_agents = crate::relay::server::global()
+        .map(|relay| relay.agents())
+        .unwrap_or_default();
     for target in &known {
-        let mut client = login(target, creds, invoker).await?;
+        let mut client = login(&plan.connection, target, creds, invoker)
+            .await
+            .with_context(|| {
+                format!(
+                    "{}:{}: verify setup credentials",
+                    target.server,
+                    target.port.unwrap_or(1433)
+                )
+            })?;
         let query=format!("SELECT SUSER_SNAME() AS identity_name,CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(128)) AS product_version,CAST(SERVERPROPERTY('IsIntegratedSecurityOnly') AS int) AS windows_only,CAST(HAS_PERMS_BY_NAME(NULL,NULL,'CONTROL SERVER') AS int) AS can_provision,CAST(CASE WHEN SUSER_ID({}) IS NULL THEN 0 ELSE 1 END AS int) AS login_exists",literal(plan.windows_account.as_deref().unwrap_or(&plan.login_name)));
         let row = rows(&mut client, query)
             .await?
@@ -155,16 +183,38 @@ async fn preview_inner(
         let mixed = row.get::<i32, _>("windows_only") == Some(0);
         let server_permission = row.get::<i32, _>("can_provision") == Some(1);
         let exists = row.get::<i32, _>("login_exists") == Some(1);
+        let (login_type, login_sid, login_disabled) = if exists {
+            let query = format!("SELECT CONVERT(nvarchar(2),type) AS login_type, CONVERT(nvarchar(172),sid,1) AS login_sid, CAST(is_disabled AS int) AS login_disabled FROM sys.server_principals WHERE name={}", literal(backup_name));
+            match rows(&mut client, query).await?.into_iter().next() {
+                Some(row) => (
+                    text(&row, "login_type"),
+                    text(&row, "login_sid"),
+                    row.get::<i32, _>("login_disabled") != Some(0),
+                ),
+                None => (String::new(), String::new(), true),
+            }
+        } else {
+            (String::new(), String::new(), false)
+        };
+        let can_reuse = plan.wizard_setup
+            && login_type == runtime_type
+            && !login_disabled
+            && !identity.eq_ignore_ascii_case(backup_name)
+            && (plan.windows_account.is_some()
+                || plan
+                    .sql_password
+                    .as_ref()
+                    .is_some_and(|value| !value.is_empty()));
         let mut dbs = Vec::new();
         for db in &plan.databases {
-            let query=format!("SELECT CAST(HAS_PERMS_BY_NAME({db},'DATABASE','CONTROL') AS int) AS can_grant,CAST(DATABASEPROPERTYEX({db},'Updateability') AS nvarchar(128)) AS updateability,CAST(sys.fn_hadr_is_primary_replica({db}) AS int) AS is_primary;",db=literal(db));
+            let query=format!("SELECT CAST(HAS_PERMS_BY_NAME({db},'DATABASE','CONTROL') AS int) AS can_grant,CAST(DATABASEPROPERTYEX({db},'Updateability') AS nvarchar(128)) AS updateability,CAST(sys.fn_hadr_is_primary_replica({db}) AS int) AS is_primary, CAST(CASE WHEN DB_ID({db}) IS NULL THEN 0 ELSE 1 END AS int) AS present;",db=literal(db));
             let row = rows(&mut client, query)
                 .await?
                 .into_iter()
                 .next()
                 .context("Database permissions unavailable")?;
             let is_secondary = row.get::<i32, _>("is_primary") == Some(0);
-            dbs.push(json!({"database":db,"can_grant":row.get::<i32,_>("can_grant")==Some(1),"writable":!is_secondary && text(&row,"updateability")=="READ_WRITE","is_secondary":is_secondary}));
+            dbs.push(json!({"database":db,"can_grant":row.get::<i32,_>("can_grant")==Some(1),"writable":!is_secondary && text(&row,"updateability")=="READ_WRITE","is_secondary":is_secondary,"present":row.get::<i32,_>("present")==Some(1)}));
             let topology=format!("SELECT DISTINCT ar.replica_server_name FROM sys.databases d JOIN sys.availability_replicas local_replica ON local_replica.replica_id=d.replica_id JOIN sys.availability_replicas ar ON ar.group_id=local_replica.group_id WHERE d.name={}",literal(db));
             for row in rows(&mut client, topology).await? {
                 let server = text(&row, "replica_server_name");
@@ -174,9 +224,14 @@ async fn preview_inner(
                         .iter()
                         .find(|r| same_server(&r.server, &server))
                         .cloned();
+                    let host = server.split('\\').next().unwrap_or(&server);
+                    let relay_agent = relay_agents
+                        .iter()
+                        .find(|agent| !agent.incompatible && same_server(host, &agent.host))
+                        .map(|agent| agent.name.clone());
                     discovered.push(saved.unwrap_or(SqlReplica {
                         server,
-                        relay_agent: None,
+                        relay_agent,
                         port: plan.connection.port,
                         trust_server_certificate: None,
                     }));
@@ -184,7 +239,7 @@ async fn preview_inner(
             }
         }
         let service=rows(&mut client,"SELECT TOP 1 service_account FROM sys.dm_server_services WHERE servicename LIKE 'SQL Server (%'".into()).await.ok().and_then(|r|r.into_iter().next()).map(|r|text(&r,"service_account")).unwrap_or_default();
-        views.push(json!({"server":target.server,"port":target.port.unwrap_or(1433),"identity":identity,"product_version":text(&row,"product_version"),"mixed_mode":mixed,"can_provision":server_permission,"login_exists":exists,"databases":dbs,"sql_service_identity":service}));
+        views.push(json!({"server":target.server,"port":target.port.unwrap_or(1433),"identity":identity,"product_version":text(&row,"product_version"),"mixed_mode":mixed,"can_provision":server_permission,"login_exists":exists,"can_reuse_login":can_reuse,"login_sid":login_sid,"databases":dbs,"sql_service_identity":service}));
     }
     let missing: Vec<_> = discovered
         .iter()
@@ -193,6 +248,7 @@ async fn preview_inner(
         .collect();
     let mut clean = plan.clone();
     clean.windows_password = None;
+    clean.sql_password = None;
     let token = pbsgui_core::accounts::digest(&serde_json::to_string(
         &json!({"plan":clean,"targets":views,"discovered":discovered}),
     )?);
@@ -210,23 +266,31 @@ async fn preview_inner(
         })
         .cloned()
         .collect();
-    let credentials_ready = views.iter().all(|v| {
-        v["can_provision"] == true
-            && (plan.repair_metadata
-                || (v["login_exists"] == false
-                    && (plan.windows_account.is_some() || v["mixed_mode"] == true)
-                    && v["databases"].as_array().is_some_and(|dbs| {
-                        dbs.iter().all(|d| {
-                            d["is_secondary"] == true
-                                || (d["writable"] == true && d["can_grant"] == true)
-                        })
-                    })))
-    }) && missing.is_empty()
+    let sids: std::collections::HashSet<_> = views
+        .iter()
+        .filter_map(|v| v["login_sid"].as_str().filter(|sid| !sid.is_empty()))
+        .collect();
+    let conflicting_sids = sids.len() > 1;
+    let credentials_ready = !conflicting_sids
+        && views.iter().all(|v| {
+            v["can_provision"] == true
+                && (plan.repair_metadata
+                    || ((v["login_exists"] == false || v["can_reuse_login"] == true)
+                        && (plan.windows_account.is_some() || v["mixed_mode"] == true)
+                        && v["databases"].as_array().is_some_and(|dbs| {
+                            dbs.iter().all(|d| {
+                                d["is_secondary"] == true
+                                    || (d["writable"] == true && d["can_grant"] == true)
+                            })
+                        })))
+        })
+        && missing.is_empty()
         && (plan.repair_metadata || databases_without_writable_primary.is_empty())
         && (plan.repair_metadata || !plan.databases.is_empty());
-    let can_apply = credentials_ready && (plan.repair_metadata || has_staging_paths(plan));
+    let can_apply =
+        credentials_ready && (plan.wizard_setup || plan.repair_metadata || has_staging_paths(plan));
     Ok(
-        json!({"available_databases":available,"staging_commands":plan.connection.staging.as_ref().filter(|_|has_staging_paths(plan)).map(super::native::setup_commands).unwrap_or_default(),"engine_host":std::env::var("COMPUTERNAME").unwrap_or_default(),"identity":views.first().and_then(|v|v.get("identity")),"targets":views,"discovered_replicas":discovered,"unreviewed_replicas":missing,"databases_without_writable_primary":databases_without_writable_primary,"credentials_ready":credentials_ready,"can_apply":can_apply,"preview_token":token,"login_name":plan.windows_account.as_deref().unwrap_or(&plan.login_name),"databases":plan.databases,"log_backups":plan.log_backups,"sql_preview":grant_preview(plan),"instructions":"Review all discovered replica ports and certificates, then preview again. CONTROL SERVER is required on each instance; selected-database CONTROL is required only on writable primaries. AG secondaries receive database users and grants through replication. Every selected database needs an approved writable primary. Existing logins are never overwritten/adopted. Windows-only instances require an existing dedicated Windows identity or manual setup; mixed mode is never changed."}),
+        json!({"available_databases":available,"engine_host":std::env::var("COMPUTERNAME").unwrap_or_default(),"identity":views.first().and_then(|v|v.get("identity")),"targets":views,"discovered_replicas":discovered,"unreviewed_replicas":missing,"databases_without_writable_primary":databases_without_writable_primary,"conflicting_sids":conflicting_sids,"credentials_ready":credentials_ready,"can_apply":can_apply,"preview_token":token,"login_name":plan.windows_account.as_deref().unwrap_or(&plan.login_name),"databases":plan.databases,"log_backups":plan.log_backups,"sql_preview":grant_preview(plan),"instructions":"Review all discovered replica ports and certificates, then preview again. CONTROL SERVER is required on each instance; selected-database CONTROL is required only on writable primaries. AG secondaries receive database users and grants through replication. Every selected database needs an approved writable primary. A wizard can update grants for a verified dedicated backup login. Existing passwords are preserved. Windows-only instances require an existing dedicated Windows identity or manual setup; mixed mode is never changed."}),
     )
 }
 pub fn grant_preview(plan: &SqlProvisionPlan) -> String {
@@ -235,6 +299,10 @@ pub fn grant_preview(plan: &SqlProvisionPlan) -> String {
     }
     let login = plan.windows_account.as_deref().unwrap_or(&plan.login_name);
     let mut out=match &plan.windows_account{Some(_)=>format!("CREATE LOGIN {} FROM WINDOWS;\n",ident(login)),None=>format!("CREATE LOGIN {} WITH PASSWORD = N'<generated securely at apply>', SID = <same generated SID on all replicas>, CHECK_POLICY = ON, CHECK_EXPIRATION = OFF;\n",ident(login))};
+    if plan.wizard_setup {
+        out.insert_str(0, "-- Create the login when missing; verify an existing dedicated login before extending its grants.
+");
+    }
     out.push_str("-- Install immutable certificate-signed master metadata procedures and grant runtime EXECUTE on them.\n");
     if let Some(grant) = view_server_state_grant(plan, login) {
         out.push_str(&grant);
@@ -333,6 +401,8 @@ pub async fn repair_saved(
 fn saved_repair_plan(connection: SqlConnection) -> SqlProvisionPlan {
     // Database grants and account changes are never part of this operation.
     SqlProvisionPlan {
+        wizard_setup: false,
+        sql_password: None,
         connection,
         repair_metadata: true,
         login_name: "existing-backup-account".into(),
@@ -362,7 +432,7 @@ pub async fn repair_metadata(
     );
     for target in targets(plan) {
         let operation = async {
-            let mut client = login(&target, creds, invoker).await?;
+            let mut client = login(&plan.connection, &target, creds, invoker).await?;
             install_metadata(&mut client).await
         }
         .await;
@@ -386,7 +456,7 @@ pub async fn apply(
         "Preview and explicitly confirm the credential changes before applying"
     );
     ensure!(
-        has_staging_paths(plan),
+        plan.wizard_setup || has_staging_paths(plan),
         "Both SQL-visible staging and engine-readable staging paths are required"
     );
     let view = preview(plan, creds, invoker).await?;
@@ -401,28 +471,102 @@ pub async fn apply(
     let password = if plan.windows_account.is_some() {
         plan.windows_password.clone()
     } else {
-        Some(generated_password())
+        Some(
+            plan.sql_password
+                .clone()
+                .filter(|p| !p.is_empty())
+                .unwrap_or_else(generated_password),
+        )
     };
-    let sid = format!(
-        "0x{}",
-        uuid::Uuid::new_v4()
-            .as_bytes()
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect::<String>()
-    );
+    let saved_sid = view["targets"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find_map(|row| row["login_sid"].as_str().filter(|sid| !sid.is_empty()));
+    let sid = if let Some(sid) =
+        saved_sid.filter(|_| plan.windows_account.is_none() && plan.wizard_setup)
+    {
+        ensure!(
+            sid.len() == 34
+                && sid.starts_with("0x")
+                && sid[2..].bytes().all(|b| b.is_ascii_hexdigit()),
+            "Existing SQL backup login has an unsupported SID"
+        );
+        sid.to_owned()
+    } else {
+        format!("0x{}", uuid::Uuid::new_v4().simple())
+    };
     let login_name = plan.windows_account.as_deref().unwrap_or(&plan.login_name);
+    let runtime = SqlTemporaryCredentials {
+        auth: match &plan.windows_account {
+            Some(username) => SqlAuth::WindowsAccount {
+                username: username.clone(),
+            },
+            None => SqlAuth::SqlLogin {
+                username: login_name.into(),
+            },
+        },
+        password: password.clone(),
+    };
+    if plan.wizard_setup {
+        for (target, inspected) in targets(plan)
+            .iter()
+            .zip(view["targets"].as_array().unwrap())
+        {
+            if inspected["login_exists"] == true {
+                let mut client = login(&plan.connection, target, &runtime, invoker)
+                    .await
+                    .with_context(|| {
+                        format!(
+                            "{}: verify the existing backup login and password",
+                            target.server
+                        )
+                    })?;
+                require_scoped_login(&mut client)
+                    .await
+                    .with_context(|| target.server.clone())?;
+            }
+        }
+    }
     let mut completed = Vec::new();
-    for target in targets(plan) {
-        let operation=async{
-   let mut client=login(&target,creds,invoker).await?;install_metadata(&mut client).await?;
-   let create=match &plan.windows_account{Some(_)=>format!("CREATE LOGIN {} FROM WINDOWS;",ident(login_name)),None=>format!("CREATE LOGIN {} WITH PASSWORD={},SID={sid},CHECK_POLICY=ON,CHECK_EXPIRATION=OFF;",ident(login_name),literal(password.as_deref().unwrap_or_default()))};
-   // Each instance is transactional. Cross-instance partial results are reported.
-   let mut sql=format!("USE master; SET XACT_ABORT ON; BEGIN TRANSACTION; IF SUSER_ID({name}) IS NOT NULL THROW 51020,'The requested login already exists; its password/permissions were not changed',1; {create} IF USER_ID({name}) IS NOT NULL THROW 51021,'Master user name already exists',1; CREATE USER {user} FOR LOGIN {user}; GRANT EXECUTE ON dbo.pbsgui_v12_state TO {user}; GRANT EXECUTE ON dbo.pbsgui_v12_backup TO {user}; GRANT EXECUTE ON dbo.pbsgui_v12_topology TO {user};",name=literal(login_name),user=ident(login_name));
-   if let Some(grant) = view_server_state_grant(plan, login_name) {sql.push_str(&grant);}
-   for db in &plan.databases{if db.eq_ignore_ascii_case("master") {sql.push_str(&format!(" GRANT CONNECT,BACKUP DATABASE{} TO {};",if plan.log_backups{",BACKUP LOG"}else{""},ident(login_name)));continue;}sql.push_str(&format!(" IF DATABASEPROPERTYEX({db},'Updateability')='READ_WRITE' BEGIN EXEC({grant}); END;",db=literal(db),grant=literal(&format!("USE {}; IF USER_ID({}) IS NOT NULL THROW 51022,'Database user already exists; review the conflict',1; CREATE USER {} FOR LOGIN {}; GRANT CONNECT,BACKUP DATABASE{} TO {}; DENY SELECT,INSERT,UPDATE,DELETE,EXECUTE TO {};",ident(db),literal(login_name),ident(login_name),ident(login_name),if plan.log_backups{",BACKUP LOG"}else{""},ident(login_name),ident(login_name)))));}
-   sql.push_str(" COMMIT TRANSACTION;");client.simple_query(sql).await?.into_results().await?;Ok::<_,anyhow::Error>(())
-  }.await;
+    for (target, inspected) in targets(plan)
+        .into_iter()
+        .zip(view["targets"].as_array().unwrap())
+    {
+        let operation = async {
+            let mut client = login(&plan.connection, &target, creds, invoker).await?;
+            install_metadata(&mut client).await?;
+            let name = literal(login_name);
+            let user = ident(login_name);
+            let login = if inspected["login_exists"] == true {
+                let sid = literal(inspected["login_sid"].as_str().context("Login SID is unavailable")?);
+                format!("IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name={name} AND CONVERT(nvarchar(172),sid,1)={sid} AND is_disabled=0) THROW 51020,'Backup login changed after preview',1;")
+            } else {
+                let create = match &plan.windows_account {
+                    Some(_) => format!("CREATE LOGIN {user} FROM WINDOWS;"),
+                    None => format!("CREATE LOGIN {user} WITH PASSWORD={},SID={sid},CHECK_POLICY=ON,CHECK_EXPIRATION=OFF;", literal(password.as_deref().unwrap_or_default())),
+                };
+                format!("IF SUSER_ID({name}) IS NOT NULL THROW 51020,'Login appeared after preview',1; {create}")
+            };
+            let master = ensure_user(login_name, plan.wizard_setup);
+            let mut sql = format!("USE master; SET XACT_ABORT ON; BEGIN TRANSACTION; {login} {master} GRANT EXECUTE ON dbo.pbsgui_v12_state TO {user}; GRANT EXECUTE ON dbo.pbsgui_v12_backup TO {user}; GRANT EXECUTE ON dbo.pbsgui_v12_topology TO {user};");
+            if let Some(grant) = view_server_state_grant(plan, login_name) {
+                sql.push_str(&grant);
+            }
+            let grants = if plan.log_backups { "CONNECT,BACKUP DATABASE,BACKUP LOG" } else { "CONNECT,BACKUP DATABASE" };
+            for db in &plan.databases {
+                if db.eq_ignore_ascii_case("master") {
+                    sql.push_str(&format!(" GRANT {grants} TO {user};"));
+                    continue;
+                }
+                let create = ensure_user(login_name, plan.wizard_setup);
+                let inner = literal(&format!("USE {}; {create} GRANT {grants} TO {user};", ident(db)));
+                sql.push_str(&format!(" IF DATABASEPROPERTYEX({},'Updateability')='READ_WRITE' AND ISNULL(sys.fn_hadr_is_primary_replica({}),1)=1 BEGIN EXEC({inner}); END;", literal(db), literal(db)));
+            }
+            sql.push_str(" COMMIT TRANSACTION;");
+            client.simple_query(sql).await?.into_results().await?;
+            Ok::<_, anyhow::Error>(())
+        }.await;
         if let Err(error) = operation {
             let error = redact(
                 redact(error, creds.password.as_deref()),
@@ -433,22 +577,286 @@ pub async fn apply(
         completed.push(target.server);
     }
     let mut connection = plan.connection.clone();
-    connection.auth = match &plan.windows_account {
-        Some(name) if !plan.windows_integrated => SqlAuth::WindowsAccount {
-            username: name.clone(),
-        },
-        Some(_) => SqlAuth::Integrated,
-        None => SqlAuth::SqlLogin {
-            username: plan.login_name.clone(),
-        },
+    connection.auth = runtime.auth;
+    connection.credential_warning = false;
+    if let Some(stage) = connection.staging.as_mut() {
+        stage.databases.clone_from(&plan.databases);
+        stage.log_backups = plan.log_backups;
+    }
+    if plan.wizard_setup {
+        let checks = runtime_checks(
+            &connection,
+            password.as_deref(),
+            &plan.databases,
+            plan.log_backups,
+        )
+        .await;
+        let failures: Vec<_> = checks
+            .iter()
+            .filter(|check| check["status"] == "fail")
+            .collect();
+        ensure!(
+            failures.is_empty(),
+            "SQL changes completed, but backup login verification failed. {}",
+            failures
+                .iter()
+                .map(|check| format!(
+                    "{}: {}",
+                    check["host"].as_str().unwrap_or_default(),
+                    check["detail"].as_str().unwrap_or_default()
+                ))
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+    }
+    Ok(Applied {
+        connection,
+        password,
+        message: format!(
+            "Backup login and grants confirmed on {}.",
+            completed.join(", ")
+        ),
+    })
+}
+fn ensure_user(login: &str, reuse: bool) -> String {
+    let name = literal(login);
+    let user = ident(login);
+    let on_existing = if reuse {
+        format!("IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name={name} AND sid=SUSER_SID({name})) THROW 51021,'Existing database user is mapped to another login',1;")
+    } else {
+        "THROW 51021,'Database user already exists',1;".into()
     };
-    let stage = connection
-        .staging
-        .as_mut()
-        .context("Missing staging configuration")?;
-    stage.databases = plan.databases.clone();
-    stage.log_backups = plan.log_backups;
-    Ok(Applied{connection,password,message:format!("Created scoped credentials on {}. Database grants are applied on writable primaries and replicate with AG databases. Configure/verify staging-share permissions for the SQL service identities, then run backup readiness. No provisioning password was retained.",completed.join(", "))})
+    let restrict = "IF DB_NAME() <> N'master' DENY SELECT,INSERT,UPDATE,DELETE,EXECUTE";
+    format!("IF USER_ID({name}) IS NULL BEGIN CREATE USER {user} FOR LOGIN {user}; {restrict} TO {user}; END ELSE BEGIN {on_existing} END;")
+}
+
+async fn require_scoped_login(client: &mut SqlClient) -> anyhow::Result<()> {
+    let row = rows(client, "SELECT CAST(IS_SRVROLEMEMBER('sysadmin') AS int) AS sysadmin, CAST(HAS_PERMS_BY_NAME(NULL,NULL,'CONTROL SERVER') AS int) AS control".into())
+        .await?.into_iter().next().context("Backup login permissions are unavailable")?;
+    ensure!(
+        row.get::<i32, _>("sysadmin") == Some(0) && row.get::<i32, _>("control") == Some(0),
+        "Choose a dedicated backup login without sysadmin or CONTROL SERVER"
+    );
+    Ok(())
+}
+
+fn check(section: &str, host: &str, label: &str, status: &str, detail: impl AsRef<str>) -> Value {
+    json!({"section": section, "host": host, "label": label, "status": status, "detail": detail.as_ref()})
+}
+
+async fn runtime_checks(
+    connection: &SqlConnection,
+    password: Option<&str>,
+    databases: &[String],
+    log_backups: bool,
+) -> Vec<Value> {
+    let plan = saved_repair_plan(connection.clone());
+    let mut checks = Vec::new();
+    let mut writable = std::collections::HashSet::new();
+    for target in targets(&plan) {
+        let host = format!("{}:{}", target.server, target.port.unwrap_or(1433));
+        let attempt = super::probe::connect_target_route(connection, &target, password).await;
+        let mut client = match attempt {
+            Ok((client, relayed)) => {
+                checks.push(check(
+                    "endpoints",
+                    &host,
+                    "SQL connection",
+                    "ok",
+                    if relayed {
+                        "Connected and authenticated through the SQL-host relay."
+                    } else {
+                        "Connected and authenticated directly."
+                    },
+                ));
+                client
+            }
+            Err(error) => {
+                checks.push(check(
+                    "endpoints",
+                    &host,
+                    "SQL connection",
+                    "fail",
+                    redact(error, password).to_string(),
+                ));
+                continue;
+            }
+        };
+        let account = async {
+            require_scoped_login(&mut client).await?;
+            let row = rows(&mut client, "USE master; SELECT CAST(HAS_PERMS_BY_NAME('dbo.pbsgui_v12_state','OBJECT','EXECUTE') AS int) AS state_ok, CAST(HAS_PERMS_BY_NAME('dbo.pbsgui_v12_backup','OBJECT','EXECUTE') AS int) AS backup_ok, CAST(HAS_PERMS_BY_NAME('dbo.pbsgui_v12_topology','OBJECT','EXECUTE') AS int) AS topology_ok".into()).await?.into_iter().next().context("SQL metadata permissions unavailable")?;
+            ensure!(["state_ok", "backup_ok", "topology_ok"].iter().all(|column| row.get::<i32, _>(*column) == Some(1)), "Backup login cannot execute the SQL metadata helpers");
+            Ok::<(), anyhow::Error>(())
+        }.await;
+        checks.push(match account {
+            Ok(()) => check(
+                "login",
+                &host,
+                "Dedicated backup login",
+                "ok",
+                "Scoped login and SQL metadata permissions verified.",
+            ),
+            Err(error) => check(
+                "login",
+                &host,
+                "Dedicated backup login",
+                "fail",
+                redact(error, password).to_string(),
+            ),
+        });
+        for db in databases {
+            let result = async {
+                let query = format!("SELECT DB_ID({}) AS database_id", literal(db));
+                let row = rows(&mut client, query).await?.into_iter().next().context("Could not identify the selected database")?;
+                if row.get::<i32, _>("database_id").is_none() { return Ok("Database is not present or visible on this replica."); }
+                let state = super::native::state(&mut client, db).await?;
+                if state.role == super::plan::Role::Secondary { return Ok("Availability Group secondary. The writable primary supplies the grant check."); }
+                ensure!(!state.read_only, "Database is read-only");
+                let query = format!("USE {}; SELECT CAST(HAS_PERMS_BY_NAME(DB_NAME(),'DATABASE','BACKUP DATABASE') AS int) AS can_backup, CAST(HAS_PERMS_BY_NAME(DB_NAME(),'DATABASE','BACKUP LOG') AS int) AS can_log, CAST(IS_MEMBER('db_owner') AS int) AS owner_role, CAST(HAS_PERMS_BY_NAME(DB_NAME(),'DATABASE','CONTROL') AS int) AS control_db, CAST(DATABASEPROPERTYEX(DB_NAME(),'Recovery') AS nvarchar(128)) AS recovery", ident(db));
+                let row = rows(&mut client, query).await?.into_iter().next().context("Database backup rights are unavailable")?;
+                ensure!(row.get::<i32, _>("owner_role") == Some(0) && row.get::<i32, _>("control_db") == Some(0), "Backup login has database owner or CONTROL permissions");
+                ensure!(row.get::<i32, _>("can_backup") == Some(1), "Missing BACKUP DATABASE");
+                ensure!(!log_backups || row.get::<i32, _>("can_log") == Some(1), "Missing BACKUP LOG");
+                ensure!(!log_backups || text(&row, "recovery") != "SIMPLE", "Transaction-log backups need FULL or BULK_LOGGED recovery");
+                Ok::<&str, anyhow::Error>("")
+            }.await;
+            match result {
+                Ok("") => {
+                    writable.insert(db);
+                    checks.push(check("databases", &host, db, "ok", if log_backups {
+                        "Full and log backup permissions and recovery model verified. A successful base full starts the recoverable chain."
+                    } else { "Full backup permission verified." }));
+                }
+                Ok(reason) => checks.push(check("databases", &host, db, "skipped", reason)),
+                Err(error) => checks.push(check(
+                    "databases",
+                    &host,
+                    db,
+                    "fail",
+                    redact(error, password).to_string(),
+                )),
+            }
+        }
+    }
+    for db in databases.iter().filter(|db| !writable.contains(db)) {
+        checks.push(check(
+            "databases",
+            &connection.server,
+            db,
+            "fail",
+            "No approved writable primary passed the backup checks.",
+        ));
+    }
+    checks
+}
+
+pub async fn verify_setup(
+    connection: &SqlConnection,
+    password: Option<&str>,
+    databases: &[String],
+    log_backups: bool,
+) -> Value {
+    let mut checks = runtime_checks(connection, password, databases, log_backups).await;
+    let engine_host = std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .unwrap_or_default();
+    let relay_primary = connection
+        .relay_agent
+        .as_deref()
+        .filter(|_| !connection.relay_direct);
+    if relay_primary.is_some() && connection.relay_fallback_direct {
+        let mut direct = connection.clone();
+        direct.relay_direct = true;
+        checks.extend(
+            runtime_checks(&direct, password, databases, log_backups)
+                .await
+                .into_iter()
+                .map(|mut row| {
+                    row["label"] = json!(format!(
+                        "{} · direct fallback",
+                        row["label"].as_str().unwrap_or("SQL check")
+                    ));
+                    row
+                }),
+        );
+    }
+    if let Some(stage) = &connection.staging {
+        if let Some(agent) = relay_primary {
+            let result = async {
+                let relay =
+                    crate::relay::server::global().context("Relay controller is unavailable")?;
+                relay
+                    .stage(
+                        agent,
+                        crate::relay::proto::StageAction::Prepare,
+                        &format!("{}.bak", uuid::Uuid::new_v4()),
+                    )
+                    .await?;
+                Ok::<(), anyhow::Error>(())
+            }
+            .await;
+            let host = connection
+                .server
+                .split('\\')
+                .next()
+                .unwrap_or(&connection.server);
+            let mut row = match result {
+                Ok(()) => check(
+                    "staging",
+                    host,
+                    "Relay staging",
+                    "ok",
+                    "Relay folder, write access and free space checks passed.",
+                ),
+                Err(error) => check(
+                    "staging",
+                    host,
+                    "Relay staging",
+                    "fail",
+                    format!("{error:#}"),
+                ),
+            };
+            row["relay_agent"] = json!(agent);
+            checks.push(row);
+        }
+        if relay_primary.is_none() || connection.relay_fallback_direct {
+            let local_sql = !engine_host.is_empty()
+                && same_server(
+                    connection.server.split('\\').next().unwrap_or_default(),
+                    &engine_host,
+                );
+            let direct = if local_sql
+                || stage.sql_path.starts_with("\\\\")
+                || stage.sql_path.starts_with("//")
+            {
+                super::native::staging_preflight(stage).await
+            } else {
+                Err(anyhow::anyhow!("Direct backup to a remote SQL host needs a SQL-visible UNC staging path and a controller-readable folder"))
+            };
+            checks.push(match direct {
+                Ok(_) => check("staging", &engine_host, "Direct staging", "ok", "Controller folder, ACL and free space checks passed. SQL service write access is exercised by the first backup."),
+                Err(error) => check("staging", &engine_host, "Direct staging", "fail", format!("{error:#}")),
+            });
+        }
+    } else {
+        checks.push(check(
+            "staging",
+            &engine_host,
+            "Staging",
+            "fail",
+            "Select SQL Staging and enter its paths.",
+        ));
+    }
+    json!({"checks": checks})
+}
+
+impl Applied {
+    pub fn into_wizard_reply(self) -> pbsgui_ipc::Reply {
+        pbsgui_ipc::Reply::SqlProvisioned {
+            connection: self.connection,
+            message: self.message,
+        }
+    }
 }
 pub fn save_applied(applied: Applied) -> anyhow::Result<pbsgui_ipc::Reply> {
     let id = applied.connection.id.clone();

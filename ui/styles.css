@@ -1677,3 +1677,11 @@ main.content {min-height:0;margin-bottom:var(--running-dock-height,0px);padding-
 
 .tasks-grid th:last-child { position:sticky; right:0; z-index:2; }
 #tasks-view .view-header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+
+#staging-cleanup-rows { overflow-x: auto; }
+#staging-cleanup-rows table { width: 100%; border-collapse: collapse; }
+#staging-cleanup-rows td, #staging-cleanup-rows th { padding: 8px; text-align: start; border-bottom: 1px solid var(--border); }
+#staging-cleanup-rows td:nth-last-child(2) { overflow-wrap: anywhere; min-width: 12rem; }
+#staging-cleanup-confirm { margin-top: 1rem; }
+#browse-snapshot-key-panel { margin-block: 1rem; max-width: 34rem; }
+#browse-view .snap-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

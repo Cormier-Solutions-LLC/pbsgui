@@ -8,12 +8,14 @@
 //! Availability Group details are read best-effort.
 
 use anyhow::Context;
-use pbsgui_ipc::{SqlAuth, SqlDatabase, SqlProbe, SqlTopology};
+use pbsgui_ipc::{SqlAuth, SqlConnection, SqlDatabase, SqlProbe, SqlReplica, SqlTopology};
 use tiberius::{AuthMethod, Client, Config, Row};
 use tokio::net::TcpStream;
 use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt};
 
-pub(crate) type SqlClient = Client<Compat<TcpStream>>;
+pub(crate) trait SqlIo: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin {}
+impl<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin> SqlIo for T {}
+pub(crate) type SqlClient = Client<Compat<Box<dyn SqlIo>>>;
 
 const IDENTITY_SQL: &str = "\
 SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(128)), \
@@ -167,11 +169,74 @@ pub(crate) async fn connect(
     password: Option<&str>,
     trust: Option<&pbsgui_ipc::SqlCertificateTrust>,
 ) -> anyhow::Result<SqlClient> {
-    let host = server.split('\\').next().unwrap_or(server).to_string();
+    connect_route(server, port, auth, password, trust, None, false)
+        .await
+        .map(|(client, _)| client)
+}
+
+pub(crate) async fn connect_target(
+    connection: &SqlConnection,
+    target: &SqlReplica,
+    password: Option<&str>,
+) -> anyhow::Result<SqlClient> {
+    connect_target_route(connection, target, password)
+        .await
+        .map(|(client, _)| client)
+}
+
+pub(crate) async fn connect_target_route(
+    connection: &SqlConnection,
+    target: &SqlReplica,
+    password: Option<&str>,
+) -> anyhow::Result<(SqlClient, bool)> {
+    connect_route(
+        &target.server,
+        target.port,
+        &connection.auth,
+        password,
+        target.trust_server_certificate.as_ref(),
+        target
+            .relay_agent
+            .as_deref()
+            .filter(|_| !connection.relay_direct),
+        connection.relay_fallback_direct,
+    )
+    .await
+}
+
+pub(crate) async fn connect_saved(
+    connection: &SqlConnection,
+    password: Option<&str>,
+) -> anyhow::Result<(SqlClient, bool)> {
+    connect_route(
+        &connection.server,
+        connection.port,
+        &connection.auth,
+        password,
+        connection.trust_server_certificate.as_ref(),
+        connection
+            .relay_agent
+            .as_deref()
+            .filter(|_| !connection.relay_direct),
+        connection.relay_fallback_direct,
+    )
+    .await
+}
+
+pub(crate) async fn connect_route(
+    server: &str,
+    port: Option<u16>,
+    auth: &SqlAuth,
+    password: Option<&str>,
+    trust: Option<&pbsgui_ipc::SqlCertificateTrust>,
+    agent: Option<&str>,
+    fallback_direct: bool,
+) -> anyhow::Result<(SqlClient, bool)> {
+    let host = server.split('\\').next().unwrap_or(server);
     let port = port.unwrap_or(1433);
 
     let mut config = Config::new();
-    config.host(&host);
+    config.host(host);
     config.port(port);
     config.authentication(auth_method(auth, password)?);
     // Require encryption and authenticate the SQL host. Install the server's
@@ -179,13 +244,51 @@ pub(crate) async fn connect(
     config.encryption(tiberius::EncryptionLevel::Required);
     super::certificate::configure(&mut config, trust)?;
 
-    let tcp = TcpStream::connect((host.as_str(), port))
-        .await
-        .with_context(|| format!("connecting to {host}:{port}"))?;
-    tcp.set_nodelay(true)?;
-    Client::connect(config, tcp.compat_write())
-        .await
-        .context("SQL Server login failed; use a valid server certificate or preview and explicitly accept its certificate in the SQL connection")
+    let (io, is_relayed) = open_transport(host, port, agent, fallback_direct).await?;
+    let client = Client::connect(config, io.compat_write()).await
+        .context("SQL Server login failed; use a valid server certificate or preview and explicitly accept its certificate in the SQL connection")?;
+    Ok((client, is_relayed))
+}
+
+pub(crate) async fn open_transport(
+    host: &str,
+    port: u16,
+    agent: Option<&str>,
+    fallback_direct: bool,
+) -> anyhow::Result<(Box<dyn SqlIo>, bool)> {
+    let mut relay_error = None;
+    let relayed: Option<Box<dyn SqlIo>> = if let Some(agent) = agent {
+        let result = match crate::relay::server::global() {
+            Some(relay) => relay.sql_connection(agent, host, port).await,
+            None => Err(anyhow::anyhow!("SQL-host relay controller is unavailable")),
+        };
+        match result {
+            Ok(stream) => Some(Box::new(stream)),
+            Err(error) if fallback_direct => {
+                relay_error = Some(error);
+                None
+            }
+            Err(error) => return Err(error),
+        }
+    } else {
+        None
+    };
+    let is_relayed = relayed.is_some();
+    let io = match relayed {
+        Some(io) => io,
+        None => {
+            let tcp = tokio::time::timeout(std::time::Duration::from_secs(12), TcpStream::connect((host, port))).await
+                .context("Direct SQL connection timed out")?.with_context(|| {
+                match relay_error {
+                    Some(error) => format!("Relay connection failed ({error:#}); direct connection to {host}:{port} failed"),
+                    None => format!("connecting to {host}:{port}"),
+                }
+            })?;
+            tcp.set_nodelay(true)?;
+            Box::new(tcp)
+        }
+    };
+    Ok((io, is_relayed))
 }
 
 /// What [`crate::sql::plan::decide`] needs to know about `database` here: its

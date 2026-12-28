@@ -152,6 +152,20 @@ impl ApiClient {
             .map_err(|e| PbsError::Protocol(format!("parsing snapshots: {e}")))
     }
 
+    /// List every visible snapshot in the selected namespace.
+    pub async fn browse_snapshots(
+        &self,
+        datastore: &str,
+        namespace: &str,
+    ) -> Result<Vec<Snapshot>> {
+        let mut path = format!("/api2/json/admin/datastore/{}/snapshots", enc(datastore));
+        if !namespace.is_empty() {
+            path.push_str(&format!("?ns={}", enc(namespace)));
+        }
+        serde_json::from_value(self.get_data(&path).await?)
+            .map_err(|e| PbsError::Protocol(format!("parsing snapshots: {e}")))
+    }
+
     /// Whether the token holds `Datastore.Backup` on a datastore (and namespace),
     /// read from its own effective permissions. This needs no `Datastore.Audit`
     /// (a token may always read its own permissions), so it validates a

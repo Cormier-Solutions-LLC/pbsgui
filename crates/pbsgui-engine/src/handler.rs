@@ -18,6 +18,7 @@ use crate::config::unix_now;
 use crate::jobstore::JobStore;
 use crate::{backup, connstore, enckey, metrics, netdest, notify, restore, secrets};
 pub(crate) mod restore_wizard;
+mod snapshot_browser;
 
 /// Archive name for a job's filesystem backup.
 const ARCHIVE_NAME: &str = "files.didx";
@@ -389,7 +390,11 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
                     false,
                 )
                 .await?;
-                crate::sql::provision::save_applied(applied)
+                if plan.wizard_setup {
+                    Ok(applied.into_wizard_reply())
+                } else {
+                    crate::sql::provision::save_applied(applied)
+                }
             }
             .await;
             let _ = responder
@@ -397,6 +402,35 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
                     message: format!("{e:#}"),
                 }))
                 .await;
+        }
+        Request::VerifySqlSetup {
+            connection,
+            secret,
+            databases,
+            log_backups,
+        } => {
+            let reply = if matches!(
+                connection.auth,
+                SqlAuth::SqlLogin { .. } | SqlAuth::WindowsAccount { .. }
+            ) && secret.as_deref().is_none_or(str::is_empty)
+            {
+                Reply::Error {
+                    message:
+                        "Enter the runtime backup login password to verify this draft connection"
+                            .into(),
+                }
+            } else {
+                Reply::SqlSetupVerification {
+                    view: crate::sql::provision::verify_setup(
+                        &connection,
+                        secret.as_deref(),
+                        &databases,
+                        log_backups,
+                    )
+                    .await,
+                }
+            };
+            let _ = responder.send(&reply).await;
         }
         Request::CheckSqlBackup {
             connection_id,
@@ -697,6 +731,90 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
             let _ = responder.send(&Reply::Running { jobs }).await;
         }
 
+        Request::BrowsePbsSnapshots { server_id } => {
+            let reply = snapshot_browser::browse(&store, &server_id)
+                .await
+                .map(|view| Reply::PbsSnapshots { view })
+                .unwrap_or_else(|e| Reply::Error {
+                    message: format!("{e:#}"),
+                });
+            let _ = responder.send(&reply).await;
+        }
+        Request::BrowsePbsSnapshotFiles {
+            snapshot,
+            recovery_key,
+        } => {
+            let reply = snapshot_browser::files(&store, &snapshot, recovery_key.as_deref())
+                .await
+                .map(|files| Reply::Files { files })
+                .unwrap_or_else(|e| Reply::Error {
+                    message: format!("{e:#}"),
+                });
+            let _ = responder.send(&reply).await;
+        }
+        Request::RestorePbsSnapshot {
+            snapshot,
+            recovery_key,
+            files,
+            destination,
+            dest_credentials,
+        } => {
+            let title = format!(
+                "Restore PBS snapshot {}/{}",
+                snapshot.backup_type, snapshot.backup_id
+            );
+            crate::tasks::track(
+                "restore",
+                title,
+                None,
+                responder,
+                |mut responder| async move {
+                    let result = snapshot_browser::restore(
+                        &store,
+                        &snapshot,
+                        recovery_key.as_deref(),
+                        files,
+                        &destination,
+                        dest_credentials.as_ref(),
+                        &mut responder,
+                    )
+                    .await;
+                    let reply = match result {
+                        Ok(message) => Reply::Finished {
+                            success: true,
+                            message,
+                        },
+                        Err(error) => Reply::Finished {
+                            success: false,
+                            message: format!("{error:#}"),
+                        },
+                    };
+                    let _ = responder.send(&reply).await;
+                },
+            )
+            .await;
+        }
+        Request::ListStagingCleanup => {
+            let reply = crate::sql::native::maintenance::cleanup_inventory()
+                .await
+                .map(|view| Reply::StagingCleanup { view })
+                .unwrap_or_else(|e| Reply::Error {
+                    message: format!("{e:#}"),
+                });
+            let _ = responder.send(&reply).await;
+        }
+        Request::DeleteStagingItem {
+            operation,
+            confirmation,
+        } => {
+            let reply = crate::sql::native::maintenance::manual_cleanup(&operation, &confirmation)
+                .await
+                .map(|view| Reply::StagingCleanup { view })
+                .unwrap_or_else(|e| Reply::Error {
+                    message: format!("{e:#}"),
+                });
+            let _ = responder.send(&reply).await;
+        }
         Request::ListSnapshots { job_id } => {
             let reply = match list_snapshots(&store, &job_id).await {
                 Ok(snapshots) => Reply::Snapshots { snapshots },
@@ -760,13 +878,20 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
             let _ = responder.send(&Reply::SqlInstances { instances }).await;
         }
 
-        Request::PreviewSqlCertificate { server, port } => {
-            let reply = match crate::sql::certificate::preview(&server, port).await {
-                Ok(certificate) => Reply::SqlCertificatePreview { certificate },
-                Err(error) => Reply::Error {
-                    message: format!("{error:#}"),
-                },
-            };
+        Request::PreviewSqlCertificate {
+            server,
+            port,
+            relay_route,
+        } => {
+            let reply =
+                match crate::sql::certificate::preview_route(&server, port, relay_route.as_ref())
+                    .await
+                {
+                    Ok(certificate) => Reply::SqlCertificatePreview { certificate },
+                    Err(error) => Reply::Error {
+                        message: format!("{error:#}"),
+                    },
+                };
             let _ = responder.send(&reply).await;
         }
         Request::ProbeSql {
@@ -802,6 +927,7 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
         }
 
         Request::CheckSql {
+            relay_route,
             server,
             port,
             auth,
@@ -817,6 +943,7 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
                         &auth,
                         password.as_deref(),
                         trust_server_certificate.as_ref(),
+                        relay_route.as_ref(),
                     )
                     .await,
                 },
@@ -1993,18 +2120,31 @@ async fn download_sql_image_to_file(
         group,
         backup_time,
     )?;
-    let mut reader = ReaderClient::connect(&params).await?;
+    stream_sql_image(&params, ctx.crypt.as_ref(), archive, final_path).await
+}
 
+async fn stream_sql_image(
+    params: &SessionParams,
+    crypt: Option<&CryptConfig>,
+    archive: &str,
+    final_path: &std::path::Path,
+) -> anyhow::Result<u64> {
+    anyhow::ensure!(
+        !final_path.exists(),
+        "{} already exists",
+        final_path.display()
+    );
+    let mut reader = ReaderClient::connect(params).await?;
     let mut tmp = final_path.as_os_str().to_owned();
     tmp.push(".partial");
     let tmp_path = std::path::PathBuf::from(tmp);
-    let file = tokio::fs::File::create(&tmp_path)
+    let file = tokio::fs::File::create_new(&tmp_path)
         .await
         .map_err(|e| anyhow::anyhow!("creating {}: {e}", tmp_path.display()))?;
     let mut writer = tokio::io::BufWriter::new(file);
 
     let streamed = reader
-        .restore_dynamic_archive_to_writer(archive, ctx.crypt.as_ref(), &mut writer)
+        .restore_dynamic_archive_to_writer(archive, crypt, &mut writer)
         .await;
     // Close the file (flush the buffer) before renaming or removing it; Windows will
     // not rename or delete a file that is still open.
@@ -2502,9 +2642,13 @@ async fn list_files(
     backup_time: i64,
 ) -> anyhow::Result<Vec<FileInfo>> {
     let ctx = job_pbs_context(store, job_id)?;
+    list_snapshot_tar(&ctx, backup_time).await
+}
+
+async fn list_snapshot_tar(ctx: &PbsContext, backup_time: i64) -> anyhow::Result<Vec<FileInfo>> {
     let params = SessionParams::from_repository(
         &ctx.repo,
-        ctx.secret,
+        ctx.secret.clone(),
         &ctx.fingerprint,
         BACKUP_TYPE,
         &ctx.backup_id,

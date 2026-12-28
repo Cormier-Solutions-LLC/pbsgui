@@ -949,14 +949,20 @@ mod windows_impl {
             !steps.is_empty() && !steps[0].0,
             "A reviewed full backup is required before log replay"
         );
-        let mut client = probe::connect(
-            &connection.server,
-            connection.port,
-            &connection.auth,
-            password,
-            connection.trust_server_certificate.as_ref(),
-        )
-        .await?;
+        let (mut client, relayed) = probe::connect_saved(connection, password).await?;
+        let agent = connection.relay_agent.as_deref().filter(|_| relayed);
+        if agent.is_none() {
+            let host = std::env::var("COMPUTERNAME").unwrap_or_default();
+            let row = client.simple_query("SELECT CAST(ISNULL(SERVERPROPERTY('ComputerNamePhysicalNetBIOS'), SERVERPROPERTY('MachineName')) AS nvarchar(128))").await?.into_row().await?;
+            let machine = row
+                .as_ref()
+                .and_then(|row| row.get::<&str, _>(0))
+                .unwrap_or_default();
+            anyhow::ensure!(
+                !host.is_empty() && crate::sql::provision::same_server(&host, machine),
+                "Direct VDI restore requires the controller to run on the target SQL host"
+            );
+        }
         let target = crate::sql::provision::ident(target_database);
         let moves = files
             .iter()
@@ -992,7 +998,7 @@ mod windows_impl {
                 let monitor=crate::sql::progress::Monitor::command(task,target_database,events,"RESTORE");client.set_info_handler(monitor.handler());
                 anyhow::ensure!(index==0||*is_log,"An unexpected full backup appears inside the selected log chain");
                 let sql=if index==0{format!("RESTORE DATABASE {target} FROM VIRTUAL_DEVICE = '{{set}}' WITH REPLACE, {}{moves}, STATS=5",if stopat.is_some(){"NORECOVERY"}else{"RECOVERY, RESTRICTED_USER"})}else{format!("RESTORE LOG {target} FROM VIRTUAL_DEVICE = '{{set}}' WITH STOPAT = {}, NORECOVERY, STATS=5",crate::sql::provision::literal(stopat.as_deref().context("Log replay requires a target time")?))};
-                monitor.during(restore_one_streamed_with_timeout(&mut client,super::instance_of(&connection.server).map(str::to_owned),connection.relay_agent.as_deref(),pbs,archive,crypt.as_ref(),timeout,move|set|sql.replace("{set}",set))).await?;
+                monitor.during(restore_one_streamed_with_timeout(&mut client,super::instance_of(&connection.server).map(str::to_owned),agent,pbs,archive,crypt.as_ref(),timeout,move|set|sql.replace("{set}",set))).await?;
                 client.clear_info_handler();
             }
             if stopat.is_some(){client.simple_query_with_timeout(format!("RESTORE DATABASE {target} WITH RECOVERY,RESTRICTED_USER"),timeout).await?;}

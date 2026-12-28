@@ -31,7 +31,7 @@
     const form=node.matches("form")?node:node.querySelector("form");return [{name:node.querySelector("h2")?.textContent||"Settings",nodes:[...node.children].filter(n=>!n.matches("h2")),form:form?.id,button:id==="settings-firewall-panel"?"settings-firewall-enable":undefined}];
   }
   function attach(record){
-    const {node,dialog,header,body}=record;if(!node.matches(".settings-panel, #notify-form, #metrics-form"))return;
+    const {node,dialog,header,body}=record;if(node.id==="staging-cleanup-panel"||!node.matches(".settings-panel, #notify-form, #metrics-form"))return;
     const tabs=specs(node);if(!tabs.length)return;const strip=document.createElement("div"),footer=document.createElement("div"),save=document.createElement("button"),cancel=document.createElement("button");
     strip.className="settings-tab-strip";strip.setAttribute("role","tablist");strip.setAttribute("aria-label",record.label());
     footer.className="settings-editor-footer";save.type=cancel.type="button";save.textContent="Save";save.className="primary";cancel.textContent="Cancel";footer.append(cancel,save);record.title.classList.add("sr-only");header.insertBefore(strip,header.lastElementChild);dialog.append(footer);dialog.classList.add("settings-editor");

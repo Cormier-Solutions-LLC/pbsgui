@@ -392,14 +392,7 @@ async fn connect_target(
     password: Option<&str>,
     target: &SqlReplica,
 ) -> anyhow::Result<SqlClient> {
-    probe::connect(
-        &target.server,
-        target.port,
-        &connection.auth,
-        password,
-        target.trust_server_certificate.as_ref(),
-    )
-    .await
+    probe::connect_target(connection, target, password).await
 }
 fn choose_candidate(states: &[State], plan: PlanKind, needs_full: bool) -> Option<usize> {
     if plan == PlanKind::PointInTime && needs_full {
@@ -424,9 +417,15 @@ async fn route(
     let mut candidates = Vec::new();
     let mut errors = Vec::new();
     for target in &targets {
-        match connect_target(connection, password, target).await {
-            Ok(mut client) => match state(&mut client, database).await {
-                Ok(state) => candidates.push((target.clone(), client, state)),
+        match probe::connect_target_route(connection, target, password).await {
+            Ok((mut client, relayed)) => match state(&mut client, database).await {
+                Ok(state) => {
+                    let mut target = target.clone();
+                    if !relayed {
+                        target.relay_agent = None;
+                    }
+                    candidates.push((target, client, state));
+                }
                 Err(e) => errors.push(format!("{}: {e:#}", target.server)),
             },
             Err(e) => errors.push(format!("{}: {e:#}", target.server)),
@@ -1449,12 +1448,9 @@ pub async fn readiness(
             .staging
             .as_ref()
             .context("Configure SQL staging using Create required credentials")?;
-        if let Some(agent)=&connection.relay_agent {
-            relay()?.stage(agent,crate::relay::proto::StageAction::Prepare,&format!("{}.bak",uuid::Uuid::new_v4())).await?;
-        } else { staging_preflight(stage).await?; }
         ensure!(!databases.is_empty(),"Select databases for backup readiness");
         for db in databases {
-            let (_, mut client, _, _, _) = route(
+            let (target, mut client, _, _, _) = route(
                 connection,
                 password,
                 db,
@@ -1463,6 +1459,9 @@ pub async fn readiness(
                 true,
             )
             .await?;
+            if let Some(agent)=&target.relay_agent {
+                relay()?.stage(agent,crate::relay::proto::StageAction::Prepare,&format!("{}.bak",uuid::Uuid::new_v4())).await?;
+            } else { staging_preflight(stage).await?; }
             let query=format!("USE {}; SELECT CAST(IS_MEMBER('db_owner') AS int) AS owner_role,CAST(HAS_PERMS_BY_NAME({},'DATABASE','CONTROL') AS int) AS control_db",ident(db),literal(db));
             let row = client.simple_query(query).await?.into_row().await?;
             if let Some(row) = row {

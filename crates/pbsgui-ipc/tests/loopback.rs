@@ -77,6 +77,12 @@ async fn demo_handler(request: Request, mut responder: Responder) {
         | Request::TestSyslog { .. }
         | Request::CleanupLogs { .. }
         | Request::CheckSqlBackup { .. }
+        | Request::VerifySqlSetup { .. }
+        | Request::BrowsePbsSnapshots { .. }
+        | Request::BrowsePbsSnapshotFiles { .. }
+        | Request::RestorePbsSnapshot { .. }
+        | Request::ListStagingCleanup
+        | Request::DeleteStagingItem { .. }
         | Request::ListSqlPending
         | Request::BackupConfiguration { .. }
         | Request::InspectConfigurationBackup { .. }

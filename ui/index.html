@@ -46,6 +46,21 @@
         <p id="settings-pending" class="muted"></p>
         <p id="settings-reconnect" class="hidden">After restart, <a id="settings-next-url">open the web interface</a> and sign in again. If the new address is unreachable, return to the previous address or use pbsgui-config locally.</p>
         <div class="settings-layout">
+          <div id="staging-cleanup-panel" class="settings-panel hidden">
+            <h2>Cleanup</h2>
+            <div class="actions"><button id="staging-cleanup-refresh" type="button">Refresh retained staging</button></div>
+            <div id="staging-cleanup-rows" class="table-scroll"></div>
+            <p id="staging-cleanup-status" role="status"></p>
+            <form id="staging-cleanup-confirm" class="hidden" autocomplete="off">
+              <p id="staging-cleanup-impact"></p>
+              <label>Type delete to confirm<input id="staging-cleanup-input" type="text" spellcheck="false"></label>
+              <div class="actions">
+                <button id="staging-cleanup-delete" type="submit" disabled>Delete selected item</button>
+                <button id="staging-cleanup-cancel" type="button">Cancel</button>
+              </div>
+            </form>
+          </div>
+
           <form id="settings-form" class="settings-panel">
             <h2>Listener and sessions</h2>
             <p id="settings-active" class="muted"></p>
@@ -313,17 +328,31 @@
           <h1>Browse &amp; restore</h1>
         </div>
         <div class="browse-pick">
-          <label>Job
+          <label>Browse by
+            <select id="browse-mode">
+              <option value="host">Host / backup group</option>
+              <option value="job">Job</option>
+              <option value="restore-points">Saved job restore points</option>
+            </select>
+          </label>
+          <label id="browse-pbs-label">PBS repository<select id="browse-pbs"></select></label>
+          <label id="browse-snapshot-filter-label">Host / backup group<select id="browse-snapshot-filter"></select></label>
+          <label id="browse-job-label" class="hidden">Job
             <select id="browse-job"></select>
           </label>
           <label id="browse-db-label" class="hidden">Database
             <select id="browse-db"></select>
           </label>
-          <button id="load-snapshots" type="button">Load snapshots</button>
+          <button id="load-snapshots" type="button">Refresh snapshots</button>
         </div>
+        <details id="browse-snapshot-key-panel">
+          <summary>Recovery key for encrypted snapshots</summary>
+          <label>Backup recovery key<input id="browse-snapshot-key" type="password" autocomplete="off"></label>
+        </details>
+        <p id="browse-snapshot-status" class="muted" role="status"></p>
 
         <h2>Snapshots</h2>
-        <div id="snapshots-list"><div class="muted">Pick a job and load its snapshots.</div></div>
+        <div id="snapshots-list"><div class="muted">Choose a configured PBS repository to browse its snapshots.</div></div>
 
         <section id="files-panel" class="hidden">
           <div class="section-head">
@@ -396,6 +425,12 @@
               it is not running)</span>
           </label>
           <p id="sqlc-relay-association" class="muted hidden"></p>
+          <fieldset id="sqlc-relay-options" class="hidden">
+            <legend>Connection route</legend>
+            <label><input id="sqlc-relay-direct" type="checkbox"> Use a direct connection as primary</label>
+            <label><input id="sqlc-relay-fallback" type="checkbox"> Fall back to a direct connection if the relay cannot open the connection</label>
+            <p class="help muted">PBSGui uses the linked relay by default. Direct SQL staging on a remote SQL host requires a SQL-visible UNC path and a controller-readable folder.</p>
+          </fieldset>
           <button id="sqlc-test" type="button">Test connection</button>
           <button id="sqlw-setup-credentials" type="button">Set up backup credentials</button>
           </section>
@@ -853,6 +888,8 @@
     <script src="job-timing.js?v=0.4.0-cs.rc.49"></script>
     <script src="logging.js?v=0.4.0-cs.rc.49"></script>
     <script src="report-grid.js?v=0.4.0-cs.rc.49"></script>
+    <script src="snapshot-browser.js?v=0.4.0-cs.rc.49"></script>
+    <script src="staging-cleanup.js?v=0.4.0-cs.rc.49"></script>
     <script src="reports.js?v=0.4.0-cs.rc.49"></script>
     <script src="run-history.js?v=0.4.0-cs.rc.49"></script>
     <script src="job-details.js?v=0.4.0-cs.rc.49"></script>

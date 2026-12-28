@@ -240,7 +240,7 @@ pub async fn backup_job(
         return Err(error);
     }
     let password = crate::secrets::get(&crate::connstore::sql_secret_key(connection_id))?;
-    let verify=async{let mut client=probe::connect(&connection.server,connection.port,&connection.auth,password.as_deref(),connection.trust_server_certificate.as_ref()).await?;
+    let verify=async{let mut client=probe::connect_saved(&connection, password.as_deref()).await?.0;
       for database in databases {let query=format!("SELECT COUNT_BIG(*) AS active FROM sys.dm_exec_requests WHERE command LIKE 'BACKUP%' AND database_id=DB_ID({})",super::provision::literal(database));for _ in 0..2{let row=client.simple_query(&query).await?.into_row().await?.context("Cannot verify SQL backup activity")?;ensure!(row.get::<i64,_>("active")==Some(0),"SQL BACKUP is still active; fresh full retry is blocked");}}
       Ok::<_,anyhow::Error>(())}.await.map_err(|e|super::provision::redact(e,password.as_deref()));
     verify.with_context(|| format!("Original backup failed: {error:#}. Cannot safely retry"))?;
@@ -418,14 +418,11 @@ async fn vdi_job(
     );
     ensure!(!databases.is_empty(), "Select backup databases");
     let password = crate::secrets::get(&crate::connstore::sql_secret_key(connection_id))?;
-    let mut client = probe::connect(
-        &connection.server,
-        connection.port,
-        &connection.auth,
-        password.as_deref(),
-        connection.trust_server_certificate.as_ref(),
-    )
-    .await?;
+    let (mut client, relayed) = probe::connect_saved(&connection, password.as_deref()).await?;
+    let mut connection = connection;
+    if !relayed {
+        connection.relay_agent = None;
+    }
     let row=client.simple_query("SELECT CAST(IS_SRVROLEMEMBER('sysadmin') AS int) AS allowed, CONVERT(nvarchar(256),SERVERPROPERTY('MachineName')) AS machine").await?.into_row().await?.context("Cannot verify VDI identity")?;
     ensure!(row.get::<i32,_>("allowed")==Some(1),"VDI streaming requires an existing SQL sysadmin identity. Use SQL staging for scoped backup permissions; PBSGui never grants sysadmin.");
     if let Some(agent) = &connection.relay_agent {
@@ -452,14 +449,8 @@ async fn vdi_job(
     for database in databases {
         ensure!(!cancel.is_cancelled(), "Cancelled");
         let result = crate::jobpause::pauses().database(job,database,async {
-            let mut client = probe::connect(
-                &connection.server,
-                connection.port,
-                &connection.auth,
-                password.as_deref(),
-                connection.trust_server_certificate.as_ref(),
-            )
-            .await?;
+            let (mut client, relayed) = probe::connect_saved(&connection, password.as_deref()).await?;
+            anyhow::ensure!(connection.relay_agent.is_none() || relayed, "Relay changed after VDI readiness. Retry the job to validate the direct route.");
             let state = probe::db_state(&mut client, database).await?;
             let run = if super::native::recovery_requires_full(connection_id, database)? {
                 let _ = events.send(Reply::Log { line: format!("[{database}]: interrupted-operation recovery requires a fresh full backup before more log backups") }).await;

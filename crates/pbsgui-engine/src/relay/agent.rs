@@ -201,6 +201,7 @@ async fn connect_and_serve(
             update_capable: super::managed_agent::enabled(),
             update_transfer_capable: super::managed_agent::enabled(),
             staging_change_capable: cfg!(windows) && super::managed_agent::enabled(),
+            sql_connection_capable: true,
         },
     )
     .await?;
@@ -256,6 +257,7 @@ async fn connect_and_serve(
                 ControlMsg::StartBackup { session_id, .. }
                 | ControlMsg::StartRestore { session_id, .. }
                 | ControlMsg::Stage { session_id, .. }
+                | ControlMsg::OpenSqlConnection { session_id, .. }
                 | ControlMsg::Manage { session_id, .. } => Some(session_id.clone()),
                 _ => None,
             };
@@ -270,6 +272,54 @@ async fn connect_and_serve(
             match msg {
                 ControlMsg::Ping => {
                     let _ = ctl_tx.send(ControlMsg::Pong).await;
+                }
+                ControlMsg::OpenSqlConnection { session_id, port } => {
+                    let cfg = cfg.clone();
+                    let ctl = ctl_tx.clone();
+                    let cancellation = CancellationToken::new();
+                    sessions
+                        .lock()
+                        .unwrap()
+                        .insert(session_id.clone(), cancellation.clone());
+                    let sessions = sessions.clone();
+                    tokio::spawn(async move {
+                        let result = async {
+                            let mut sql = tokio::time::timeout(
+                                Duration::from_secs(8),
+                                TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port)),
+                            )
+                            .await
+                            .context("Connecting to SQL on this relay timed out")?
+                            .with_context(|| {
+                                format!("SQL is not listening on this relay at TCP port {port}")
+                            })?;
+                            sql.set_nodelay(true)?;
+                            let mut stream = dial(&cfg).await?;
+                            write_control(
+                                &mut stream,
+                                &ControlMsg::Hello {
+                                    session_id: session_id.clone(),
+                                    token: cfg.token.clone(),
+                                },
+                            )
+                            .await?;
+                            tokio::io::copy_bidirectional(&mut stream, &mut sql).await?;
+                            Ok::<(), anyhow::Error>(())
+                        };
+                        let result = tokio::select! {
+                            _ = cancellation.cancelled() => Ok(()),
+                            value = result => value,
+                        };
+                        sessions.lock().unwrap().remove(&session_id);
+                        let _ = ctl
+                            .send(ControlMsg::SessionDone {
+                                session_id,
+                                ok: result.is_ok(),
+                                error: result.err().map(|e| format!("{e:#}")),
+                                bytes: 0,
+                            })
+                            .await;
+                    });
                 }
                 ControlMsg::StartBackup {
                     session_id,

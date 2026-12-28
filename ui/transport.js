@@ -5,10 +5,10 @@
   const native = window.__TAURI__?.core;
 
   class Channel { onmessage = () => {}; }
-  const STREAMING = new Set(["run_job", "run_sql_restore_wizard", "restore", "restore_sql", "restore_sql_to_file"]);
+  const STREAMING = new Set(["run_job", "run_sql_restore_wizard", "restore", "restore_sql", "restore_sql_to_file", "restore_pbs_snapshot"]);
   const COMMANDS = new Set([
     "list_tasks", "sql_restore_wizard", "run_sql_restore_wizard", "get_reports", "get_storage_report", "get_component_versions", "get_job_pauses", "pause_job", "resume_job", "get_logging", "save_logging", "test_syslog", "cleanup_logs", "list_jobs", "reset_job_backups", "get_job_history", "get_job_run_log", "save_job", "delete_job", "run_job", "cancel_job", "cancel_job_with_options", "list_running",
-    "list_snapshots", "list_files", "restore", "discover_sql", "probe_sql", "check_sql", "preview_sql_certificate",
+    "list_snapshots", "list_files", "restore", "browse_pbs_snapshots", "browse_pbs_snapshot_files", "restore_pbs_snapshot", "list_staging_cleanup", "delete_staging_item", "discover_sql", "probe_sql", "check_sql", "preview_sql_certificate",
     "list_sql_snapshots", "get_sql_restore_window", "restore_sql", "restore_sql_to_file",
     "list_sql_connections", "save_sql_connection", "delete_sql_connection", "list_relay_agents",
     "preview_remote_service", "install_remote_service", "install_remote_service_upgrades", "get_remote_service_install", "update_relay_agent", "get_backup_service_setup", "enroll_backup_service", "remove_backup_service", "get_backup_service_config", "configure_backup_service",
@@ -17,7 +17,7 @@
     "get_integrations", "save_integration", "set_integration_enabled", "discover_integration", "test_integration", "set_proxmox_access", "get_notifications", "save_notifications", "get_metrics", "save_metrics", "test_notification",
     "list_users", "save_user", "delete_user", "change_password",
     "get_proxmox_auth", "preview_proxmox_certificate", "trust_proxmox_certificate", "join_proxmox", "set_proxmox_role",
-    "sql_provision_preview", "sql_provision_apply", "repair_sql_metadata", "reconcile_sql_pending", "check_sql_backup", "list_sql_pending",
+    "sql_provision_preview", "sql_provision_apply", "repair_sql_metadata", "reconcile_sql_pending", "check_sql_backup", "verify_sql_setup", "list_sql_pending",
     "backup_configuration", "inspect_configuration_backup", "restore_configuration", "save_configuration_job",
     "get_tls_settings", "save_tls_settings",
     "get_proxy_settings", "save_proxy_settings",
@@ -161,7 +161,10 @@
       case "integrations": case "engine_control": case "web_host_settings": return reply.view;
       case "task_view": case "sql_restore_wizard_view": return reply.view;
       case "updates": return reply.view;
-      case "sql_provision_preview": return reply.view;
+      case "sql_provision_preview":
+      case "sql_setup_verification":
+      case "pbs_snapshots":
+      case "staging_cleanup": return reply.view;
       case "sql_provisioned": return reply;
       case "sql_pending": return reply.operations;
       case "backup_service_management": return reply.view;

@@ -499,7 +499,11 @@ pub async fn run() -> anyhow::Result<()> {
                 }
                 Sql::Certificate { server, port } => {
                     client
-                        .execute(Request::PreviewSqlCertificate { server, port })
+                        .execute(Request::PreviewSqlCertificate {
+                            relay_route: None,
+                            server,
+                            port,
+                        })
                         .await?;
                 }
                 Sql::List => {
@@ -547,6 +551,7 @@ pub async fn run() -> anyhow::Result<()> {
                     let c = get_sql(&client, &id).await?;
                     client
                         .execute(Request::CheckSql {
+                            relay_route: None,
                             server: c.server,
                             port: c.port,
                             auth: c.auth,

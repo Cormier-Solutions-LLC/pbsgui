@@ -119,3 +119,14 @@ async fn an_uncommitted_or_changed_replacement_never_authorizes_cleanup() {
     replacement_present(&j, &store).await.unwrap();
     assert_eq!(std::fs::read(path).unwrap(), b"new");
 }
+
+#[test]
+fn missing_payload_check_requires_the_exact_operation_filename() {
+    let directory = tempfile::tempdir().unwrap();
+    let (_, mut journal, _) = fixture(directory.path());
+    assert!(payload_missing(&journal).unwrap());
+    std::fs::write(&journal.read_file, b"staged").unwrap();
+    assert!(!payload_missing(&journal).unwrap());
+    journal.read_file = directory.path().join("other.bak").display().to_string();
+    assert!(payload_missing(&journal).is_err());
+}

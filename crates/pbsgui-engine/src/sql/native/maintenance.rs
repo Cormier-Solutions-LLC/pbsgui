@@ -523,10 +523,146 @@ pub(crate) fn start(store: Arc<crate::jobstore::JobStore>) {
         }
     });
 }
+fn manual_audit(journal: &Journal) -> PathBuf {
+    queue()
+        .join("audit")
+        .join(format!("manual-{}.json", journal.operation))
+}
+
+fn manually_cleaned(journal: &Journal) -> bool {
+    load::<Task>(&manual_audit(journal))
+        .ok()
+        .flatten()
+        .is_some_and(|task| {
+            task.mode == "manual"
+                && task.complete
+                && task.job_id == journal.job_id
+                && task.done.contains(&journal.operation)
+        })
+}
+
+fn payload_missing(journal: &Journal) -> anyhow::Result<bool> {
+    if journal.relay_agent.is_some() {
+        return Ok(false);
+    }
+    let path = Path::new(&journal.read_file);
+    ensure!(
+        path.is_absolute()
+            && path.file_name().and_then(|name| name.to_str()) == Some(&operation_file(journal)),
+        "Recorded staging filename is not valid for this operation"
+    );
+    no_reparse(path)?;
+    match std::fs::symlink_metadata(path) {
+        Ok(metadata) => {
+            ensure!(metadata.is_file(), "Staged payload is not a regular file");
+            Ok(false)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let root = path
+                .ancestors()
+                .last()
+                .context("Staging volume is unknown")?;
+            ensure!(
+                root.metadata().is_ok_and(|info| info.is_dir()),
+                "The recorded staging volume is unavailable"
+            );
+            Ok(true)
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+pub(crate) async fn cleanup_inventory() -> anyhow::Result<Value> {
+    let mut report = inventory_report().await?;
+    if let Some(operations) = report["operations"].as_array_mut() {
+        for row in operations {
+            if row["bytes"].is_null()
+                && row["relay"].is_string()
+                && row["record_bytes"].as_u64().is_some_and(|value| value > 0)
+            {
+                row["bytes"] = row["record_bytes"].clone();
+                row["size_recorded"] = json!(true);
+            }
+        }
+    }
+    Ok(report)
+}
+
+pub(crate) async fn manual_cleanup(operation: &str, confirmation: &str) -> anyhow::Result<Value> {
+    ensure!(confirmation == "delete", "Type delete to confirm cleanup");
+    ensure!(
+        uuid::Uuid::parse_str(operation).is_ok(),
+        "Invalid staging operation ID"
+    );
+    let mut matches = inventory()?
+        .into_iter()
+        .filter(|item| item.journal.operation == operation);
+    let item = matches
+        .next()
+        .context("The staging operation was not found")?;
+    ensure!(
+        matches.next().is_none(),
+        "The staging operation matches more than one recovery record"
+    );
+    let j = item.journal;
+    let gate = lock_for(&j.connection_id, &j.database);
+    let _guard = gate.try_lock().context("SQL backup or repair is active")?;
+    if manually_cleaned(&j) {
+        return Ok(json!({"message": "This staging operation was already cleaned up."}));
+    }
+    ensure!(
+        !item.active && !crate::backup::is_running(&j.job_id),
+        "An active or pending backup must finish or be reconciled before cleanup"
+    );
+    if let Some(active) = load::<Journal>(&journal_path(&j.connection_id, &j.database))? {
+        ensure!(
+            active.operation != j.operation,
+            "The staging operation became active"
+        );
+    }
+    let bytes_removed = if payload_missing(&j)? {
+        0
+    } else {
+        let connection = crate::connstore::sql_connections()
+            .get(&j.connection_id)
+            .context("SQL connection unavailable; the staged payload was preserved")?;
+        valid_source(&connection, &j)?;
+        stopped(&connection, &j)
+            .await
+            .context("Could not verify that SQL has stopped writing")?;
+        remove_payload(&j).await?
+    };
+    let now = crate::config::unix_now();
+    save(
+        &manual_audit(&j),
+        &Task {
+            version: 1,
+            created: now,
+            mode: "manual".to_owned(),
+            job_id: j.job_id.clone(),
+            run_id: j.run_id.clone(),
+            retain_incomplete: false,
+            keep_finished: false,
+            replacement: None,
+            last_attempt: now,
+            done: vec![j.operation],
+            bytes_removed,
+            notes: vec!["Operator confirmed staging cleanup. Recovery evidence retained.".into()],
+            complete: true,
+        },
+    )?;
+    Ok(
+        json!({"message": if bytes_removed == 0 { "Removed the missing payload entry from the cleanup list. Recovery evidence is retained." } else { "Deleted the staged payload and retained the recovery evidence." }, "bytes_removed":bytes_removed}),
+    )
+}
+
 fn inventory_report_inner() -> anyhow::Result<Value> {
     let mut rows = Vec::new();
     for item in inventory()? {
         let j = item.journal;
+        if !item.active && manually_cleaned(&j) {
+            continue;
+        }
         let bytes = if j.relay_agent.is_some() {
             None
         } else {
@@ -536,7 +672,7 @@ fn inventory_report_inner() -> anyhow::Result<Value> {
                 .filter(|m| m.is_file())
                 .map(|m| m.len())
         };
-        rows.push(json!({"job_id":j.job_id,"database":j.database,"operation":j.operation,"source":j.source.server,"path":j.read_file,"bytes":bytes,"state":if item.active{if j.meta.is_some(){"awaiting destination commit"}else{"pending SQL reconciliation"}}else if was_cancelled(&j){"cancelled"}else if j.known_failed{"failed"}else{"retained"},"record_bytes":j.bytes,"recorded_at":j.snapshot_time}));
+        rows.push(json!({"job_id":j.job_id,"database":j.database,"operation":j.operation,"source":j.source.server,"path":j.read_file,"bytes":bytes,"state":if item.active{if j.meta.is_some(){"awaiting destination commit"}else{"pending SQL reconciliation"}}else if was_cancelled(&j){"cancelled"}else if j.known_failed{"failed"}else{"retained"},"record_bytes":j.bytes,"recorded_at":j.snapshot_time,"active":item.active,"relay":j.relay_agent}));
     }
     let mut actions = Vec::new();
     for directory in [queue(), queue().join("audit")] {
