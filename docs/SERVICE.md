@@ -58,6 +58,24 @@ service installer and create the private enrollment JSON in one place.
 
 ![SQL Servers with a connected relay host ready to add as a connection](screenshots/rc44-sql-relay-hosts.jpg)
 
+## SQL connection routes
+
+Update both the controller and the enrolled SQL-host service to RC50. A saved
+SQL connection linked to a relay uses the relay for SQL traffic by default.
+The agent opens a connection to its local SQL port and PBSGui verifies the SQL
+certificate. For a named instance, enter its actual TCP port.
+
+In **SQL Servers > Connection**, select **Use a direct connection as primary**
+to bypass the relay for this connection. You can also enable **Fall back to a
+direct connection if the relay cannot open the connection**. This fallback
+applies during connection startup. Direct native staging on a remote SQL host
+needs a protected UNC path and a controller-readable folder. Direct VDI
+requires the controller and the SQL instance on the same host.
+
+When backup verification reports a failed relay staging check, **Run remote**
+uses the relay's built-in staging configuration command with the approved SQL
+service identities. The result appears below the PowerShell instructions.
+
 ## Change a relay's staging folder
 
 Upgrade the controller and SQL-host service to RC42 or newer. Sign in to the

@@ -44,6 +44,18 @@ Cancel opens a modal. Retain the incomplete run is selected by default; Remove t
 
 Delete requires typing `delete`. Remove any staged data related to this job is checked by default. Running jobs cannot be deleted. Deletion keeps destination backups, encryption/recovery keys and history; signed deletion intent prevents stale scheduled copies from restarting it. Queued staging cleanup is restricted to that job's existing exact operation records. A deleted job ID cannot be reused; create a new job. Maintenance and deletion intent are runtime state, excluded from application configuration exports, so configuration restore cannot replay destructive cleanup requests.
 
+### Manual staging cleanup
+
+As an administrator, open **Settings > Cleanup** and refresh retained staging.
+Sort the rows by age, size, database, SQL host, job or status. Size is marked
+as recorded when the controller only has the size captured in the relay record.
+Choose **Review cleanup** to see the exact operation and the impact. Type
+`delete` and select **Delete selected item** to confirm. Cleanup removes an
+inactive payload after confirming the approved path and stopped SQL operation.
+If the payload is already missing, cleanup removes its entry from the list.
+Active and pending backup records stay protected. PBS snapshots and the audit
+record remain available.
+
 ## Updates
 
 A job's cancellation support never permits an update. Every active run and every still-pausing run blocks installation. A requested pause must persist its continuation and release active work first. Idle pending SQL uploads remain informational and their files/recovery records survive installation. The Upgrading / Installing screen keeps the handoff visible while services restart and reloads the updated interface after readiness returns. Automatic install still requires the configured auto-install policy; no cancellation or pause setting enables it.

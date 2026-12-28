@@ -10,76 +10,50 @@ instructions instead of falling back to privileged VDI backups.
 ## Guided creation
 
 In **SQL Servers**, add or edit a connection and select **Test connection**.
-If the account has sysadmin or effective CONTROL SERVER, **Credential Setup**
-appears immediately after **Connection**. You can also open it with **Set up
-backup credentials**.
+When the login has sysadmin or effective CONTROL SERVER, **Credential Setup**
+appears after **Connection**. **Set up backup credentials** also opens this step.
 
-Choose **Runtime account type** first. **Generate a SQL login and password**
-shows **New backup login** below the dropdown and suggests `pbsBackupUser`.
-**Map an existing dedicated Windows account** shows the Windows identity and
-its password in the same place. **Repair metadata helpers for existing backup
-accounts** hides account creation fields and preserves existing logins and
-passwords. When creating an account, select the databases and any optional
-transaction-log or VIEW SERVER STATE grant.
+1. In **Connection**, enter the SQL or Windows credentials that can provision
+   the backup login. PBSGui selects these temporary credentials by default in
+   **Credential Setup**. You can choose a different provisioning identity there.
+2. In **Credential Setup**, select the runtime account type. Enter a SQL backup
+   login and leave its password blank to generate one for a new login, or supply
+   the password for an existing dedicated SQL login. To map a Windows account,
+   supply that existing domain identity and password. SQL login creation
+   requires mixed mode.
+3. Select **Read identity and databases**. Verify the setup identity, select
+   databases and choose optional transaction-log backups or VIEW SERVER STATE.
+   **Review login and grants** identifies the changes for each SQL host. Approve
+   discovered replicas and their certificate fingerprints before continuing.
+4. Check the confirmation and select **Execute credential setup**. This applies
+   SQL changes immediately. PBSGui authenticates an existing dedicated login
+   before adding grants and preserves its password. A new Windows mapping
+   requires an existing Windows account. For Always On, database grants are
+   applied on the writable primary and replicate with the database.
+5. Configure **SQL Staging**, then verify the checklist in **Review & save**.
+   A failed staging check shows the affected host and its PowerShell repair.
+   **Run remote** uses the relay's staging command and reports its result below
+   the script. Save when the backup checks pass. PBSGui switches the connection
+   to the verified backup login at this point. Closing the editor clears its
+   temporary passwords. SQL changes already executed on the server remain.
 
-PBSGui uses the SQL or Windows credentials entered in **Connection** as the
-temporary provisioning credentials by default. Clear **Use the credentials
-entered in Connection** to supply a different administrator. Then select SQL
-Staging in **Backup Options**, enter the folder paths and Windows file writers
-in **Staging**, and verify the final preview in **Review & save**. The CLI
-offers `sql credentials CONNECTION_ID` and a guided SQL menu.
+Setup requires effective CONTROL SERVER on the reviewed instances and CONTROL
+on the selected writable databases. PBSGui grants the backup login CONNECT,
+BACKUP DATABASE and, when selected, BACKUP LOG. Transaction-log backups need
+a compatible recovery model and a base full backup. **Grant VIEW SERVER STATE**
+adds optional server diagnostics. Certificate-signed helpers supply scoped
+metadata when this option is off. Runtime setup rejects a login with effective
+CONTROL SERVER or sysadmin.
 
-After a successful preview, tick the review confirmation to enable **Create
-required credentials**. If creation remains blocked, the message beside the
-button identifies existing login names, insufficient temporary administrator
-permissions, Windows-only authentication, or replicas that still need review.
-Resolve those requirements and preview again. Editing the setup requires a new
-preview and confirmation; existing logins are never overwritten.
+**Repair metadata helpers for existing backup accounts** repairs the bounded
+helpers while preserving existing logins and passwords. Browser provisioning
+requires HTTPS and explicit credentials. The desktop and CLI also have an
+invoking-user helper for integrated administration. The CLI offers
+`sql credentials CONNECTION_ID` and a guided SQL menu.
 
-The preview shows numbered instructions and copyable PowerShell scripts by
-default. Scripts use the current paths, selected databases, Windows writer
-identities and reviewed endpoints, and prompt for missing values. Each step
-explains where to run it and what it changes. **See JSON** reveals the raw
-response for troubleshooting. Scripts are displayed for review, never run by
-the browser. Existing-login conflicts show the metadata-repair path; offline
-new-account scripts are offered only when that conflict is absent.
-
-When preview discovers another Always On replica, it reads the endpoint's
-certificate and prompts to add the replica and trust that exact fingerprint.
-Accepting adds it to the same connection and reruns preview automatically.
-Declining keeps creation blocked until the replica is reviewed. Each prompt
-shows the server, port, certificate identity, validity dates and SHA-256.
-
-Desktop/CLI first use the invoking Windows user, through a helper process running
-as that user. The preview shows the actual SQL identity. If that identity lacks
-permission, enter temporary SQL or Windows administrator credentials. Browser
-setup requires explicit temporary credentials and HTTPS. They are never saved.
-
-The preview checks effective CONTROL SERVER on every approved instance and CONTROL on selected databases at their writable primaries. AG secondaries receive users/grants through replication; every selected database must have an approved writable primary. The checks use effective permissions;
-membership in sysadmin is not the check. Runtime grants are selected-database
-CONNECT, BACKUP DATABASE, and optionally BACKUP LOG. Certificate-signed master
-procedures expose database-scoped state/topology and operation-correlated backup
-history. By default, the certificate principal holds the broad metadata
-permissions. The optional VIEW SERVER STATE grant lets a new backup login read
-server-wide status and diagnostics and does not trigger Credential Setup on its
-own. Application table access is denied. A newly
-created SQL password is saved only in the engine credential store, never returned
-to the browser or command output.
-
-SQL logins require mixed mode. Windows-only instances can map an existing dedicated
-Windows account with its runtime password. No domain account is created and mixed
-mode is never enabled automatically. Manual service/computer-account mapping is
-available through the offline SQL instructions; review that identity's existing
-privileges first. Existing logins/users are never reset or silently adopted.
-
-For Always On, review the actual TCP port and certificate of every discovered
-replica inside the same connection. Preview/accept each untrusted certificate
-before applying. A normal valid certificate needs no override. The same generated
-login SID is installed on each reviewed instance; database users/grants are applied
-on writable primaries and carried by AG replication. Partial cross-instance setup
-is reported. Remove only newly created unused users/login before retrying after a
-failure; do not remove an account used by another job. Never reset a conflicting
-existing account to bypass this check.
+If a multi-instance setup stops partway through, the result names the affected
+hosts. Review the installed login and existing identity mappings before
+retrying. An existing SQL login requires its current password.
 
 ## Agent-free DB01 / DB02
 
@@ -93,8 +67,8 @@ and configure a dedicated staging share on the DB01 engine host:
 | Engine-readable staging | `C:\PBSGuiSqlStaging` |
 | Writers | Actual domain SQL service accounts, or `DOMAIN\DB01$` / `DOMAIN\DB02$` |
 
-The wizard displays copyable folder/ACL/share commands. Run them elevated on the
-staging host after reviewing identities. The folder must be outside PBSGui's
+A failed staging check shows copyable folder, ACL and share commands. Run them elevated on the
+staging host named in the result after reviewing identities. The folder must be outside PBSGui's
 configuration directory, owned by Administrators/SYSTEM, and accessible only to
 those identities and explicitly listed SQL writers. Virtual SQL service accounts
 and LocalSystem access remote shares using the SQL host's domain computer account.
@@ -110,7 +84,12 @@ replacement for a highly available backup coordinator.
 
 ## Existing relay deployments
 
-Update proxy and agents together (relay protocol 2; engine IPC v12). On each agent:
+Update the controller and enrolled relay services to RC50 to use the relay SQL
+connection capability. The linked relay is the default route. In **SQL Servers >
+Connection**, you can select **Use a direct connection as primary**, or enable
+direct fallback before SQL authentication if the relay cannot open the
+connection. Configure the direct staging paths for remote SQL hosts before
+saving fallback. On each agent, you can also use the staging CLI:
 
 ```powershell
 pbsgui-engine relay staging --directory C:\PBSGuiSqlStaging --writer 'DOMAIN\SqlService'
@@ -119,7 +98,7 @@ pbsgui-engine relay staging --directory C:\PBSGuiSqlStaging --writer 'DOMAIN\Sql
 Apply/review the printed ACL commands locally. Assign the matching relay agent to
 the anchor or replica endpoint. The agent's locally configured root is
 authoritative; a proxy can request only canonical operation UUID `.bak`/`.trn`
-files, never arbitrary paths. SQL/PBS passwords remain on the proxy. The engine
+files, never arbitrary paths. The SQL connection remains TLS-protected end to end. PBS credentials remain on the controller. The engine
 checks the registered relay hostname against the physical SQL host before starting
 a native backup, preventing an incorrect relay mapping from staging on another node. File transfers
 require a complete stream and a matching size/SHA-256 before finalization.
