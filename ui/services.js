@@ -243,11 +243,19 @@
   function updateHeader(agents, unavailable, build) {
     registeredAgents=agents;
     const current=build||document.querySelector?.('meta[name="pbsgui-ui-version"]')?.content;
-    const blocked=agents.some(agent=>!agent.connected||agent.incompatible);
-    const update=agents.some(agent=>agent.managed&&window.RelayUpgradeBatch?.older?.(agent.version,current));
-    const warning=agents.some(agent=>agent.connected&&!agent.managed);
-    window.HeaderStatus?.section("services","agents",unavailable||blocked||update?"error":warning?"warning":null,
-      unavailable?"Relay status could not be loaded":blocked?"A relay is offline or incompatible":update?"A relay update is available":"A legacy relay needs review");
+    window.HeaderStatus?.section("services", "inventory", unavailable ? "error" : null, "Relay status could not be loaded");
+    if (unavailable) return;
+    window.HeaderStatus?.replace("services", "agents", agents.flatMap(agent => {
+      const title = agent.host && agent.host !== agent.name ? `${agent.name} (${agent.host})` : agent.name;
+      const issue = (severity, detail) => ({id: agent.name, severity, title, detail});
+      if (!agent.connected) return [issue("error", "The relay is offline. Backup and restore paths that use it are unavailable.")];
+      if (/^Relay (update failed|did not reconnect)/i.test(agent.update_status || "")) return [issue("error", agent.update_status)];
+      if (agent.incompatible) return [issue("error", "The relay protocol requires an update before backup and restore work can resume.")];
+      if (agent.managed && window.RelayUpgradeBatch?.older?.(agent.version, current)) {
+        return [issue("error", `Relay ${agent.version} can be updated to the controller version ${current}.`)];
+      }
+      return agent.managed ? [] : [issue("warning", "A legacy relay is connected. Install the current service-only package to manage its configuration and updates.")];
+    }));
   }
   function restoreTargets(connections, agents, originalLabel) {
     const saved = connections.map(connection => {

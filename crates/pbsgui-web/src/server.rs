@@ -113,6 +113,15 @@ fn configured_router(config: Config, settings: Option<crate::settings::Context>)
             }),
         )
         .route(
+            "/header-status.js",
+            get(|| async {
+                asset(
+                    "text/javascript; charset=utf-8",
+                    include_str!("../../../ui/header-status.js"),
+                )
+            }),
+        )
+        .route(
             "/main.js",
             get(|| async {
                 asset(

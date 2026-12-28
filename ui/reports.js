@@ -287,7 +287,7 @@
     } catch (error) {
       if (current()) {
         $("report-status").textContent = String(error);
-        window.HeaderStatus?.section("reports",page.report.id,"error",`${page.report.title} could not be loaded`);
+        window.HeaderStatus?.section("reports",page.report.id,"error",`${page.report.title} could not be loaded`,String(error));
       }
     } finally {
       if (current()) {

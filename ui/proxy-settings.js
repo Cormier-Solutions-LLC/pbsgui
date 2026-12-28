@@ -52,7 +52,7 @@
       } catch (error) {
         if (window.pbsgui.user === user) {
           status.textContent = String(error);
-          window.HeaderStatus?.section("settings", "proxy", "error", "Proxy settings could not be saved");
+          window.HeaderStatus?.section("settings", "proxy", "error", "Proxy settings could not be saved", String(error));
         }
       }
       finally { if (window.pbsgui.user === user) save.disabled = false; }

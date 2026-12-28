@@ -4,35 +4,8 @@
 const { invoke, Channel } = window.pbsgui;
 const el = (id) => document.getElementById(id);
 
-const sectionIssues = new Map();
-function headerIssue(header, severity, label) {
-  if (!header?.querySelector) return;
-  let badge = header.querySelector(".header-status");
-  if (!severity) { badge?.remove(); return; }
-  if (!badge) {
-    badge = document.createElement("span");
-    badge.className = "header-status";
-    badge.textContent = "!";
-    badge.setAttribute("role", "img");
-    header.append(badge);
-  }
-  badge.dataset.severity = severity;
-  badge.title = label;
-  badge.setAttribute("aria-label", label);
-}
-
-function sectionIssue(section, source, severity, label) {
-  if (!sectionIssues.has(section)) sectionIssues.set(section, new Map());
-  const issues = sectionIssues.get(section);
-  if (severity) issues.set(source, {severity,label});
-  else issues.delete(source);
-  const current = [...issues.values()];
-  const level = current.some(issue => issue.severity === "error") ? "error" : current[0]?.severity;
-  const summary = current.map(issue => issue.label).join(". ");
-  headerIssue(el(`tab-${section}`), level, summary);
-  headerIssue(el(`${section}-view`)?.querySelector?.("h1"), level, summary);
-}
-window.HeaderStatus = {section: sectionIssue, mark: headerIssue};
+const sectionIssue = (...args) => window.HeaderStatus?.section(...args);
+const sectionIssues = (...args) => window.HeaderStatus?.replace(...args);
 
 let relayInventory = null, relayInventoryPending = false;
 function jobRelayIssue(job) {
@@ -43,16 +16,27 @@ function jobRelayIssue(job) {
   return window.BackupServices.relayIssue(connection,agents);
 }
 function showRelayDependencies() {
-  const blocked=jobsCache.some(job=>jobRelayIssue(job));
-  sectionIssue("jobs","relays",blocked?"error":null,"A job is waiting for its SQL-host relay");
+  if (!relayInventory || relayInventory.relaysUnavailable) return;
+  sectionIssues("jobs", "relays", jobsCache.flatMap(job => {
+    const detail = jobRelayIssue(job);
+    return detail ? [{id: job.id, severity: "error", title: job.name, detail}] : [];
+  }));
 }
 function recordRelayInventory(inventory) {
   relayInventory=inventory;
   sectionIssue("sql","inventory",inventory.relaysUnavailable?"error":null,"Relay host status is unavailable");
-  const blocked=!inventory.relaysUnavailable&&inventory.connections.some(connection=>window.BackupServices.relayIssue(connection,inventory.agents));
-  sectionIssue("sql","relays",blocked?"error":null,"A SQL connection needs its relay online and compatible");
-  sectionIssue("browse","relays",blocked?"error":null,"A SQL restore target needs its relay online and compatible");
-  sectionIssue("sql","permissions",inventory.connections.some(connection=>connection.credential_warning)?"warning":null,"A saved SQL login has excessive permissions");
+  if (!inventory.relaysUnavailable) {
+    const blocked = inventory.connections.flatMap(connection => {
+      const detail = window.BackupServices.relayIssue(connection, inventory.agents);
+      return detail ? [{id: connection.id, severity: "error", title: connection.name, detail}] : [];
+    });
+    sectionIssues("sql", "relays", blocked);
+    sectionIssues("browse", "relays", blocked);
+  }
+  sectionIssues("sql", "permissions", inventory.connections.filter(connection => connection.credential_warning).map(connection => ({
+    id: connection.id, severity: "warning", title: connection.name,
+    detail: `The last check on ${connection.server} found sysadmin or effective CONTROL SERVER on the saved SQL login.`
+  })));
   showRelayDependencies();
   refreshJobRunButtons();
 }
@@ -336,20 +320,26 @@ async function checkEngine() {
 // --- Jobs ---------------------------------------------------------------
 
 async function loadJobs() {
+  const user = window.pbsgui.user;
   let jobs;
   try {
     jobs = await invoke("list_jobs");
   } catch (err) {
-    sectionIssue("jobs", "runs", "error", "Could not load jobs");
+    if (user !== window.pbsgui.user) return;
+    sectionIssue("jobs", "load", "error", "Could not load jobs", String(err));
     el("jobs-summary").innerHTML = "";
     el("jobs-list").innerHTML = `<div class="placeholder">error: ${escapeHtml(err)}</div>`;
     return;
   }
+  if (user !== window.pbsgui.user) return;
   jobsCache = jobs;
-  const failed = jobs.some(job => job.last_status !== "cancelled" && jobStatusClass(job) === "fail");
-  const warned = jobs.some(job => jobStatusClass(job) === "warn");
-  sectionIssue("jobs", "runs", failed ? "error" : warned ? "warning" : null,
-    failed ? "A job failed" : "A job completed with warnings");
+  sectionIssue("jobs", "load", null);
+  sectionIssues("jobs", "runs", jobs.flatMap(job => {
+    const status = jobStatusClass(job);
+    if (job.last_status === "cancelled" || !["fail", "warn"].includes(status)) return [];
+    return [{id: job.id, severity: status === "fail" ? "error" : "warning",
+      title: job.name, detail: job.last_status, revision: job.last_run}];
+  }));
   showRelayDependencies();
   const list = el("jobs-list");
   window.JobPauses?.clear();
@@ -1565,7 +1555,7 @@ async function loadSnapshots() {
   try {
     snaps = await invoke("list_snapshots", { jobId: job.id });
   } catch (err) {
-    sectionIssue("browse","snapshots","error","Could not load snapshots");
+    sectionIssue("browse", "snapshots", "error", `Could not load snapshots for ${job.name}`, String(err));
     clearTimeout(spinner);
     list.innerHTML = `<div class="placeholder">error: ${escapeHtml(err)}</div>`;
     return;
@@ -1603,7 +1593,7 @@ async function loadSqlRestore(job) {
   try {
     win = await invoke("get_sql_restore_window", { jobId: job.id, database });
   } catch (err) {
-    sectionIssue("browse","snapshots","error","Could not load SQL restore points");
+    sectionIssue("browse", "snapshots", "error", `Could not load SQL restore points for ${database}`, String(err));
     clearTimeout(spinner);
     list.innerHTML = `<div class="placeholder">error: ${escapeHtml(err)}</div>`;
     return;
@@ -2095,10 +2085,12 @@ function closeSqlConnForm() {
   el("sqlc-pass").value = "";
 }
 
-// A password is already stored when editing a connection that used a
-// password-based login; leaving the field empty then keeps it.
+// A blank password keeps the saved secret for the same login.
 function sqlPasswordStored() {
-  return !!editingSqlConn && needsPassword(editingSqlConn.auth.kind);
+  const savedAuth = editingSqlConn?.auth;
+  return !!savedAuth && needsPassword(savedAuth.kind) &&
+    savedAuth.kind === el("sqlc-auth").value &&
+    savedAuth.username === el("sqlc-user").value.trim();
 }
 
 function updateSqlAuthFields() {
@@ -2179,12 +2171,14 @@ async function testSqlConnForm() {
     const warning = checks.some(check => check.status === "warn" && check.name === "Excessive SQL privileges");
     const failed = checks.some(check => check.status === "fail");
     if (!failed) sqlPrivilegeWarning = warning;
-    sectionIssue("sql", "credential-check", failed ? "error" : checks.some(check => check.status === "warn") ? "warning" : null,
-      failed ? "SQL connection check failed" : warning ? "SQL login has excessive permissions" : "SQL connection check has warnings");
+    sectionIssues("sql", "credential-check", checks.filter(check => ["fail", "warn"].includes(check.status)).map(check => ({
+      id: check.name, severity: check.status === "fail" ? "error" : "warning",
+      title: `${form.connection.name} · ${check.name}`, detail: [check.detail, check.hint].filter(Boolean).join(" ")
+    })));
     window.SqlConnectionWizard?.connectionChecks(checks);
   } catch (err) {
     if (generation !== sqlCheckGeneration) return;
-    sectionIssue("sql", "credential-check", "error", "SQL connection check failed");
+    sectionIssue("sql", "credential-check", "error", "SQL connection check failed", String(err));
     window.SqlConnectionWizard?.connectionChecks([]);
     el("sqlc-checks").innerHTML = renderCheck({
       name: "Test",
@@ -2277,7 +2271,7 @@ async function loadSqlConnections() {
     inventory = await window.BackupServices.sqlInventory();
   } catch (err) {
     if (generation !== sqlInventoryGeneration || user !== window.pbsgui.user) return;
-    sectionIssue("sql", "inventory", "error", "Could not load SQL connections");
+    sectionIssue("sql", "inventory", "error", "Could not load SQL connections", String(err));
     // Offline engine, or a store the engine refused to load (it then keeps
     // the file read-only and explains how to recover).
     list.innerHTML = `<div class="placeholder">error: ${escapeHtml(err)}</div>`;
@@ -2358,6 +2352,7 @@ async function loadSqlConnections() {
 // --- PBS servers --------------------------------------------------------
 
 let editingPbs = null; // id of the server being edited, or null
+const pbsServerIssues = new Map();
 let pbsGeneration = 0;
 let pbsBusy = false;
 let pbsCertificate = null;
@@ -2605,18 +2600,24 @@ async function testPbsForm() {
 
 async function loadPbsServers() {
   let servers = [];
+  const user = window.pbsgui.user;
   const list = el("pbs-list");
   try {
     servers = await invoke("list_pbs_servers");
   } catch (err) {
-    sectionIssue("pbs", "connections", "error", "Could not load PBS servers");
+    if (user !== window.pbsgui.user) return;
+    sectionIssue("pbs", "connections", "error", "Could not load PBS servers", String(err));
     // Offline engine, or a store the engine refused to load (it then keeps
     // the file read-only and explains how to recover).
     list.innerHTML = `<div class="placeholder">error: ${escapeHtml(err)}</div>`;
     return;
   }
+  if (user !== window.pbsgui.user) return;
   list.innerHTML = "";
   sectionIssue("pbs", "connections", null);
+  const ids = new Set(servers.map(server => server.id));
+  for (const id of pbsServerIssues.keys()) if (!ids.has(id)) pbsServerIssues.delete(id);
+  sectionIssues("pbs", "checks", [...pbsServerIssues.values()]);
   if (!servers.length) {
     list.innerHTML = '<div class="placeholder">No PBS servers yet. Choose Add PBS server to configure one.</div>';
     return;
@@ -2659,6 +2660,7 @@ async function loadPbsServers() {
 // Validate a PBS server (reachable + token holds DatastoreBackup) and reflect the
 // result in its avatar/status. `secret` null uses the stored token secret.
 async function validatePbsServer(server, secret, icon, statusEl) {
+  const user = window.pbsgui.user;
   icon.className = "row-avatar avatar-pbs-checking";
   statusEl.className = "pbs-status muted";
   statusEl.textContent = "checking...";
@@ -2674,7 +2676,12 @@ async function validatePbsServer(server, secret, icon, statusEl) {
     statusEl.className = "pbs-status pbs-bad";
     statusEl.textContent = String(err);
   }
-  if (statusEl.isConnected) sectionIssue("pbs", "connections", el("pbs-list").querySelector(".pbs-bad") ? "error" : null, "A PBS server check failed");
+  if (statusEl.isConnected && user === window.pbsgui.user) {
+    if (statusEl.classList.contains("pbs-bad")) {
+      pbsServerIssues.set(server.id, {id: server.id, severity: "error", title: server.name, detail: statusEl.textContent});
+    } else pbsServerIssues.delete(server.id);
+    sectionIssues("pbs", "checks", [...pbsServerIssues.values()]);
+  }
 }
 
 // --- Notifications ---
@@ -3210,6 +3217,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   el("add-sql-conn").onclick = () => openSqlConnForm(null, null);
   el("sqlc-form").onsubmit = submitSqlConnForm;
   el("sqlc-auth").onchange = updateSqlAuthFields;
+  el("sqlc-user").addEventListener("input", updateSqlAuthFields);
   el("sqlc-trust").onchange = () => { resetSqlCertificate(); if (el("sqlc-trust").checked) previewSqlCertificate(); };
   el("sqlc-server").addEventListener("input", resetSqlCertificate);
   el("sqlc-port").addEventListener("input", resetSqlCertificate);
@@ -3318,8 +3326,8 @@ window.addEventListener("DOMContentLoaded", async () => {
   };
   window.addEventListener("popstate", restoreView);
   window.addEventListener("pbsgui-signed-in", () => {
-    for(const [section,issues] of sectionIssues)for(const source of issues.keys())sectionIssue(section,source,null);
-    relayInventory=null;webSettingsRestarting=false;checkEngine();loadJobs();restoreView();refreshSettingsNotice();refreshRelayInventory();
+    pbsServerIssues.clear();
+    jobsCache=[];relayInventory=null;webSettingsRestarting=false;checkEngine();loadJobs();restoreView();refreshSettingsNotice();refreshRelayInventory();
   });
   restoreView();
   // Keep the jobs list aware of runs in progress, including ones the scheduler

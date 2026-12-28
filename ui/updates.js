@@ -128,8 +128,8 @@
     function buttons(){for(const id of ["updates-save","updates-check"])el(id).disabled=!view||busy||!!view?.installing;el("updates-download-now").disabled=busy||!view?.available||!!view?.installing;el("updates-install-now").disabled=busy||!view?.downloaded||!view?.can_install||!!view?.installing||!!view?.manual_install;el("updates-install").disabled=!view?.can_install;el("updates-when-idle").disabled=!view?.can_install||!el("updates-install").checked;el("updates-download-install").disabled=busy||!view?.available||!view?.can_install||!!view?.installing||!!view?.manual_install;}
     function display(value,fill){view=value;const summary=el("updates-version"),base=repositoryUrl(value.repository); summary.replaceChildren();
       const updateLabel=value.available?`Application update ${value.available.tag} is available`:"";
+      window.HeaderStatus?.mirror("settings", "updates", el("updates-panel-pane-2-tab"));
       window.HeaderStatus?.section("settings","updates",value.available?"error":null,updateLabel);
-      window.HeaderStatus?.mark(el("updates-panel-pane-2-tab"),value.available?"error":null,updateLabel);
       function versionLink(label,text,url,source=base){const span=document.createElement("span"),link=document.createElement("a");span.textContent=label+": ";link.textContent=text;link.href=releaseUrl(url,source);link.target="_blank";link.rel="noopener";span.append(link);summary.append(span,document.createTextNode(". "));}
       const currentSource=repositoryUrl(value.current_repository,base);
       versionLink("Current version",value.current_version,value.current_changelog||`${currentSource}/releases`,currentSource);
@@ -148,7 +148,7 @@
       const user=window.pbsgui.user,admin=user?.role==="admin";panel.classList.toggle("hidden",!admin);
       if(!user||document.body?.classList.contains("app-locked"))return;
       try{const value=await invoke("get_updates");if(window.pbsgui.user!==user||document.body?.classList.contains("app-locked"))return;if(admin)display(value,fill);else window.SettingsEditors?.update(value);}
-      catch(error){if(admin){el("updates-status").textContent=String(error);window.HeaderStatus?.section("settings","updates","error","Update status could not be loaded");}}
+      catch(error){if(admin){el("updates-status").textContent=String(error);window.HeaderStatus?.section("settings","updates","error","Update status could not be loaded",String(error));}}
     }
     function cancelReview(){
       pendingReview=null;el("updates-compatibility").classList.add("hidden");
@@ -157,7 +157,7 @@
     function renderReview(review,args){
       pendingReview={...args,compatibilityReview:review.token};
       el("updates-panel-pane-0-tab")?.click?.();
-      window.HeaderStatus?.mark(el("updates-panel-pane-0-tab"),"warning","Review release compatibility");
+      window.HeaderStatus?.mark(el("updates-panel-pane-0-tab"),"warning",`Review release compatibility for ${review.release}`);
       const area=el("updates-compatibility-impact");area.replaceChildren();
       const message=document.createElement("p");
       message.textContent=review.configuration_verified
@@ -184,7 +184,7 @@
       }catch(error){
         el("updates-status").textContent=String(error);
         if(saving&&!el("updates-source-release").disabled){el("updates-release-picker-status").textContent=String(error);el("updates-panel-pane-0-tab")?.click?.();}
-        window.HeaderStatus?.section("settings","update-action","error","An update operation failed");
+        window.HeaderStatus?.section("settings","update-action","error","An update operation failed",String(error));
         if(installing)window.UpgradeStatus?.failed(error);
       }
       finally{busy=false;buttons();}

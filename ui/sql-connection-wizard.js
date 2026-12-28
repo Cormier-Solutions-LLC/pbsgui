@@ -79,12 +79,13 @@
       const visibleButtons = activeSteps.map(([key, label], position) => {
         const button = buttons.get(key);
         button.textContent = `${position + 1}. ${label}`;
-        if(key==="credential-setup") window.HeaderStatus?.mark(button,excessive?"warning":null,"SQL login has excessive permissions");
         button.setAttribute("aria-current", key === current ? "step" : "false");
         button.disabled = position > reached || (current === "connection" && testing && position > index);
         return button;
       });
       $("sqlw-progress").replaceChildren(...visibleButtons);
+      const credentialStep = buttons.get("credential-setup");
+      window.HeaderStatus?.mark(credentialStep,excessive?"warning":null,"SQL login has excessive permissions");
       if (focus) buttons.get(current).focus();
     }
     if (current === "review") summary();
@@ -117,7 +118,7 @@
     },
     provisioned(message) {
       go("review");
-      $("sqlw-save-result").textContent = message;
+      $("sqlw-save-result").textContent = `PBSGui saved ${$("sqlc-user").value} as the backup login for this connection. ${message}`;
     },
     optionsChanged() {
       const options = steps().findIndex(([key]) => key === "options");
