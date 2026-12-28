@@ -419,7 +419,7 @@
 
     for (const report of reports) {
       const card = document.createElement("article");
-      card.className = "settings-panel cui-editor-card report-card";
+      card.className = "settings-panel pbsgui-editor-card report-card";
       const heading = document.createElement("h2"), description = document.createElement("p");
       heading.textContent = report.title;
       description.textContent = report.description;

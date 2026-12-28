@@ -123,10 +123,10 @@
 
   function createDialog() {
     dialog = document.createElement("dialog");
-    dialog.className = "cui-form-dialog header-issues";
+    dialog.className = "pbsgui-form-dialog header-issues";
     dialog.setAttribute("aria-labelledby", "header-issues-title");
     const header = document.createElement("div");
-    header.className = "cui-form-dialog-header";
+    header.className = "pbsgui-form-dialog-header";
     heading = document.createElement("h2");
     heading.id = "header-issues-title";
     const close = document.createElement("button");
@@ -136,7 +136,7 @@
     close.onclick = () => dialog.close();
     header.append(heading, close);
     const body = document.createElement("div");
-    body.className = "cui-form-dialog-body";
+    body.className = "pbsgui-form-dialog-body";
     list = document.createElement("ul");
     body.append(list);
     dialog.append(header, body);

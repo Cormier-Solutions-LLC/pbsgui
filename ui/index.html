@@ -375,7 +375,7 @@
         </div>
         <form id="sqlc-form" class="hidden" autocomplete="off">
           <h2 id="sqlc-title">Add a SQL connection</h2>
-          <nav id="sqlw-progress" class="cui-wizard-progress" aria-label="SQL setup steps"></nav>
+          <nav id="sqlw-progress" class="pbsgui-wizard-progress" aria-label="SQL setup steps"></nav>
           <section id="sqlw-connection" aria-label="Connection details">
           <label>Name
             <input id="sqlc-name" type="text" required placeholder="Production SQL" />
@@ -437,7 +437,7 @@
           <section id="sqlw-review" class="hidden"><h3>Review connection and backup settings</h3><dl id="sqlw-summary"></dl><p id="sqlw-save-result" role="status"></p></section>
           <div id="sqlc-checks"></div>
           <p id="sqlw-error" role="alert"></p>
-          <div id="sqlw-actions" class="actions cui-wizard-actions">
+          <div id="sqlw-actions" class="actions pbsgui-wizard-actions">
             <button id="sqlw-back" type="button">Back</button>
             <button id="sqlw-next" type="button" class="primary">Next</button>
             <button id="sqlc-save" type="submit" class="primary">Save connection</button>
@@ -513,7 +513,7 @@
         <p class="help muted">Saved Proxmox Backup Server connections, reused as backup
           destinations by jobs and SQL backups.</p>
         <form id="pbs-form" autocomplete="off">
-          <nav id="pbsw-progress" class="cui-wizard-progress" aria-label="PBS setup steps"></nav>
+          <nav id="pbsw-progress" class="pbsgui-wizard-progress" aria-label="PBS setup steps"></nav>
           <section id="pbsw-connection">
           <label>Name
             <input id="pbs-name" type="text" required placeholder="Main PBS" />
@@ -570,9 +570,9 @@
             <p id="pbs-destination-summary" class="muted"></p>
             </section>
           </fieldset>
-          <section id="pbsw-review" class="hidden"><h3>Review and test the PBS destination</h3><dl id="pbsw-summary" class="cui-wizard-summary"></dl><button id="pbs-test" type="button">Test connection</button><div id="pbs-test-note" class="pbs-status"></div></section>
+          <section id="pbsw-review" class="hidden"><h3>Review and test the PBS destination</h3><dl id="pbsw-summary" class="pbsgui-wizard-summary"></dl><button id="pbs-test" type="button">Test connection</button><div id="pbs-test-note" class="pbs-status"></div></section>
           <p id="pbsw-error" role="alert"></p>
-          <div class="actions cui-wizard-actions">
+          <div class="actions pbsgui-wizard-actions">
             <button id="pbsw-back" type="button">Back</button>
             <button id="pbsw-next" type="button" class="primary">Next</button>
             <button id="pbs-save" type="submit" class="primary">Test and save server</button>

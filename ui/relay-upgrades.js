@@ -21,7 +21,7 @@
  }
  window.addEventListener('DOMContentLoaded',()=>{
   const form=document.createElement('form');form.id='relay-batch-form';form.noValidate=true;form.className='hidden';
-  form.innerHTML=`<nav class="cui-wizard-progress" aria-label="Push upgrade all steps"><button type="button" id="relay-batch-tab-0">1. Relays and credentials</button><button type="button" id="relay-batch-tab-1">2. Access review</button><button type="button" id="relay-batch-tab-2">3. Upgrade progress</button></nav>
+  form.innerHTML=`<nav class="pbsgui-wizard-progress" aria-label="Push upgrade all steps"><button type="button" id="relay-batch-tab-0">1. Relays and credentials</button><button type="button" id="relay-batch-tab-1">2. Access review</button><button type="button" id="relay-batch-tab-2">3. Upgrade progress</button></nav>
    <section id="relay-batch-credentials"><p>Upgrade selected relays to this controller's published version. Enter one Windows administrator account that can access the selected servers. Credentials are used only for this batch and are never saved. WinRM must already work.</p>
     <label>Connection<select id="relay-batch-transport"><option value="https">WinRM HTTPS — validate certificate</option><option value="kerberos">Domain Kerberos — encrypted WinRM</option></select></label>
     <label>WinRM port<input id="relay-batch-port" type="number" min="1" max="65535" value="5986"></label>

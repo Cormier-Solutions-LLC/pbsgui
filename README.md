@@ -1,5 +1,10 @@
 # pbsgui
 
+PBSGui is an independent, self-hosted product. It does not use Cormier Access,
+LicensingServer, Common.UI or Install Manager. Sign-in and configuration belong
+to PBSGui, with optional Proxmox VE realm authentication. See the
+[product boundary](docs/PRODUCT-BOUNDARY.md).
+
 The Windows installer now offers **Original Desktop, Web, CLI or Install all**.
 Every choice includes the shared backup engine. The ZIP console installer offers
 the same selection with `Install-PBSGui.ps1 -Components Web` (or `Desktop`, `Cli`,

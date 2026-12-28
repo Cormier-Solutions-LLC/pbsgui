@@ -34,7 +34,7 @@
  window.addEventListener('DOMContentLoaded',()=>{
   const form=document.createElement('form');form.id='remote-service-form';form.noValidate=true;form.className='hidden';
   form.innerHTML=`<h2 id="remote-heading">Install a remote backup service</h2>
-   <p id="remote-step-title" class="muted"></p><nav class="cui-wizard-progress" aria-label="Remote installation steps"><button id="remote-indicator-0" type="button">1. Server and credentials</button><button id="remote-indicator-3" type="button" class="hidden">2. Diagnostics and remediation</button><button id="remote-indicator-1" type="button">2. Access and options</button><button id="remote-indicator-2" type="button">3. Confirm and install</button></nav>
+   <p id="remote-step-title" class="muted"></p><nav class="pbsgui-wizard-progress" aria-label="Remote installation steps"><button id="remote-indicator-0" type="button">1. Server and credentials</button><button id="remote-indicator-3" type="button" class="hidden">2. Diagnostics and remediation</button><button id="remote-indicator-1" type="button">2. Access and options</button><button id="remote-indicator-2" type="button">3. Confirm and install</button></nav>
    <section id="remote-step-0"><h3>1. Server and credentials</h3>
     <p>Choose how to install the backup service. Automated installation requires approved existing WinRM access; other methods guide local installation and enrollment.</p>
     <label>Installation<select id="remote-existing"><option value="">Enroll a new relay</option></select></label>
