@@ -1027,7 +1027,7 @@ pub async fn configure(
         state.switch_contract = contract;
         state.compatibility_review = compatibility_review;
         state.reviewed_release = Some(release.clone());
-        state.selected_release = Some(tag.into());
+        state.selected_release = Some(tag);
         state.checked_at = crate::config::unix_now();
         select_available(&mut state, Some(release));
         state.message = format!(
@@ -1042,7 +1042,7 @@ pub async fn configure(
     {
         save_state(&previous_state)
             .context("Could not restore updater state after a failed settings save")?;
-        return Err(error.into());
+        return Err(error);
     }
     status()
 }

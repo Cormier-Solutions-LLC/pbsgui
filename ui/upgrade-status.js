@@ -2,8 +2,10 @@
 (()=>{
   "use strict";
   const key="pbsgui-update-handoff";
+  const switchKey="pbsgui-update-replace-same-version";
   let target=null,timer=null,busy=false,start=0,seenInstalling=false,redirecting=false,sameVersionSwitch=false,observedRestart=false;
   const buildVersion=value=>String(value||"").replace(/^v/,"").split(" ")[0];
+  function clearHandoff(){sessionStorage.removeItem(key);sessionStorage.removeItem(switchKey);}
   function show(message){
     let screen=document.getElementById("upgrade-status");
     if(!screen){
@@ -12,8 +14,8 @@
       const panel=document.createElement("div");panel.className="startup-card";
       panel.innerHTML='<h1>Upgrading / Installing</h1><p class="upgrade-target"></p><p class="upgrade-message"></p><p class="muted">Services may be temporarily unavailable. You will be sent to a fresh sign-in page when the updated services are ready. Keep this window open.</p><button type="button" class="upgrade-reconnect">Reconnect now</button><button type="button" class="upgrade-return" hidden>Return to application</button>';
       screen.append(panel);document.body.append(screen);
-      panel.querySelector(".upgrade-reconnect").onclick=()=>{if(timer)clearInterval(timer);timer=null;const version=String(target||Date.now()).replace(/^v/,"");target=null;sessionStorage.removeItem(key);location.replace(signInUrl(location.href,version));};
-      panel.querySelector(".upgrade-return").onclick=()=>{if(timer)clearInterval(timer);timer=null;target=null;try{sessionStorage.removeItem(key);}catch{}screen.close();screen.hidden=true;};
+      panel.querySelector(".upgrade-reconnect").onclick=()=>{if(timer)clearInterval(timer);timer=null;const version=String(target||Date.now()).replace(/^v/,"");target=null;clearHandoff();location.replace(signInUrl(location.href,version));};
+      panel.querySelector(".upgrade-return").onclick=()=>{if(timer)clearInterval(timer);timer=null;target=null;try{clearHandoff();}catch{}screen.close();screen.hidden=true;};
     }
     screen.querySelector(".upgrade-target").textContent=`Installing ${target}`;
     screen.querySelector(".upgrade-message").textContent=message||"The installer is applying the update and restarting PBSGui services…";
@@ -28,7 +30,10 @@
     window.FormDialogs?.closeAll();for(const dialog of document.querySelectorAll("dialog[open]"))dialog.close();
     target=view.available.tag;start=Date.now();seenInstalling=!!view.installing;redirecting=false;observedRestart=false;
     sameVersionSwitch=!!view.selected_release&&buildVersion(view.current_version)===buildVersion(target);
-    try{sessionStorage.setItem(key,JSON.stringify({target,start,sameVersionSwitch}));}catch{}
+    try{
+      sessionStorage.setItem(key,JSON.stringify({target,start}));
+      if(sameVersionSwitch)sessionStorage.setItem(switchKey,"1");else sessionStorage.removeItem(switchKey);
+    }catch{}
     show(requested?"Preparing the verified update. Waiting for the installer and service restart…":null);
     if(!timer)timer=setInterval(poll,3000);
   }
@@ -47,7 +52,7 @@
     try{
       if(window.__TAURI__){
         const view=await window.pbsgui.invoke("get_updates");if(target!==expected)return;
-        if(!view.installing&&(!sameVersionSwitch||!view.selected_release)&&buildVersion(view.current_version)===buildVersion(expected)){redirecting=true;sessionStorage.removeItem(key);location.replace(signInUrl(location.href,view.current_version));}
+        if(!view.installing&&(!sameVersionSwitch||!view.selected_release)&&buildVersion(view.current_version)===buildVersion(expected)){redirecting=true;clearHandoff();location.replace(signInUrl(location.href,view.current_version));}
       }else{
         const response=await fetch("/health/startup",{cache:"no-store",signal:AbortSignal.timeout(5000)});
         if(!response.ok){observedRestart=true;throw Error("Waiting for web service");}
@@ -58,7 +63,7 @@
             const update=await window.pbsgui.invoke("get_updates");
             if(update.installing||update.selected_release)return;
           }
-          if(target!==expected)return;redirecting=true;sessionStorage.removeItem(key);
+          if(target!==expected)return;redirecting=true;clearHandoff();
           location.replace(signInUrl(location.href,info.version));
         }else show("Waiting for the updated services to become ready…");
       }
@@ -69,6 +74,6 @@
     }
   }
   window.UpgradeStatus={observe:begin,start:view=>begin(view,true),failed,active:()=>!!target};
-  window.addEventListener("DOMContentLoaded",()=>{try{if(new URL(location.href).searchParams.get("signin")==="1"){sessionStorage.removeItem(key);return;}const saved=JSON.parse(sessionStorage.getItem(key)||"null");if(saved?.target&&Date.now()-saved.start<30*60*1000){target=saved.target;start=saved.start;sameVersionSwitch=!!saved.sameVersionSwitch;show();timer=setInterval(poll,3000);poll();}}catch{}});
+  window.addEventListener("DOMContentLoaded",()=>{try{if(new URL(location.href).searchParams.get("signin")==="1"){clearHandoff();return;}const saved=JSON.parse(sessionStorage.getItem(key)||"null");if(saved?.target&&Date.now()-saved.start<30*60*1000){target=saved.target;start=saved.start;sameVersionSwitch=sessionStorage.getItem(switchKey)==="1";show();timer=setInterval(poll,3000);poll();}}catch{}});
   if(typeof module!=="undefined")module.exports={signInUrl};
 })();
