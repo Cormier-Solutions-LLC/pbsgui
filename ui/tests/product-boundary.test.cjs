@@ -4,8 +4,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const root = path.resolve(__dirname, "../..");
+const suiteHosts = ["access.cormierconsulting.io", "licensing.cormierconsulting.io", "ui.cormierconsulting.io"];
 const forbidden = [
-  /\b(?:access|licensing|ui)\.cormierconsulting\.io\b/i,
   /\b(?:CORMIER_ACCESS|COMMON_UI)_[A-Z_]+\b/,
   /@cormier(?:-solutions-llc)?\//i,
   /\/_cui\b/,
@@ -25,6 +25,9 @@ test("shipped application sources remain independent of suite services and SDKs"
   sources.push(path.join(root, "Cargo.toml"), path.join(root, "Cargo.lock"));
   for (const filename of sources) {
     const text = fs.readFileSync(filename, "utf8");
+    for (const host of suiteHosts) {
+      assert.equal(text.toLowerCase().includes(host), false, `${path.relative(root, filename)} contains a suite host`);
+    }
     for (const pattern of forbidden) {
       assert.doesNotMatch(text, pattern, `${path.relative(root, filename)} contains a suite dependency`);
     }

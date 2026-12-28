@@ -19,6 +19,10 @@ SDKs, configuration clients and shared UI selectors. Run it with the UI suite:
 node --test ui/tests/*.test.cjs
 ```
 
+This policy, its fork-specific regression and the registry cleanup record stay
+in this fork. Exclude them from extracted upstream commits and PR descriptions.
+Upstream contributions should describe only their functional changes and checks.
+
 Suite registries must not advertise or grant access to PBSGui. Removing a suite
 registration does not remove a PBSGui installation, backup, repository or release.
 Existing installations continue to authenticate through their own configured

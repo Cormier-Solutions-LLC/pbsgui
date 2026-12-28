@@ -12,3 +12,7 @@ API routes belong to Proxmox and must not be confused with the Access product.
 
 GitHub upstream and fork release sources remain supported. Product separation
 does not authorize deleting backup data, repositories, releases or other products.
+
+This policy, suite-specific tests and cleanup documentation are fork-only. Do not
+include them or commentary about suite integration in upstream commits, PR titles,
+descriptions or comments. Keep upstream contributions focused on their own scope.
