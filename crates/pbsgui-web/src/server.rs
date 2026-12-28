@@ -997,7 +997,6 @@ fn request_budget(request: &EngineRequest) -> (u8, Duration) {
         | GetSqlRestoreWindow { .. }
         | TestPbsServer { .. }
         | BrowsePbs { .. }
-        | VerifySqlSetup { .. }
         | CheckSqlBackup { .. } => (1, Duration::from_secs(40)),
         _ => (1, Duration::from_secs(120)),
     }

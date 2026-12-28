@@ -135,7 +135,7 @@
       }
       if (!$("sqln-repair").checked && !target.mixed_mode && $("sqln-runtime").value === "sql_login") reasons.push(`${target.server}: SQL logins are unavailable in Windows-only mode.`);
       for (const db of target.databases || []) {
-        if (!$("sqln-repair").checked && !db.is_secondary && !(db.writable && db.can_grant)) reasons.push(`${target.server}: check that ${db.database} is writable and the setup identity has CONTROL on it.`);
+        if (!$("sqln-repair").checked && db.present !== false && !db.is_secondary && !(db.writable && db.can_grant)) reasons.push(`${target.server}: check that ${db.database} is writable and the setup identity has CONTROL on it.`);
       }
     }
     if (view.conflicting_sids) reasons.push("The backup login has different identities on its replicas. Review the login mapping on those servers.");
@@ -243,7 +243,9 @@
       }
       let certificate;
       $("sqln-status").textContent=`Reading the certificate for discovered replica ${server}:${port}…`;
-      try { certificate=await invoke("preview_sql_certificate",{server,port}); }
+      const route = found.relay_agent && !$("sqlc-relay-direct").checked
+        ? {relayRoute:{relay_agent:found.relay_agent,fallback_direct:$("sqlc-relay-fallback").checked}} : {};
+      try { certificate=await invoke("preview_sql_certificate",{server,port,...route}); }
       catch(e) { if(generation!==revision)return; $("sqln-status").textContent=`Could not read the certificate for ${server}:${port}. Check its port and connectivity, or add the endpoint manually, then preview again.`; throw e; }
       if(generation!==revision)return;
       if(!/^[a-f0-9]{64}$/i.test(certificate.sha256))throw new Error(`No valid certificate fingerprint was returned for ${server}:${port}.`);

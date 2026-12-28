@@ -149,6 +149,9 @@ async fn preview_inner(
     let mut available = Vec::<String>::new();
     let mut discovered = Vec::<SqlReplica>::new();
     let known = targets(plan);
+    let relay_agents = crate::relay::server::global()
+        .map(|relay| relay.agents())
+        .unwrap_or_default();
     for target in &known {
         let mut client = login(&plan.connection, target, creds, invoker)
             .await
@@ -204,14 +207,14 @@ async fn preview_inner(
                     .is_some_and(|value| !value.is_empty()));
         let mut dbs = Vec::new();
         for db in &plan.databases {
-            let query=format!("SELECT CAST(HAS_PERMS_BY_NAME({db},'DATABASE','CONTROL') AS int) AS can_grant,CAST(DATABASEPROPERTYEX({db},'Updateability') AS nvarchar(128)) AS updateability,CAST(sys.fn_hadr_is_primary_replica({db}) AS int) AS is_primary;",db=literal(db));
+            let query=format!("SELECT CAST(HAS_PERMS_BY_NAME({db},'DATABASE','CONTROL') AS int) AS can_grant,CAST(DATABASEPROPERTYEX({db},'Updateability') AS nvarchar(128)) AS updateability,CAST(sys.fn_hadr_is_primary_replica({db}) AS int) AS is_primary, CAST(CASE WHEN DB_ID({db}) IS NULL THEN 0 ELSE 1 END AS int) AS present;",db=literal(db));
             let row = rows(&mut client, query)
                 .await?
                 .into_iter()
                 .next()
                 .context("Database permissions unavailable")?;
             let is_secondary = row.get::<i32, _>("is_primary") == Some(0);
-            dbs.push(json!({"database":db,"can_grant":row.get::<i32,_>("can_grant")==Some(1),"writable":!is_secondary && text(&row,"updateability")=="READ_WRITE","is_secondary":is_secondary}));
+            dbs.push(json!({"database":db,"can_grant":row.get::<i32,_>("can_grant")==Some(1),"writable":!is_secondary && text(&row,"updateability")=="READ_WRITE","is_secondary":is_secondary,"present":row.get::<i32,_>("present")==Some(1)}));
             let topology=format!("SELECT DISTINCT ar.replica_server_name FROM sys.databases d JOIN sys.availability_replicas local_replica ON local_replica.replica_id=d.replica_id JOIN sys.availability_replicas ar ON ar.group_id=local_replica.group_id WHERE d.name={}",literal(db));
             for row in rows(&mut client, topology).await? {
                 let server = text(&row, "replica_server_name");
@@ -221,9 +224,14 @@ async fn preview_inner(
                         .iter()
                         .find(|r| same_server(&r.server, &server))
                         .cloned();
+                    let host = server.split('\\').next().unwrap_or(&server);
+                    let relay_agent = relay_agents
+                        .iter()
+                        .find(|agent| !agent.incompatible && same_server(host, &agent.host))
+                        .map(|agent| agent.name.clone());
                     discovered.push(saved.unwrap_or(SqlReplica {
                         server,
-                        relay_agent: None,
+                        relay_agent,
                         port: plan.connection.port,
                         trust_server_certificate: None,
                     }));
@@ -698,8 +706,11 @@ async fn runtime_checks(
         });
         for db in databases {
             let result = async {
+                let query = format!("SELECT DB_ID({}) AS database_id", literal(db));
+                let row = rows(&mut client, query).await?.into_iter().next().context("Could not identify the selected database")?;
+                if row.get::<i32, _>("database_id").is_none() { return Ok("Database is not present or visible on this replica."); }
                 let state = super::native::state(&mut client, db).await?;
-                if state.role == super::plan::Role::Secondary { return Ok(false); }
+                if state.role == super::plan::Role::Secondary { return Ok("Availability Group secondary. The writable primary supplies the grant check."); }
                 ensure!(!state.read_only, "Database is read-only");
                 let query = format!("USE {}; SELECT CAST(HAS_PERMS_BY_NAME(DB_NAME(),'DATABASE','BACKUP DATABASE') AS int) AS can_backup, CAST(HAS_PERMS_BY_NAME(DB_NAME(),'DATABASE','BACKUP LOG') AS int) AS can_log, CAST(IS_MEMBER('db_owner') AS int) AS owner_role, CAST(HAS_PERMS_BY_NAME(DB_NAME(),'DATABASE','CONTROL') AS int) AS control_db, CAST(DATABASEPROPERTYEX(DB_NAME(),'Recovery') AS nvarchar(128)) AS recovery", ident(db));
                 let row = rows(&mut client, query).await?.into_iter().next().context("Database backup rights are unavailable")?;
@@ -707,22 +718,16 @@ async fn runtime_checks(
                 ensure!(row.get::<i32, _>("can_backup") == Some(1), "Missing BACKUP DATABASE");
                 ensure!(!log_backups || row.get::<i32, _>("can_log") == Some(1), "Missing BACKUP LOG");
                 ensure!(!log_backups || text(&row, "recovery") != "SIMPLE", "Transaction-log backups need FULL or BULK_LOGGED recovery");
-                Ok::<bool, anyhow::Error>(true)
+                Ok::<&str, anyhow::Error>("")
             }.await;
             match result {
-                Ok(true) => {
+                Ok("") => {
                     writable.insert(db);
                     checks.push(check("databases", &host, db, "ok", if log_backups {
                         "Full and log backup permissions and recovery model verified. A successful base full starts the recoverable chain."
                     } else { "Full backup permission verified." }));
                 }
-                Ok(false) => checks.push(check(
-                    "databases",
-                    &host,
-                    db,
-                    "skipped",
-                    "Availability Group secondary. The writable primary supplies the grant check.",
-                )),
+                Ok(reason) => checks.push(check("databases", &host, db, "skipped", reason)),
                 Err(error) => checks.push(check(
                     "databases",
                     &host,
@@ -755,12 +760,28 @@ pub async fn verify_setup(
     let engine_host = std::env::var("COMPUTERNAME")
         .or_else(|_| std::env::var("HOSTNAME"))
         .unwrap_or_default();
+    let relay_primary = connection
+        .relay_agent
+        .as_deref()
+        .filter(|_| !connection.relay_direct);
+    if relay_primary.is_some() && connection.relay_fallback_direct {
+        let mut direct = connection.clone();
+        direct.relay_direct = true;
+        checks.extend(
+            runtime_checks(&direct, password, databases, log_backups)
+                .await
+                .into_iter()
+                .map(|mut row| {
+                    row["label"] = json!(format!(
+                        "{} · direct fallback",
+                        row["label"].as_str().unwrap_or("SQL check")
+                    ));
+                    row
+                }),
+        );
+    }
     if let Some(stage) = &connection.staging {
-        if let Some(agent) = connection
-            .relay_agent
-            .as_deref()
-            .filter(|_| !connection.relay_direct)
-        {
+        if let Some(agent) = relay_primary {
             let result = async {
                 let relay =
                     crate::relay::server::global().context("Relay controller is unavailable")?;
@@ -797,8 +818,22 @@ pub async fn verify_setup(
             };
             row["relay_agent"] = json!(agent);
             checks.push(row);
-        } else {
-            checks.push(match super::native::staging_preflight(stage).await {
+        }
+        if relay_primary.is_none() || connection.relay_fallback_direct {
+            let local_sql = !engine_host.is_empty()
+                && same_server(
+                    connection.server.split('\\').next().unwrap_or_default(),
+                    &engine_host,
+                );
+            let direct = if local_sql
+                || stage.sql_path.starts_with("\\\\")
+                || stage.sql_path.starts_with("//")
+            {
+                super::native::staging_preflight(stage).await
+            } else {
+                Err(anyhow::anyhow!("Direct backup to a remote SQL host needs a SQL-visible UNC staging path and a controller-readable folder"))
+            };
+            checks.push(match direct {
                 Ok(_) => check("staging", &engine_host, "Direct staging", "ok", "Controller folder, ACL and free space checks passed. SQL service write access is exercised by the first backup."),
                 Err(error) => check("staging", &engine_host, "Direct staging", "fail", format!("{error:#}")),
             });
