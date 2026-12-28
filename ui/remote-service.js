@@ -37,6 +37,7 @@
    <p id="remote-step-title" class="muted"></p><nav class="cui-wizard-progress" aria-label="Remote installation steps"><button id="remote-indicator-0" type="button">1. Server and credentials</button><button id="remote-indicator-3" type="button" class="hidden">2. Diagnostics and remediation</button><button id="remote-indicator-1" type="button">2. Access and options</button><button id="remote-indicator-2" type="button">3. Confirm and install</button></nav>
    <section id="remote-step-0"><h3>1. Server and credentials</h3>
     <p>Choose how to install the backup service. Automated installation requires approved existing WinRM access; other methods guide local installation and enrollment.</p>
+    <label>Installation<select id="remote-existing"><option value="">Enroll a new relay</option></select></label>
     <label>Server DNS name<input id="remote-server" autocomplete="off" placeholder="db01.example.com"></label>
     <label>Connection<select id="remote-transport"><option value="https">WinRM HTTPS — validate certificate</option><option value="kerberos">Domain Kerberos — encrypted WinRM</option><option value="manual">Manual — local console, RDP or existing SSH session</option><option value="managed">Existing authorized management platform</option></select></label>
     <div id="remote-winrm-fields"><label>WinRM port<input id="remote-port" type="number" min="1" max="65535" value="5986"></label>
@@ -171,7 +172,7 @@
    $('remote-heading').textContent=upgradeAgent?`Push upgrade: ${upgradeAgent.name}`:'Install a remote backup service';
    $('remote-install').textContent=upgradeAgent?'Push upgrade':'Install service';
    $('remote-process-description').textContent=upgradeAgent?'Transfers checksum-verified components from this controller and verifies the upgraded relay reconnects at the controller version. No new enrollment, staging cleanup, key reset or firewall change is performed. Progress is retained in Tasks.':'Transfers the matching verified service package, enrolls the new service and checks its connection. Progress is retained in Tasks.';
-   $('remote-mode-description').textContent=upgradeAgent?'Requires idle jobs and transfers. Replaces service binaries using one-time Windows administrator credentials. Existing configuration, encryption keys, enrollment, staging files and access permissions are preserved.':'Installs the backup service only. Existing installations are not replaced by the new-install flow.';
+   $('remote-mode-description').textContent=upgradeAgent?'Requires idle jobs and transfers and a verified existing enrollment. Configuration, encryption keys, staging files and access permissions are preserved.':'Installs and enrolls a new backup service.';
    $('remote-confirm-text').textContent=upgradeAgent?' I confirm the push upgrade of this existing relay after its identity and installation have been reviewed.':' Install the reviewed backup service and configure only the selected staging accounts.';
    for(const id of ['remote-name','remote-controller','remote-staging'])$(id).readOnly=!!upgradeAgent;
    $('remote-path').disabled=!!upgradeAgent;$('remote-staging-access').classList.toggle('hidden',!!upgradeAgent);
@@ -268,7 +269,26 @@
    else if(!agent&&!operation){upgradeAgent=null;}
    epoch++;error('');if(operation){step=2;$('remote-progress').textContent=operation.message||'Checking installation status…';poll();}else{step=0;review=null;diagnostic=null;$('remote-password').value='';}
    state();window.FormDialogs.open(form.id);
+   if(!operation)loadExistingRelays();
   }
+  let existingRelays=[];
+  function loadExistingRelays(){
+   const select=$('remote-existing');
+   const createOption=(label,value)=>{const option=document.createElement('option');option.textContent=label;option.value=value;return option;};
+   select.replaceChildren(createOption('Enroll a new relay',''));
+   existingRelays=[...(window.BackupServices.registeredAgents?.()||[])];
+   if(upgradeAgent&&!existingRelays.some(agent=>agent.name===upgradeAgent.name))existingRelays.push(upgradeAgent);
+   for(const agent of existingRelays){
+    const option=createOption(`Replace or update ${agent.name}${agent.connected?'':' (offline)'}`,agent.name);
+    option.disabled=!agent.connected||!agent.managed;
+    select.append(option);
+   }
+   select.value=upgradeAgent?.name||'';
+  }
+  $('remote-existing').onchange=()=>{
+   upgradeAgent=existingRelays.find(agent=>agent.name===$('remote-existing').value)||null;
+   $('remote-server').value=upgradeAgent?.host||'';review=null;diagnostic=null;$('remote-confirm').checked=false;state();
+  };
   window.RemoteServiceWizard={upgrade:agent=>open(agent)};
   $('services-remote').onclick=()=>open();$('remote-next').onclick=next;$('remote-install').onclick=install;$('remote-back').onclick=()=>{step=step===3?failedStep:Math.max(0,step-1);$('remote-confirm').checked=false;state();};$('remote-confirm').onchange=state;
   for(let i=0;i<4;i++)$('remote-indicator-'+i).onclick=()=>{if(!busy&&!operation&&!$('remote-indicator-'+i).disabled){step=i;$('remote-confirm').checked=false;state();}};
@@ -279,7 +299,7 @@
   $('remote-download-script').onclick=()=>{const script=$('remote-diagnostic-script').value;if(!script||!diagnostic)return;const href=URL.createObjectURL(new Blob([script],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=href;a.download='PBSGui-'+diagnostic.code+'.ps1';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),1000);};
 
   for(const id of ['remote-server','remote-user','remote-password','remote-port'])$(id).oninput=()=>{review=null;diagnostic=null;$('remote-confirm').checked=false;state();};
-  $('remote-another').onclick=()=>{operation=null;review=null;diagnostic=null;upgradeAgent=null;step=0;$('remote-password').value='';$('remote-confirm').checked=false;state();};
+  $('remote-another').onclick=()=>{operation=null;review=null;diagnostic=null;upgradeAgent=null;step=0;$('remote-password').value='';$('remote-confirm').checked=false;state();loadExistingRelays();};
   form.onsubmit=e=>{e.preventDefault();if(onHandoff())return createHandoffEnrollment();if(step!==2)return next();return install();};
   const permission=()=>{$('services-remote').classList.toggle('hidden',!role());};
   window.pbsgui.ready.then(()=>{permission();});

@@ -468,7 +468,8 @@ impl Auth {
             Request::GetEngineControl => Ok(Reply::EngineControl {view:crate::engine_control::status()}),
             Request::RestartEngine {confirmed} => crate::engine_control::restart(confirmed).await.map(|view|Reply::EngineControl{view}),
             Request::GetUpdates => crate::updates::status().map(|view| Reply::Updates { view }),
-            Request::SaveUpdateSettings { settings } => crate::updates::configure(settings).await.map(|view| Reply::Updates { view }),
+            Request::SaveUpdateSettings { settings, selected_release, compatibility_review } => crate::updates::configure(settings, selected_release, compatibility_review).await.map(|view| Reply::Updates { view }),
+            Request::ListUpdateReleases { repository, include_prereleases } => crate::updates::list_releases(&repository, include_prereleases).await.map(|view| Reply::Updates { view }),
             Request::CheckUpdates => crate::updates::action("check").await.map(|view| Reply::Updates { view }),
             Request::DownloadUpdate => crate::updates::action("download").await.map(|view| Reply::Updates { view }),
             Request::InstallUpdate => crate::updates::action("install").await.map(|view| Reply::Updates { view }),
@@ -570,6 +571,7 @@ fn allowed(role: UserRole, request: &Request) -> bool {
             | Request::InstallRemoteServiceUpgrades { .. }
             | Request::GetRemoteServiceInstall { .. }
             | Request::SaveUpdateSettings { .. }
+            | Request::ListUpdateReleases { .. }
             | Request::CheckUpdates
             | Request::DownloadUpdate
             | Request::InstallUpdate

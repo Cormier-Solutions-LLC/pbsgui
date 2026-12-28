@@ -198,13 +198,16 @@ pub async fn run() {
         if installing() {
             continue;
         }
-        let settings = match load::<UpdateSettings>(SETTINGS) {
+        let settings = match load_settings() {
             Ok(s) => s,
             Err(e) => {
                 tracing::warn!("relay update settings: {e:#}");
                 continue;
             }
         };
+        if source_switch_pending(&settings.repository).unwrap_or(true) {
+            continue;
+        }
         let agents = crate::relay::setup::agent_infos();
         for agent in agents {
             let behind = agent
@@ -231,11 +234,12 @@ pub async fn run() {
             };
             // The activity lock excludes job launches. Recheck settings after
             // acquiring it so disabling automatic relay updates takes effect.
-            let latest = match load::<UpdateSettings>(SETTINGS) {
+            let latest = match load_settings() {
                 Ok(s) => s,
                 Err(_) => continue,
             };
             if latest.repository != settings.repository
+                || source_switch_pending(&latest.repository).unwrap_or(true)
                 || (!latest.update_relay_agents_asap
                     && !progress()
                         .lock()
@@ -288,7 +292,7 @@ pub async fn run() {
                         .manage(
                             &agent.name,
                             crate::relay::proto::ManagedAction::Update {
-                                repository: settings.repository.clone(),
+                                repository: installed_repository(&settings.repository).to_owned(),
                                 tag,
                             },
                         )

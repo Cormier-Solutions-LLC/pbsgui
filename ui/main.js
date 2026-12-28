@@ -4,6 +4,72 @@
 const { invoke, Channel } = window.pbsgui;
 const el = (id) => document.getElementById(id);
 
+const sectionIssues = new Map();
+function headerIssue(header, severity, label) {
+  if (!header?.querySelector) return;
+  let badge = header.querySelector(".header-status");
+  if (!severity) { badge?.remove(); return; }
+  if (!badge) {
+    badge = document.createElement("span");
+    badge.className = "header-status";
+    badge.textContent = "!";
+    badge.setAttribute("role", "img");
+    header.append(badge);
+  }
+  badge.dataset.severity = severity;
+  badge.title = label;
+  badge.setAttribute("aria-label", label);
+}
+
+function sectionIssue(section, source, severity, label) {
+  if (!sectionIssues.has(section)) sectionIssues.set(section, new Map());
+  const issues = sectionIssues.get(section);
+  if (severity) issues.set(source, {severity,label});
+  else issues.delete(source);
+  const current = [...issues.values()];
+  const level = current.some(issue => issue.severity === "error") ? "error" : current[0]?.severity;
+  const summary = current.map(issue => issue.label).join(". ");
+  headerIssue(el(`tab-${section}`), level, summary);
+  headerIssue(el(`${section}-view`)?.querySelector?.("h1"), level, summary);
+}
+window.HeaderStatus = {section: sectionIssue, mark: headerIssue};
+
+let relayInventory = null, relayInventoryPending = false;
+function jobRelayIssue(job) {
+  if (!relayInventory || relayInventory.relaysUnavailable || job?.source?.type !== "sql") return "";
+  const {connections,agents}=relayInventory;
+  const connection=connections.find(item=>item.id===job.source.connection_id);
+  if (!connection || connection.replicas?.length) return "";
+  return window.BackupServices.relayIssue(connection,agents);
+}
+function showRelayDependencies() {
+  const blocked=jobsCache.some(job=>jobRelayIssue(job));
+  sectionIssue("jobs","relays",blocked?"error":null,"A job is waiting for its SQL-host relay");
+}
+function recordRelayInventory(inventory) {
+  relayInventory=inventory;
+  sectionIssue("sql","inventory",inventory.relaysUnavailable?"error":null,"Relay host status is unavailable");
+  const blocked=!inventory.relaysUnavailable&&inventory.connections.some(connection=>window.BackupServices.relayIssue(connection,inventory.agents));
+  sectionIssue("sql","relays",blocked?"error":null,"A SQL connection needs its relay online and compatible");
+  sectionIssue("browse","relays",blocked?"error":null,"A SQL restore target needs its relay online and compatible");
+  sectionIssue("sql","permissions",inventory.connections.some(connection=>connection.credential_warning)?"warning":null,"A saved SQL login has excessive permissions");
+  showRelayDependencies();
+  refreshJobRunButtons();
+}
+async function refreshRelayInventory() {
+  const user=window.pbsgui.user;
+  if(!user||relayInventoryPending||document.hidden||document.body.classList.contains("app-locked"))return;
+  relayInventoryPending=true;
+  try {
+    const inventory=await window.BackupServices.sqlInventory();
+    if(user!==window.pbsgui.user)return;
+    recordRelayInventory(inventory);
+    window.BackupServices.updateHeader(inventory.agents,inventory.relaysUnavailable);
+  } catch {
+    if(user===window.pbsgui.user){relayInventory=null;sectionIssue("sql","inventory","error","Could not load SQL connections");}
+  } finally {relayInventoryPending=false;}
+}
+
 // randomUUID is restricted to secure contexts; getRandomValues also works on
 // HTTP LAN origins, which the web host supports by default. Keep UUID v4 IDs
 // cryptographically random in both transports.
@@ -274,11 +340,17 @@ async function loadJobs() {
   try {
     jobs = await invoke("list_jobs");
   } catch (err) {
+    sectionIssue("jobs", "runs", "error", "Could not load jobs");
     el("jobs-summary").innerHTML = "";
     el("jobs-list").innerHTML = `<div class="placeholder">error: ${escapeHtml(err)}</div>`;
     return;
   }
   jobsCache = jobs;
+  const failed = jobs.some(job => job.last_status !== "cancelled" && jobStatusClass(job) === "fail");
+  const warned = jobs.some(job => jobStatusClass(job) === "warn");
+  sectionIssue("jobs", "runs", failed ? "error" : warned ? "warning" : null,
+    failed ? "A job failed" : "A job completed with warnings");
+  showRelayDependencies();
   const list = el("jobs-list");
   window.JobPauses?.clear();
   list.innerHTML = "";
@@ -1267,7 +1339,9 @@ function isJobRunning(jobId) {
 // Set a job card's Run button to its current state: "Run", or "Running..." (a
 // link to that run's output) while a run is in flight, by whomever started it.
 function setRunButtonState(btn, jobId) {
-  btn.disabled=(!isJobRunning(jobId)&&window.pbsgui.user?.role!=="admin")||!!window.JobPauses?.get(jobId)?.requested;
+  const blocked=jobRelayIssue(jobsCache.find(job=>job.id===jobId));
+  btn.disabled=(!isJobRunning(jobId)&&(window.pbsgui.user?.role!=="admin"||!!blocked))||!!window.JobPauses?.get(jobId)?.requested;
+  btn.title=blocked;
   if (isJobRunning(jobId)) {
     btn.textContent = "Running...";
     btn.classList.add("running");
@@ -1416,6 +1490,8 @@ function streamRun(title, command, args) {
 }
 
 function runJob(job) {
+  const blocked=jobRelayIssue(job);
+  if(blocked){alert(blocked);return;}
   streamRun("Running: " + job.name, "run_job", { id: job.id });
 }
 
@@ -1489,11 +1565,13 @@ async function loadSnapshots() {
   try {
     snaps = await invoke("list_snapshots", { jobId: job.id });
   } catch (err) {
+    sectionIssue("browse","snapshots","error","Could not load snapshots");
     clearTimeout(spinner);
     list.innerHTML = `<div class="placeholder">error: ${escapeHtml(err)}</div>`;
     return;
   }
   clearTimeout(spinner);
+  sectionIssue("browse","snapshots",null);
   list.innerHTML = "";
   if (!snaps.length) {
     list.innerHTML = '<div class="placeholder">No snapshots in this group yet.</div>';
@@ -1525,11 +1603,13 @@ async function loadSqlRestore(job) {
   try {
     win = await invoke("get_sql_restore_window", { jobId: job.id, database });
   } catch (err) {
+    sectionIssue("browse","snapshots","error","Could not load SQL restore points");
     clearTimeout(spinner);
     list.innerHTML = `<div class="placeholder">error: ${escapeHtml(err)}</div>`;
     return;
   }
   clearTimeout(spinner);
+  sectionIssue("browse","snapshots",null);
   list.innerHTML = "";
 
   if (win.pit_earliest != null && win.pit_latest != null) {
@@ -1893,6 +1973,7 @@ let sqlCertPreview = null;
 let sqlCertGeneration = 0;
 let sqlCertLoading = false;
 let sqlCheckGeneration = 0;
+let sqlPrivilegeWarning = false;
 
 function sqlCertificateTarget() {
   const server = el("sqlc-server").value.trim();
@@ -1968,6 +2049,7 @@ function needsPassword(kind) {
 function openSqlConnForm(conn, prefill) {
   sqlCheckGeneration++;
   editingSqlConn = conn || null;
+  sqlPrivilegeWarning = !!conn?.credential_warning;
   sqlFormId = conn?.id || createId();
   const src = conn || prefill || {};
   el("sqlc-title").textContent = conn ? `Edit "${conn.name}"` : "Add a SQL connection";
@@ -1994,6 +2076,7 @@ function openSqlConnForm(conn, prefill) {
   updateSqlAuthFields();
   window.SqlNative.open(conn || (sqlFormRelay ? {relay_agent: sqlFormRelay, backup_method: "vdi"} : null));
   window.SqlConnectionWizard?.reset();
+  if (sqlPrivilegeWarning) window.SqlConnectionWizard?.connectionChecks([{name:"Excessive SQL privileges",status:"warn"}]);
   el("sqlc-form").classList.remove("hidden");
   window.FormDialogs?.open("sqlc-form");
   el("sqlc-form").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -2004,6 +2087,7 @@ function closeSqlConnForm() {
   sqlCheckGeneration++;
   sqlCertGeneration++;
   editingSqlConn = null;
+  sectionIssue("sql", "credential-check", null);
   sqlFormRelay = null;
   window.SqlNative.clear();
   el("sqlc-form").classList.add("hidden");
@@ -2055,6 +2139,7 @@ function gatherSqlConnForm(provisioning = false) {
     server,
     port,
     auth: provisioning ? {kind:"integrated"} : auth,
+    credential_warning: !provisioning && sqlPrivilegeWarning,
     ...window.SqlNative.fields(),
     failover_cluster: el("sqlc-fci").checked,
     relay_agent: sqlFormRelay,
@@ -2091,9 +2176,15 @@ async function testSqlConnForm() {
     });
     if (generation !== sqlCheckGeneration) return;
     el("sqlc-checks").innerHTML = checks.map(renderCheck).join("");
+    const warning = checks.some(check => check.status === "warn" && check.name === "Excessive SQL privileges");
+    const failed = checks.some(check => check.status === "fail");
+    if (!failed) sqlPrivilegeWarning = warning;
+    sectionIssue("sql", "credential-check", failed ? "error" : checks.some(check => check.status === "warn") ? "warning" : null,
+      failed ? "SQL connection check failed" : warning ? "SQL login has excessive permissions" : "SQL connection check has warnings");
     window.SqlConnectionWizard?.connectionChecks(checks);
   } catch (err) {
     if (generation !== sqlCheckGeneration) return;
+    sectionIssue("sql", "credential-check", "error", "SQL connection check failed");
     window.SqlConnectionWizard?.connectionChecks([]);
     el("sqlc-checks").innerHTML = renderCheck({
       name: "Test",
@@ -2111,6 +2202,8 @@ async function testSqlConnForm() {
 
 function invalidateSqlConnCheck() {
   sqlCheckGeneration++;
+  sqlPrivilegeWarning = false;
+  sectionIssue("sql", "credential-check", null);
   el("sqlc-checks").innerHTML = "";
   window.SqlConnectionWizard?.connectionChecks([]);
   window.SqlConnectionWizard?.connectionTesting(false);
@@ -2184,6 +2277,7 @@ async function loadSqlConnections() {
     inventory = await window.BackupServices.sqlInventory();
   } catch (err) {
     if (generation !== sqlInventoryGeneration || user !== window.pbsgui.user) return;
+    sectionIssue("sql", "inventory", "error", "Could not load SQL connections");
     // Offline engine, or a store the engine refused to load (it then keeps
     // the file read-only and explains how to recover).
     list.innerHTML = `<div class="placeholder">error: ${escapeHtml(err)}</div>`;
@@ -2192,6 +2286,7 @@ async function loadSqlConnections() {
   }
   if (generation !== sqlInventoryGeneration || user !== window.pbsgui.user) return;
   const {connections: conns, agents, relaysUnavailable} = inventory;
+  recordRelayInventory(inventory);
   renderUnlinkedSqlRelays(conns, agents);
   if (relaysUnavailable) relayStatus.textContent = "Relay host status is unavailable.";
   list.innerHTML = "";
@@ -2222,6 +2317,11 @@ async function loadSqlConnections() {
       `<div class="job-meta">${escapeHtml(conn.server)} <span class="dot-sep"></span> ` +
       `${escapeHtml(authLabel[conn.auth.kind] || conn.auth.kind)}` +
       `${conn.auth.username ? " " + escapeHtml(conn.auth.username) : ""}</div>`;
+    const blocked = !relaysUnavailable && window.BackupServices.relayIssue(conn, agents);
+    if (blocked || conn.credential_warning) {
+      const note = document.createElement("p");note.className = blocked ? "job-error" : "job-warning";
+      note.textContent = blocked || "The last connection check found excessive SQL permissions.";main.append(note);
+    }
     const actions = document.createElement("div");
     actions.className = "job-actions";
     actions.append(
@@ -2509,12 +2609,14 @@ async function loadPbsServers() {
   try {
     servers = await invoke("list_pbs_servers");
   } catch (err) {
+    sectionIssue("pbs", "connections", "error", "Could not load PBS servers");
     // Offline engine, or a store the engine refused to load (it then keeps
     // the file read-only and explains how to recover).
     list.innerHTML = `<div class="placeholder">error: ${escapeHtml(err)}</div>`;
     return;
   }
   list.innerHTML = "";
+  sectionIssue("pbs", "connections", null);
   if (!servers.length) {
     list.innerHTML = '<div class="placeholder">No PBS servers yet. Choose Add PBS server to configure one.</div>';
     return;
@@ -2572,6 +2674,7 @@ async function validatePbsServer(server, secret, icon, statusEl) {
     statusEl.className = "pbs-status pbs-bad";
     statusEl.textContent = String(err);
   }
+  if (statusEl.isConnected) sectionIssue("pbs", "connections", el("pbs-list").querySelector(".pbs-bad") ? "error" : null, "A PBS server check failed");
 }
 
 // --- Notifications ---
@@ -2848,6 +2951,7 @@ let webSettingsRestarting = false;
 function settingsStatus(message, kind = "") {
   el("settings-status").textContent = message;
   el("settings-status").dataset.kind = kind;
+  sectionIssue("settings","web",["error","fail"].includes(kind)?"error":kind==="warning"?"warning":null,message);
 }
 
 function settingsControls() {
@@ -3198,6 +3302,8 @@ window.addEventListener("DOMContentLoaded", async () => {
   setInterval(refreshSettingsNotice, 15000);
   window.ComponentVersions?.refresh();
   loadJobs();
+  window.pbsgui.ready.then(refreshRelayInventory);
+  setInterval(refreshRelayInventory,30000);
   const restoreView = () => {
     const [route, detail] = location.hash.slice(1).split("/");
     if (route === "reports") {
@@ -3211,7 +3317,10 @@ window.addEventListener("DOMContentLoaded", async () => {
     else showView("jobs");
   };
   window.addEventListener("popstate", restoreView);
-  window.addEventListener("pbsgui-signed-in", () => { webSettingsRestarting = false; checkEngine(); loadJobs(); restoreView(); refreshSettingsNotice(); });
+  window.addEventListener("pbsgui-signed-in", () => {
+    for(const [section,issues] of sectionIssues)for(const source of issues.keys())sectionIssue(section,source,null);
+    relayInventory=null;webSettingsRestarting=false;checkEngine();loadJobs();restoreView();refreshSettingsNotice();refreshRelayInventory();
+  });
   restoreView();
   // Keep the jobs list aware of runs in progress, including ones the scheduler
   // started in the background, so opening the app shows a backup still running.

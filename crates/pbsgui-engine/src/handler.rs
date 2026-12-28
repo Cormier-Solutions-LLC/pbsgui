@@ -435,6 +435,7 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
         Request::AuthStatus
         | Request::GetUpdates
         | Request::SaveUpdateSettings { .. }
+        | Request::ListUpdateReleases { .. }
         | Request::WebHostSettings { .. }
         | Request::GetCliComponent
         | Request::PrepareCliComponent

@@ -1,7 +1,10 @@
 //! GitHub release discovery, verified staging and scheduled Windows upgrades.
 use anyhow::{ensure, Context};
 use jiff::{civil::Date, tz::TimeZone, Span, Timestamp};
-use pbsgui_ipc::{UpdateSchedule, UpdateSettings};
+use pbsgui_ipc::{
+    protocol::{DEFAULT_UPDATE_REPOSITORY, EXPERIMENTAL_UPDATE_REPOSITORY},
+    UpdateSchedule, UpdateSettings,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -22,6 +25,7 @@ static JOBS_COMPLETED: tokio::sync::Notify = tokio::sync::Notify::const_new();
 pub fn jobs_completed() {
     JOBS_COMPLETED.notify_one();
 }
+mod compatibility;
 pub mod components;
 pub mod relays;
 pub mod remote;
@@ -34,12 +38,16 @@ struct Release {
     size: u64,
     digest: Option<String>,
 }
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 struct State {
     #[serde(skip)]
     transient: bool,
     repository: String,
+    selected_release: Option<String>,
+    reviewed_release: Option<Release>,
+    switch_contract: Option<compatibility::Contract>,
+    compatibility_review: Option<String>,
     checked_at: i64,
     available: Option<Release>,
     downloaded_sha256: Option<String>,
@@ -51,6 +59,17 @@ struct State {
 }
 fn current() -> &'static str {
     option_env!("PBSGUI_BUILD").unwrap_or(env!("CARGO_PKG_VERSION"))
+}
+fn installed_repository(configured: &str) -> &str {
+    option_env!("PBSGUI_RELEASE_REPOSITORY").unwrap_or_else(|| {
+        if version(current()).is_some_and(|v| {
+            v.pre.as_str().starts_with("cs.rc.") || v.pre.as_str().starts_with("cormier-core.")
+        }) {
+            EXPERIMENTAL_UPDATE_REPOSITORY
+        } else {
+            configured
+        }
+    })
 }
 fn repository(value: &str) -> anyhow::Result<String> {
     let value = value.trim().trim_end_matches('/');
@@ -70,11 +89,22 @@ fn repository(value: &str) -> anyhow::Result<String> {
     );
     Ok(value.to_owned())
 }
+fn has_legacy_selection(state: &State) -> bool {
+    state.repository.is_empty()
+        && (state.checked_at != 0
+            || state.available.is_some()
+            || state.downloaded_sha256.is_some()
+            || state.installing)
+}
 fn bind_source(state: &mut State, repository: &str) {
     if state.repository.is_empty() {
-        state.repository = "Cormier-Solutions-LLC/pbsgui".into();
+        state.repository = if has_legacy_selection(state) {
+            EXPERIMENTAL_UPDATE_REPOSITORY.into()
+        } else {
+            repository.into()
+        };
     }
-    if state.repository != repository {
+    if !state.repository.eq_ignore_ascii_case(repository) {
         *state = State {
             repository: repository.into(),
             message: "Repository changed; check for updates from this source.".into(),
@@ -98,6 +128,39 @@ fn load<T: serde::de::DeserializeOwned + Default>(file: &str) -> anyhow::Result<
         Err(e) => Err(e.into()),
     }
 }
+fn resolve_settings(
+    saved: Option<Value>,
+    previous_state: impl FnOnce() -> Option<State>,
+) -> anyhow::Result<UpdateSettings> {
+    let source_is_saved = saved
+        .as_ref()
+        .is_some_and(|value| value.get("repository").is_some());
+    let mut settings: UpdateSettings = saved
+        .map(serde_json::from_value)
+        .transpose()?
+        .unwrap_or_default();
+    // Older installations could check the fork for updates without ever saving
+    // settings. Their signed updater state records that existing choice.
+    if !source_is_saved
+        && previous_state().is_some_and(|state| {
+            state.selected_release.is_none()
+                && (state
+                    .repository
+                    .eq_ignore_ascii_case(EXPERIMENTAL_UPDATE_REPOSITORY)
+                    || has_legacy_selection(&state))
+        })
+    {
+        settings.repository = EXPERIMENTAL_UPDATE_REPOSITORY.into();
+    }
+    Ok(settings)
+}
+fn load_settings() -> anyhow::Result<UpdateSettings> {
+    resolve_settings(load(SETTINGS)?, || load(STATE).ok())
+}
+fn source_switch_pending(source: &str) -> anyhow::Result<bool> {
+    let state: State = load(STATE)?;
+    Ok(state.repository.eq_ignore_ascii_case(source) && state.selected_release.is_some())
+}
 fn save_state(state: &State) -> anyhow::Result<()> {
     if state.transient {
         return Ok(());
@@ -115,6 +178,7 @@ pub fn is_request(request: &pbsgui_ipc::Request) -> bool {
         request,
         pbsgui_ipc::Request::GetUpdates
             | pbsgui_ipc::Request::SaveUpdateSettings { .. }
+            | pbsgui_ipc::Request::ListUpdateReleases { .. }
             | pbsgui_ipc::Request::CheckUpdates
             | pbsgui_ipc::Request::DownloadUpdate
             | pbsgui_ipc::Request::InstallUpdate
@@ -215,19 +279,19 @@ fn install_slot_in(settings: &UpdateSettings, now: i64, zone: &TimeZone) -> Opti
     }
     None
 }
+fn valid_release_tag(tag: &str) -> bool {
+    tag.len() <= 128
+        && version(tag).is_some()
+        && tag
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b".-_+".contains(&b))
+}
 fn package_path(release: &Release) -> anyhow::Result<PathBuf> {
-    ensure!(
-        release.tag.len() <= 128
-            && version(&release.tag).is_some()
-            && release
-                .tag
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b".-_+".contains(&b)),
-        "Invalid release tag"
-    );
+    ensure!(valid_release_tag(&release.tag), "Invalid release tag");
     ensure!(
         release.asset == format!("pbsgui-windows-{}-windows-x64.zip", release.tag)
-            || release.asset == online_asset(&release.tag),
+            || release.asset == online_asset(&release.tag)
+            || original_online_asset(&release.tag).as_deref() == Some(release.asset.as_str()),
         "Unexpected update package"
     );
     let root = directory().join(&release.tag);
@@ -240,6 +304,22 @@ fn online_asset(tag: &str) -> String {
         tag.trim_start_matches('v')
     )
 }
+fn original_online_asset(tag: &str) -> Option<String> {
+    let version = version(tag)?;
+    Some(format!(
+        "pbsgui_{}.{}.{}_x64-setup-online.exe",
+        version.major, version.minor, version.patch
+    ))
+}
+fn needs_manual_installer(source: &str, release: &Release) -> bool {
+    source.eq_ignore_ascii_case(DEFAULT_UPDATE_REPOSITORY) && release.asset.ends_with(".exe")
+}
+fn manual_switch(state: &State) -> bool {
+    state.selected_release.is_some()
+        && !state
+            .switch_contract
+            .is_some_and(compatibility::Contract::reads_configuration)
+}
 fn github_digest(value: &str) -> Option<&str> {
     value.strip_prefix("sha256:").filter(|hash| {
         hash.len() == 64
@@ -248,21 +328,23 @@ fn github_digest(value: &str) -> Option<&str> {
                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
     })
 }
-fn choose_release(releases: &Value, settings: &UpdateSettings, installed: &str) -> Option<Release> {
-    let installed = version(installed)?;
+fn compatible_releases(
+    releases: &Value,
+    source: &str,
+    include_prereleases: bool,
+) -> Vec<(semver::Version, Release)> {
+    let Some(releases) = releases.as_array() else {
+        return Vec::new();
+    };
     releases
-        .as_array()?
         .iter()
         .filter_map(|release| {
-            if release["draft"] == true
-                || (!settings.include_prereleases && release["prerelease"] == true)
-            {
-                return None;
-            }
             let tag = release["tag_name"].as_str()?;
             let candidate = version(tag)?;
-            if candidate <= installed
-                || (!settings.include_prereleases && !candidate.pre.is_empty())
+            let prerelease = release["prerelease"] == true || !candidate.pre.is_empty();
+            if !valid_release_tag(tag)
+                || release["draft"] == true
+                || (prerelease && !include_prereleases)
             {
                 return None;
             }
@@ -271,23 +353,27 @@ fn choose_release(releases: &Value, settings: &UpdateSettings, installed: &str) 
             let legacy = format!("pbsgui-windows-{tag}-windows-x64.zip");
             // Prefer the version-matched online installer for app and relay updates.
             // Older repositories can still supply a complete legacy ZIP release.
-            let file = assets
-                .iter()
-                .find(|a| {
-                    a["name"] == online
+            let find_online = |name: &str| {
+                assets.iter().find(|a| {
+                    a["name"] == name
                         && a["state"] == "uploaded"
                         && a["digest"].as_str().and_then(github_digest).is_some()
                 })
-                .or_else(|| {
-                    assets.iter().find(|a| {
-                        a["name"] == legacy
-                            && a["state"] == "uploaded"
-                            && assets.iter().any(|sum| {
-                                sum["name"] == format!("{legacy}.sha256")
-                                    && sum["state"] == "uploaded"
-                            })
+            };
+            let archive = assets.iter().find(|a| {
+                a["name"] == legacy
+                    && a["state"] == "uploaded"
+                    && assets.iter().any(|sum| {
+                        sum["name"] == format!("{legacy}.sha256") && sum["state"] == "uploaded"
                     })
-                })?;
+            });
+            let file = if source.eq_ignore_ascii_case(DEFAULT_UPDATE_REPOSITORY) {
+                archive
+                    .or_else(|| find_online(&online))
+                    .or_else(|| original_online_asset(tag).and_then(|name| find_online(&name)))
+            } else {
+                find_online(&online).or(archive)
+            }?;
             let asset = file["name"].as_str()?.to_owned();
             let size = file["size"].as_u64()?;
             if size == 0 || size > MAX_PACKAGE {
@@ -297,15 +383,31 @@ fn choose_release(releases: &Value, settings: &UpdateSettings, installed: &str) 
                 candidate,
                 Release {
                     tag: tag.into(),
-                    prerelease: release["prerelease"] == true,
+                    prerelease,
                     asset,
                     size,
                     digest: file["digest"].as_str().map(str::to_owned),
                 },
             ))
         })
+        .collect()
+}
+fn choose_release(releases: &Value, settings: &UpdateSettings, installed: &str) -> Option<Release> {
+    let installed = version(installed)?;
+    compatible_releases(releases, &settings.repository, settings.include_prereleases)
+        .into_iter()
+        .filter(|(candidate, _)| candidate > &installed)
         .max_by(|a, b| a.0.cmp(&b.0))
         .map(|(_, release)| release)
+}
+fn select_source_release(
+    releases: &Value,
+    tag: &str,
+    settings: &UpdateSettings,
+) -> Option<Release> {
+    compatible_releases(releases, &settings.repository, settings.include_prereleases)
+        .into_iter()
+        .find_map(|(_, release)| (release.tag == tag).then_some(release))
 }
 fn client() -> anyhow::Result<reqwest::Client> {
     Ok(reqwest::Client::builder()
@@ -350,22 +452,50 @@ async fn bytes(url: &str, limit: usize) -> anyhow::Result<Vec<u8>> {
     }
     Ok(result)
 }
+async fn recent_releases(source: &str) -> anyhow::Result<Value> {
+    let body = bytes(
+        &format!(
+            "https://api.github.com/repos/{}/releases?per_page=100",
+            source
+        ),
+        4 * 1024 * 1024,
+    )
+    .await?;
+    Ok(serde_json::from_slice(&body)?)
+}
+pub async fn list_releases(source: &str, include_prereleases: bool) -> anyhow::Result<Value> {
+    let source = repository(source)?;
+    let mut versions = compatible_releases(
+        &recent_releases(&source).await?,
+        &source,
+        include_prereleases,
+    );
+    versions.sort_by(|a, b| b.0.cmp(&a.0));
+    let releases: Vec<_> = versions
+        .into_iter()
+        .map(|(_, release)| json!({"tag":release.tag,"prerelease":release.prerelease}))
+        .collect();
+    Ok(json!({"repository":source,"releases":releases}))
+}
 async fn check_inner(settings: &UpdateSettings, state: &mut State) -> anyhow::Result<()> {
     bind_source(state, &settings.repository);
     state.checked_at = crate::config::unix_now();
     state.message = "Checking GitHub releases".into();
     save_state(state)?;
-    let body = bytes(
-        &format!(
-            "https://api.github.com/repos/{}/releases?per_page=100",
-            settings.repository
-        ),
-        4 * 1024 * 1024,
-    )
-    .await?;
-    let releases: Value = serde_json::from_slice(&body)?;
-    let available = choose_release(&releases, settings, current());
+    let releases = recent_releases(&settings.repository).await?;
+    let available = match &state.selected_release {
+        Some(tag) => select_source_release(&releases, tag, settings).filter(|release| {
+            state.reviewed_release.as_ref() == Some(release)
+                && state.switch_contract == compatibility::Contract::for_tag(&releases, tag)
+        }),
+        None => choose_release(&releases, settings, current()),
+    };
     select_available(state, available);
+    if state.available.is_none() && state.selected_release.is_some() {
+        state.message =
+            "The selected package changed or is unavailable. Review the release in Update checks."
+                .into();
+    }
     save_state(state)
 }
 fn select_available(state: &mut State, available: Option<Release>) {
@@ -411,7 +541,7 @@ async fn download_inner(settings: &UpdateSettings, state: &mut State) -> anyhow:
     let release = state
         .available
         .clone()
-        .context("No newer completed release is available")?;
+        .context("No completed release is available for download")?;
     ensure!(
         settings.include_prereleases || !release.prerelease,
         "This release is outside the selected update channel"
@@ -432,7 +562,7 @@ async fn download_inner(settings: &UpdateSettings, state: &mut State) -> anyhow:
         "https://github.com/{}/releases/download/{}/{}",
         settings.repository, release.tag, release.asset
     );
-    let expected = if release.asset == online_asset(&release.tag) {
+    let expected = if release.asset.ends_with(".exe") {
         release
             .digest
             .as_deref()
@@ -492,6 +622,10 @@ async fn download_inner(settings: &UpdateSettings, state: &mut State) -> anyhow:
 /// Only a SHA-256 verified installer with our extraction-only marker is executed.
 async fn transport_package(state: &State) -> anyhow::Result<(PathBuf, String)> {
     let release = state.available.as_ref().context("No prepared release")?;
+    ensure!(
+        !needs_manual_installer(&state.repository, release),
+        "The original desktop installer must be run manually"
+    );
     let package = package_path(release)?;
     let sha = state
         .downloaded_sha256
@@ -629,7 +763,7 @@ async fn install_inner(
         .context("Update deferred: application operations are active")?;
     let _configuration = crate::configuration::GATE.write().await;
     if let Some(slot) = &slot {
-        let latest: UpdateSettings = load(SETTINGS)?;
+        let latest: UpdateSettings = load_settings()?;
         ensure!(
             latest == *settings
                 && latest.auto_install
@@ -651,9 +785,27 @@ async fn install_inner(
         .as_ref()
         .context("Check for an update and download it first")?;
     ensure!(
-        version(&release.tag) > version(current()),
-        "The downloaded release is not newer than the running version"
+        !needs_manual_installer(&settings.repository, release),
+        "The original desktop installer must be run manually"
     );
+    if let Some(selected) = &state.selected_release {
+        ensure!(
+            selected == &release.tag && state.reviewed_release.as_ref() == Some(release),
+            "Review and download the selected source release before installing"
+        );
+        ensure!(!manual_switch(state), "This release requires manual installation because configuration compatibility could not be verified");
+        if let Some(review) =
+            compatibility::review(&settings.repository, release, state.switch_contract)?
+        {
+            ensure!(review["token"].as_str() == state.compatibility_review.as_deref(),
+                "Release compatibility has changed. Review the version again in Update checks before installing");
+        }
+    } else {
+        ensure!(
+            version(&release.tag) > version(current()),
+            "The downloaded release is not newer than the running version"
+        );
+    }
     ensure!(
         settings.include_prereleases || !release.prerelease,
         "This release is outside the selected update channel"
@@ -757,6 +909,10 @@ fn reconcile_helper_result(state: &mut State, update_dir: &Path) -> anyhow::Resu
     if success {
         state.available = None;
         state.downloaded_sha256 = None;
+        state.selected_release = None;
+        state.reviewed_release = None;
+        state.switch_contract = None;
+        state.compatibility_review = None;
     }
     if result["deferred"] == true {
         state.last_install_slot = None;
@@ -777,18 +933,26 @@ pub fn initialize() {
     }
 }
 pub fn status() -> anyhow::Result<Value> {
-    let settings: UpdateSettings = load(SETTINGS)?;
+    let settings: UpdateSettings = load_settings()?;
+    let installed = version(current());
+    let current_repository = installed_repository(&settings.repository);
     let mut state: State = load(STATE)?;
     bind_source(&mut state, &settings.repository);
-    if state
-        .available
-        .as_ref()
-        .is_some_and(|r| version(&r.tag) <= version(current()))
+    if state.selected_release.is_none()
+        && state
+            .available
+            .as_ref()
+            .is_some_and(|r| version(&r.tag) <= version(current()))
     {
         state.available = None;
         state.downloaded_sha256 = None;
     }
     let support = install_directory();
+    let manual_install = manual_switch(&state)
+        || state
+            .available
+            .as_ref()
+            .is_some_and(|release| needs_manual_installer(&settings.repository, release));
     let blockers = installation_blockers();
     // Pending journals are recovery data, not active work. Inspection errors are
     // informational too; installing never rewrites or removes recovery data.
@@ -804,33 +968,87 @@ pub fn status() -> anyhow::Result<Value> {
         &state.message
     };
     Ok(
-        json!({"repository":format!("https://github.com/{}",settings.repository),"current_version":current(),"current_changelog":version(current()).map(|v|format!("https://github.com/{}/releases/tag/v{v}",settings.repository)),"settings":settings,
-        "server_time":Timestamp::now().to_zoned_datetime(TimeZone::system()).to_string(),"available":state.available,
+        json!({"repository":format!("https://github.com/{}",settings.repository),"current_version":current(),"current_repository":format!("https://github.com/{current_repository}"),"current_changelog":installed.map(|v|format!("https://github.com/{current_repository}/releases/tag/v{v}")),"settings":settings,
+        "server_time":Timestamp::now().to_zoned_datetime(TimeZone::system()).to_string(),"available":state.available,"selected_release":state.selected_release,"manual_install":manual_install,
         "checked_at":state.checked_at,"downloaded":state.downloaded_sha256.is_some(),"installing":state.installing,
         "message":message,"installation_blockers":blockers,"recovery_notes":recovery_notes,"can_install":support.is_ok(),"installation_note":support.err().map(|e|e.to_string())}),
     )
 }
-pub async fn configure(mut settings: UpdateSettings) -> anyhow::Result<Value> {
+pub async fn configure(
+    mut settings: UpdateSettings,
+    selected_release: Option<String>,
+    compatibility_review: Option<String>,
+) -> anyhow::Result<Value> {
     settings.repository = repository(&settings.repository)?;
     validate(&settings)?;
     let _operation = OPERATIONS.lock().await;
-    let _configuration = crate::configuration::GATE.write().await;
     if settings.auto_install {
         install_directory()?;
     }
-    let mut state: State = load(STATE)?;
-    ensure!(!state.installing, "An update installation is in progress");
+    let previous_settings = load_settings()?;
+    let source_changed = !settings
+        .repository
+        .eq_ignore_ascii_case(&previous_settings.repository);
+    let channel_changed = settings.include_prereleases != previous_settings.include_prereleases;
+    let previous_state: State = load(STATE)?;
+    ensure!(
+        !previous_state.installing,
+        "An update installation is in progress"
+    );
+    let mut state = previous_state.clone();
     bind_source(&mut state, &settings.repository);
+    let switching = source_changed || channel_changed || selected_release.is_some();
+    let selection = if switching {
+        ensure!(
+            source_changed || channel_changed || state.selected_release.is_some(),
+            "Select a release when switching repositories or release channels"
+        );
+        let tag = selected_release
+            .as_deref()
+            .context("Select the release to use from the new source or channel")?;
+        ensure!(valid_release_tag(tag), "Invalid release tag");
+        let releases = recent_releases(&settings.repository).await?;
+        let release = select_source_release(&releases, tag, &settings)
+            .context("The selected release is unavailable or outside the chosen channel")?;
+        let contract = compatibility::Contract::for_tag(&releases, tag);
+        Some((release, contract))
+    } else {
+        None
+    };
+    let _configuration = crate::configuration::GATE.write().await;
+    if let Some((release, contract)) = selection {
+        let impact = compatibility::review(&settings.repository, &release, contract)?;
+        if let Some(impact) = impact {
+            if impact["token"].as_str() != compatibility_review.as_deref() {
+                return Ok(json!({"compatibility_review":impact}));
+            }
+        }
+        let tag = release.tag.clone();
+        state.switch_contract = contract;
+        state.compatibility_review = compatibility_review;
+        state.reviewed_release = Some(release.clone());
+        state.selected_release = Some(tag);
+        state.checked_at = crate::config::unix_now();
+        select_available(&mut state, Some(release));
+        state.message = format!(
+            "Release {} selected. Review and install it from Available update.",
+            state.selected_release.as_deref().unwrap()
+        );
+    }
+    let serialized = crate::signed::serialize(&settings)?;
     save_state(&state)?;
-    crate::signed::write_atomic(
-        &crate::config::config_dir().join(SETTINGS),
-        &crate::signed::serialize(&settings)?,
-    )?;
+    if let Err(error) =
+        crate::signed::write_atomic(&crate::config::config_dir().join(SETTINGS), &serialized)
+    {
+        save_state(&previous_state)
+            .context("Could not restore updater state after a failed settings save")?;
+        return Err(error);
+    }
     status()
 }
 pub async fn action(action: &str) -> anyhow::Result<Value> {
     let _operation = OPERATIONS.lock().await;
-    let settings: UpdateSettings = load(SETTINGS)?;
+    let settings: UpdateSettings = load_settings()?;
     let mut state: State = load(STATE)?;
     bind_source(&mut state, &settings.repository);
     reconcile(&mut state)?;
@@ -864,12 +1082,13 @@ pub async fn run() {
         tokio::select! {_=tick.tick()=>{},_=JOBS_COMPLETED.notified()=>{}};
         let _operation = OPERATIONS.lock().await;
         let result = async {
-            let settings: UpdateSettings = load(SETTINGS)?;
+            let settings: UpdateSettings = load_settings()?;
             validate(&settings)?;
             let mut state: State = load(STATE)?;
             bind_source(&mut state, &settings.repository);
             reconcile(&mut state)?;
             if state.installing
+                || state.selected_release.is_some()
                 || !settings.enabled
                 || !cfg!(windows)
                 || crate::config::config_dir()
@@ -892,6 +1111,9 @@ pub async fn run() {
                 }
                 if settings.auto_install
                     && state.downloaded_sha256.is_some()
+                    && state.available.as_ref().is_some_and(|release| {
+                        !needs_manual_installer(&settings.repository, release)
+                    })
                     && now - state.last_install_attempt >= 300
                 {
                     if settings.auto_install_when_idle {

@@ -72,8 +72,8 @@ fn upgrade_agent(
             .as_deref()
             .and_then(version)
             .zip(version(current()))
-            .is_some_and(|(old, new)| old < new),
-        "Relay must have a known version older than this controller"
+            .is_some(),
+        "The relay and controller must report known versions"
     );
     Ok(Some(agent))
 }
@@ -306,7 +306,7 @@ pub async fn preview(
                 .is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())),
         "Existing relay executable identity is unavailable"
     );
-    let source = load::<UpdateSettings>(SETTINGS)?.repository;
+    let source = load_settings()?.repository;
     let mut leases = reviews().lock().unwrap();
     let now = crate::config::unix_now();
     leases.retain(|_, r| r.expires >= now);
@@ -377,7 +377,8 @@ pub fn status(id: &str) -> anyhow::Result<Value> {
 }
 async fn package() -> anyhow::Result<(PathBuf, String, String)> {
     let _operation = OPERATIONS.lock().await;
-    let mut settings = load::<UpdateSettings>(SETTINGS)?;
+    let mut settings = load_settings()?;
+    settings.repository = installed_repository(&settings.repository).to_owned();
     settings.include_prereleases = true;
     let tag = format!(
         "v{}",
@@ -428,7 +429,7 @@ pub async fn start(
     let permit = INSTALLS
         .try_acquire()
         .context("Another remote installation is active")?;
-    let source = load::<UpdateSettings>(SETTINGS)?.repository;
+    let source = load_settings()?.repository;
     let review = {
         let mut leases = reviews().lock().unwrap();
         let r = leases
@@ -543,7 +544,7 @@ async fn deploy(
         let live = upgrade_agent(target)?.context("Relay disconnected before upgrade")?;
         upgrade_identity(&live, &review.computer)?;
     }
-    let latest = load::<UpdateSettings>(SETTINGS)?.repository;
+    let latest = load_settings()?.repository;
     ensure!(
         latest == review.repository,
         "Repository changed; verify the deployment again"
@@ -564,15 +565,26 @@ async fn deploy(
         check["machine_id"] == review.machine && check["computer_name"] == review.computer,
         "Remote machine changed after review; no installation started"
     );
-    if upgrade {
+    let prior_connection = if upgrade {
         ensure!(
             check["existing_sha"].as_str() == review.existing_sha.as_deref(),
             "Installed relay changed after review; verify it again"
         );
         let live = upgrade_agent(target)?.context("Relay disconnected before upgrade")?;
         upgrade_identity(&live, &review.computer)?;
+        let server = crate::relay::server::global().context("Relay listener unavailable")?;
+        let registered = server
+            .agents()
+            .into_iter()
+            .find(|agent| agent.name == options.name)
+            .context(
+                "The existing enrollment is offline. Reconnect the relay before replacing it",
+            )?;
+        server.manage(&options.name, crate::relay::proto::ManagedAction::Status).await
+            .context("The existing enrollment could not be verified. Reconnect the relay before replacing it")?;
         update(id,"installing","Pushing verified service components; preserving existing enrollment, configuration, keys and staged backups",false,false);
         invoke(&json!({"action":"install","target":target,"options":options,"confirmed":true,"check_controller":false,"machine_id":review.machine,"computer_name":review.computer,"package":package,"sha256":sha,"version":version,"existing_sha":review.existing_sha}),900).await?;
+        Some(registered.connection_id)
     } else {
         let host = options.sql_host.as_deref().unwrap_or(&target.server);
         let firewall_address = crate::relay::firewall::resolve_sql_host(host).await?;
@@ -605,7 +617,8 @@ async fn deploy(
             false,
         );
         invoke(&json!({"action":"install","target":target,"options":options,"confirmed":true,"check_controller":true,"machine_id":review.machine,"computer_name":review.computer,"package":package,"sha256":sha,"version":version,"enrollment":enrolled["enrollment"]}),900).await?;
-    }
+        None
+    };
     update(
         id,
         "connecting",
@@ -614,15 +627,15 @@ async fn deploy(
         false,
     );
     for _ in 0..30 {
-        let connected = crate::relay::setup::agent_infos().into_iter().any(|a| {
-            a.name == options.name
-                && a.connected
-                && a.managed
-                && a.host
-                    .as_deref()
-                    .is_some_and(|host| host.eq_ignore_ascii_case(&review.computer))
-                && (!upgrade
-                    || a.version.as_deref().and_then(super::version) == super::version(current()))
+        let connected = crate::relay::server::global().is_some_and(|server| {
+            server.agents().into_iter().any(|a| {
+                a.name == options.name
+                    && a.managed
+                    && !a.incompatible
+                    && a.host.eq_ignore_ascii_case(&review.computer)
+                    && prior_connection != Some(a.connection_id)
+                    && (!upgrade || super::version(&a.version) == super::version(current()))
+            })
         });
         if connected {
             if !options.writer_identities.is_empty() {

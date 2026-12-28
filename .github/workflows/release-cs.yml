@@ -36,6 +36,7 @@ env:
   RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
   RELEASE_SOURCE: ${{ inputs.source_commit || '' }}
   PBSGUI_SKIP_RELEASE_VALIDATION: ${{ inputs.skip_validation && 'true' || 'false' }}
+  PBSGUI_RELEASE_REPOSITORY: ${{ github.repository }}
 
 jobs:
   release-windows:
@@ -286,6 +287,17 @@ jobs:
           compression-level: 0
           retention-days: 3
 
+      - name: Record release compatibility
+        shell: pwsh
+        run: |
+          $source = Get-Content crates/pbsgui-engine/src/updates/compatibility.rs -Raw
+          $protocol = Get-Content crates/pbsgui-engine/src/relay/proto.rs -Raw
+          if ($source -notmatch 'const CONFIG_SCHEMA: u32 = (\d+);') { throw 'Missing controller configuration schema.' }
+          $configurationSchema = $Matches[1]
+          if ($protocol -notmatch 'const RELAY_PROTO_VERSION: u32 = (\d+);') { throw 'Missing relay protocol version.' }
+          Copy-Item .github/RELEASE_NOTES.md dist/release-notes.md
+          Add-Content dist/release-notes.md "`n<!-- pbsgui-compatibility: config=$configurationSchema relay=$($Matches[1]) -->"
+
       - name: Upload all files to draft release
         id: draft
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
@@ -294,7 +306,7 @@ jobs:
           tag_name: ${{ env.RELEASE_TAG }}
           target_commitish: ${{ env.RELEASE_COMMIT }}
           draft: true
-          body_path: .github/RELEASE_NOTES.md
+          body_path: dist/release-notes.md
           # Append the auto-generated commit/PR list since the previous tag.
           generate_release_notes: true
           # Mark a semver prerelease tag as a pre-release, so it is not flagged

@@ -432,6 +432,8 @@ fn update_installation_and_policy_changes_require_admin() {
     for request in [
         Request::SaveUpdateSettings {
             settings: UpdateSettings::default(),
+            selected_release: None,
+            compatibility_review: None,
         },
         Request::CheckUpdates,
         Request::DownloadUpdate,

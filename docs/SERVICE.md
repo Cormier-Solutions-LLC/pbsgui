@@ -88,8 +88,11 @@ SQL host through local policy. The service holds only its own enrollment
 credential in the LocalSystem credential vault; SQL/PBS credentials stay on the
 controller. A protected temporary enrollment copy is removed after vault import.
 
-Use [Push upgrade or Push upgrade all](RELAY-UPDATES.md#push-upgrades-from-the-controller)
-for existing enrolled relays with approved WinRM access. For a local upgrade,
+Use [Install on a server, Replace relay, or Push upgrade](RELAY-UPDATES.md#push-upgrades-from-the-controller)
+for an existing enrolled relay with approved WinRM access. PBSGui verifies the existing
+enrollment before replacing the service. An unavailable or incompatible relay blocks
+the SQL backup and restore paths that require it until it reconnects with a working
+enrollment and compatible version. For a local upgrade,
 run the matching service installer after jobs and transfers are idle and retain
 the existing enrollment. Use the local service controls for restart or uninstall.
 

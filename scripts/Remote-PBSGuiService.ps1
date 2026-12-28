@@ -63,6 +63,7 @@ $RemoteUpgradeInspection={
  if(Get-Service 'pbsgui-web' -ErrorAction SilentlyContinue){throw 'This host has a web service. Upgrade that management installation separately.'}
  $configuration=Join-Path $env:ProgramData 'pbsgui'
  $role=Join-Path $configuration 'managed-service.json'
+ $relay=Join-Path $configuration 'relay.json'
  if(-not (Test-Path -LiteralPath $role -PathType Leaf)){throw 'The target is not an existing managed relay. No configuration was changed.'}
  $trusted=@('S-1-5-18','S-1-5-32-544');try{$trusted+=([Security.Principal.NTAccount]'NT SERVICE\TrustedInstaller').Translate([Security.Principal.SecurityIdentifier]).Value}catch{}
  $configurationTrusted=@($trusted)
@@ -71,13 +72,13 @@ $RemoteUpgradeInspection={
  }
  # Composite Modify includes read/execute rights; test only mutation rights (and raw generic write/all).
  $writes=([int]([Security.AccessControl.FileSystemRights]'WriteData,AppendData,WriteExtendedAttributes,WriteAttributes,Delete,DeleteSubdirectoriesAndFiles,ChangePermissions,TakeOwnership') -bor 0x50000000)
- foreach($leaf in @($binary,$role)){
+ foreach($leaf in @($binary,$role,$relay)){
   $cursor=$leaf
   while($cursor){
    $item=Get-Item -LiteralPath $cursor -Force -ErrorAction Stop
    if($item.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Push upgrade paths cannot contain reparse points.'}
-   if($cursor -ieq $binary -or $cursor -ieq $directory -or $cursor -ieq $env:ProgramFiles -or $cursor -ieq $role -or $cursor -ieq $configuration){
-    $allowed=if($cursor -ieq $role -or $cursor -ieq $configuration){$configurationTrusted}else{$trusted}
+   if($cursor -ieq $binary -or $cursor -ieq $directory -or $cursor -ieq $env:ProgramFiles -or $cursor -ieq $role -or $cursor -ieq $relay -or $cursor -ieq $configuration){
+    $allowed=if($cursor -ieq $role -or $cursor -ieq $relay -or $cursor -ieq $configuration){$configurationTrusted}else{$trusted}
     $acl=Get-Acl -LiteralPath $cursor
     if($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -notin $allowed){throw 'Service and configuration paths must have trusted ownership.'}
     foreach($rule in $acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){if($rule.AccessControlType -eq 'Allow' -and -not ($rule.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) -and $rule.IdentityReference.Value -notin $allowed -and ($rule.FileSystemRights -band $writes)){throw 'Service or configuration paths have untrusted write access.'}}
@@ -85,6 +86,8 @@ $RemoteUpgradeInspection={
    $parent=Split-Path $cursor -Parent;if(-not $parent -or $parent -eq $cursor){break};$cursor=$parent
   }
  }
+ $enrollment=Get-Content -LiteralPath $relay -Raw | ConvertFrom-Json
+ if($enrollment.agent_name -cne $Options.name -or (Test-Path -LiteralPath (Join-Path $configuration 'service-enrollment.pending.json'))){throw 'The installed enrollment does not match the selected relay or has a pending change. Verify pairing before replacing the service.'}
  $drive=Get-PSDrive -Name $directory.Substring(0,1)
  if($drive.Free -lt 536870912){throw 'At least 512 MiB free is required for a push upgrade.'}
  $Options.install_directory=$directory
@@ -147,6 +150,9 @@ function Invoke-RemoteServiceFlow($Data) {
     $oldBinary=[IO.Path]::GetFullPath($Matches[1])
     if((Split-Path $oldBinary -Parent) -ine $options.install_directory -or (Get-FileHash -LiteralPath $oldBinary -Algorithm SHA256).Hash -cne $Plan.existing_sha){throw 'Installed relay changed before replacement.'}
     if(-not (Test-Path -LiteralPath (Join-Path $env:ProgramData 'pbsgui/managed-service.json'))){throw 'Managed service configuration is missing; no upgrade started.'}
+    $config=Join-Path $env:ProgramData 'pbsgui'
+    $enrollment=Get-Content -LiteralPath (Join-Path $config 'relay.json') -Raw | ConvertFrom-Json
+    if($enrollment.agent_name -cne $options.name -or (Test-Path -LiteralPath (Join-Path $config 'service-enrollment.pending.json'))){throw 'The installed enrollment changed before replacement.'}
     # No enrollment, staging, access, PATH, firewall, uninstall or WIPE arguments.
     $parameters=@{InstallDirectory=$options.install_directory;Components='Service';NonInteractive=$true}
    }else{

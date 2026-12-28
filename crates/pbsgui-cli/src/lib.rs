@@ -95,9 +95,40 @@ pub async fn run() -> anyhow::Result<()> {
                 Updates::Check => Request::CheckUpdates,
                 Updates::Download => Request::DownloadUpdate,
                 Updates::Install => Request::InstallUpdate,
-                Updates::Configure { file } => Request::SaveUpdateSettings {
-                    settings: read_json(&file)?,
+                Updates::Versions {
+                    repository,
+                    stable_only,
+                } => Request::ListUpdateReleases {
+                    repository,
+                    include_prereleases: !stable_only,
                 },
+                Updates::Configure {
+                    file,
+                    selected_release,
+                    compatibility_review,
+                } => {
+                    let input: serde_json::Value = read_json(&file)?;
+                    let has_repository = input.get("repository").is_some();
+                    let mut settings: UpdateSettings =
+                        serde_json::from_value(input).with_context(|| {
+                            format!("Invalid update settings in {}", file.display())
+                        })?;
+                    if !has_repository {
+                        let Reply::Updates { view } = client.query(Request::GetUpdates).await?
+                        else {
+                            bail!("The engine did not return update settings");
+                        };
+                        settings.repository = view["settings"]["repository"]
+                            .as_str()
+                            .context("The engine did not return the current update repository")?
+                            .to_owned();
+                    }
+                    Request::SaveUpdateSettings {
+                        settings,
+                        selected_release,
+                        compatibility_review,
+                    }
+                }
             };
             execute(&client, request, args.yes).await?;
         }

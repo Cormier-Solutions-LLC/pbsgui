@@ -656,6 +656,7 @@ pub(crate) async fn pbs(client: &Client, existing: Option<PbsServer>) -> anyhow:
 pub(crate) async fn sql(client: &Client, existing: Option<SqlConnection>) -> anyhow::Result<()> {
     let is_new = existing.is_none();
     let mut c = existing.unwrap_or_else(|| SqlConnection {
+        credential_warning: false,
         recovery_policy: Default::default(),
         backup_method: pbsgui_ipc::SqlBackupMethod::Vdi,
         fallback_to_staging: false,
