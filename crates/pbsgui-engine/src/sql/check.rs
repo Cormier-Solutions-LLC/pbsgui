@@ -16,12 +16,30 @@ pub async fn check(
     auth: &SqlAuth,
     password: Option<&str>,
     trust: Option<&pbsgui_ipc::SqlCertificateTrust>,
+    route: Option<&pbsgui_ipc::SqlRelayRoute>,
 ) -> Vec<SqlCheck> {
     let mut checks = Vec::new();
 
-    let mut client = match probe::connect(server, port, auth, password, trust).await {
-        Ok(client) => {
-            checks.push(ok("Connectivity", "Connected to the instance."));
+    let mut client = match probe::connect_route(
+        server,
+        port,
+        auth,
+        password,
+        trust,
+        route.map(|route| route.relay_agent.as_str()),
+        route.is_some_and(|route| route.fallback_direct),
+    )
+    .await
+    {
+        Ok((client, relayed)) => {
+            checks.push(ok(
+                "Connectivity",
+                if relayed {
+                    "Connected through the SQL-host relay."
+                } else {
+                    "Connected directly to the instance."
+                },
+            ));
             client
         }
         Err(e) => {

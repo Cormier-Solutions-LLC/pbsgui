@@ -11,7 +11,7 @@
     ["review", "Review & save", "sqlw-review"],
   ];
   let current = "connection", reached = 0;
-  let excessive = false, requested = false, testing = false;
+  let excessive = false, requested = false, testing = false, applying = false;
   const buttons = new Map();
   function setupEnabled() { return excessive || requested; }
   function steps() {
@@ -36,11 +36,14 @@
   function summary() {
     const area = $("sqlw-summary"); area.replaceChildren();
     const stage = window.SqlNative.fields().staging;
-    $("sqlc-save").disabled = !!stage && !stage.databases.length;
-    if ($("sqlc-save").disabled) $("sqlw-error").textContent = "Select at least one backup database before saving SQL staging.";
+    const prepared = window.SqlNative.prepared?.();
+    $("sqlc-save").disabled = (!!stage && !stage.databases.length) ||
+      (!!prepared && !window.SqlNative.verified());
+    if (stage && !stage.databases.length) $("sqlw-error").textContent = "Select at least one backup database before saving SQL staging.";
     const values = [
       ["Connection", $("sqlc-name").value], ["Endpoint", $("sqlc-server").value + ":" + ($("sqlc-port").value || "1433")],
-      ["Authentication", $("sqlc-auth").selectedOptions[0]?.textContent || $("sqlc-auth").value],
+      ["Backup login", prepared?.username || $("sqlc-auth").selectedOptions[0]?.textContent || $("sqlc-auth").value],
+      ...($("sqlc-relay-association").textContent ? [["Connection route", $("sqlc-relay-direct").checked ? "Direct" : $("sqlc-relay-fallback").checked ? "Relay with direct fallback" : "Relay"]] : []),
       ["Backup method", $("sqln-vdi").checked ? "VDI" : "SQL staging"],
       ["Fallback to SQL staging", $("sqln-fallback").checked ? "Enabled" : "Disabled"],
       ["SQL staging", stage ? `${stage.sql_path} → ${stage.read_path}` : "Not configured"],
@@ -69,18 +72,18 @@
     if (resultPane && $("sqln-result").parentElement !== $(resultPane)) $(resultPane).append($("sqln-result"));
     $("sqlc-checks").classList.toggle("hidden", current !== "connection");
     $("sqlw-setup-credentials").disabled = testing;
-    $("sqlw-back").disabled = index === 0;
-    $("sqlw-next").disabled = current === "connection" && testing;
+    $("sqlw-back").disabled = applying || index === 0;
+    $("sqlw-next").disabled = applying || (current === "connection" && testing);
     $("sqlw-next").classList.toggle("hidden", current === "review");
     $("sqlc-save").classList.toggle("hidden", current !== "review");
-    $("sqlc-save").textContent = setupEnabled() ? "Save with current login" : "Save connection";
+    $("sqlc-save").textContent = window.SqlNative.prepared?.() ? "Save backup login and connection" : setupEnabled() ? "Save with current login" : "Save connection";
     if (current !== "review") $("sqlc-save").disabled = false;
     if (buttons.size) {
       const visibleButtons = activeSteps.map(([key, label], position) => {
         const button = buttons.get(key);
         button.textContent = `${position + 1}. ${label}`;
         button.setAttribute("aria-current", key === current ? "step" : "false");
-        button.disabled = position > reached || (current === "connection" && testing && position > index);
+        button.disabled = applying || position > reached || (current === "connection" && testing && position > index);
         return button;
       });
       $("sqlw-progress").replaceChildren(...visibleButtons);
@@ -88,9 +91,13 @@
       window.HeaderStatus?.mark(credentialStep,excessive?"warning":null,"SQL login has excessive permissions");
       if (focus) buttons.get(current).focus();
     }
-    if (current === "review") summary();
+    if (current === "review") {
+      summary();
+      if (window.SqlNative.prepared?.()) window.SqlNative.verify?.();
+    }
   }
   function go(step) {
+    if (applying) return false;
     $("sqlw-error").textContent = "";
     const activeSteps = steps(), keys = activeSteps.map(([key]) => key);
     const target = keys.indexOf(step), start = keys.indexOf(current);
@@ -103,7 +110,7 @@
     reset() {
       current = "connection";
       reached = 0;
-      excessive = requested = testing = false;
+      excessive = requested = testing = applying = false;
       if (buttons.size) {
         $("sqlw-error").textContent = $("sqlw-save-result").textContent = "";
         render();
@@ -116,10 +123,7 @@
       excessive = detected;
       render();
     },
-    provisioned(message) {
-      go("review");
-      $("sqlw-save-result").textContent = `PBSGui saved ${$("sqlc-user").value} as the backup login for this connection. ${message}`;
-    },
+    setupRunning(active) { applying = active; render(); },
     optionsChanged() {
       const options = steps().findIndex(([key]) => key === "options");
       reached = Math.min(reached, options);

@@ -192,14 +192,9 @@ async fn resolve(store: &JobStore, context: &SqlRestoreContext) -> anyhow::Resul
     Ok(ctx)
 }
 async fn connect(ctx: &SqlJobPbs) -> anyhow::Result<SqlClient> {
-    crate::sql::probe::connect(
-        &ctx.conn.server,
-        ctx.conn.port,
-        &ctx.conn.auth,
-        ctx.password.as_deref(),
-        ctx.conn.trust_server_certificate.as_ref(),
-    )
-    .await
+    crate::sql::probe::connect_saved(&ctx.conn, ctx.password.as_deref())
+        .await
+        .map(|(client, _)| client)
 }
 async fn inspect(client: &mut SqlClient) -> anyhow::Result<(Vec<Database>, Value)> {
     let results=client.simple_query("SELECT TOP (1000) database_id,name,CONVERT(varchar(33),create_date,126) AS created,state_desc,recovery_model_desc,user_access_desc,CONVERT(bit,CASE WHEN group_database_id IS NULL THEN 0 ELSE 1 END) AS ag FROM sys.databases ORDER BY name; SELECT TOP (16000) database_id,file_id,name,physical_name,type FROM sys.master_files ORDER BY database_id,file_id; SELECT CONVERT(nvarchar(4000),SERVERPROPERTY('InstanceDefaultDataPath')) AS data_dir,CONVERT(nvarchar(4000),SERVERPROPERTY('InstanceDefaultLogPath')) AS log_dir,CONVERT(nvarchar(4000),SERVERPROPERTY('InstanceDefaultBackupPath')) AS backup_dir,SUSER_SNAME() AS identity").await?.into_results().await?;

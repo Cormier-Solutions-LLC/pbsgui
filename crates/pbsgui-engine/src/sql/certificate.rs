@@ -52,7 +52,16 @@ pub fn configure(
     Ok(())
 }
 
+#[cfg(test)]
 pub async fn preview(server: &str, port: Option<u16>) -> anyhow::Result<SqlCertificatePreview> {
+    preview_route(server, port, None).await
+}
+
+pub async fn preview_route(
+    server: &str,
+    port: Option<u16>,
+    route: Option<&pbsgui_ipc::SqlRelayRoute>,
+) -> anyhow::Result<SqlCertificatePreview> {
     let host = server.split('\\').next().unwrap_or(server).trim();
     anyhow::ensure!(!host.is_empty(), "Enter a SQL server host.");
     let port = port.unwrap_or(1433);
@@ -74,9 +83,14 @@ pub async fn preview(server: &str, port: Option<u16>) -> anyhow::Result<SqlCerti
         ))
     });
     let result = tokio::time::timeout(std::time::Duration::from_secs(15), async {
-        let tcp = tokio::net::TcpStream::connect((host, port)).await?;
-        tcp.set_nodelay(true)?;
-        tiberius::Client::connect(config, tcp.compat_write()).await
+        let (io, _) = super::probe::open_transport(
+            host,
+            port,
+            route.map(|route| route.relay_agent.as_str()),
+            route.is_some_and(|route| route.fallback_direct),
+        )
+        .await?;
+        Ok::<_, anyhow::Error>(tiberius::Client::connect(config, io.compat_write()).await?)
     })
     .await
     .context("SQL certificate preview timed out")?;

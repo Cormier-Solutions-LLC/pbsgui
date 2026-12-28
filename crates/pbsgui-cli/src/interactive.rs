@@ -656,6 +656,8 @@ pub(crate) async fn pbs(client: &Client, existing: Option<PbsServer>) -> anyhow:
 pub(crate) async fn sql(client: &Client, existing: Option<SqlConnection>) -> anyhow::Result<()> {
     let is_new = existing.is_none();
     let mut c = existing.unwrap_or_else(|| SqlConnection {
+        relay_direct: false,
+        relay_fallback_direct: false,
         credential_warning: false,
         recovery_policy: Default::default(),
         backup_method: pbsgui_ipc::SqlBackupMethod::Vdi,
@@ -750,6 +752,7 @@ pub(crate) async fn sql(client: &Client, existing: Option<SqlConnection>) -> any
     )? {
         let certificate = match client
             .query(Request::PreviewSqlCertificate {
+                relay_route: None,
                 server: c.server.clone(),
                 port: c.port,
             })
@@ -875,6 +878,7 @@ async fn review_replica(client: &Client, mut replica: SqlReplica) -> anyhow::Res
     )? {
         let Reply::SqlCertificatePreview { certificate } = client
             .query(Request::PreviewSqlCertificate {
+                relay_route: None,
                 server: replica.server.clone(),
                 port: replica.port,
             })
@@ -929,6 +933,8 @@ pub(crate) async fn sql_credentials(client: &Client, id: Option<String>) -> anyh
     };
     let stage = connection.staging.as_ref().unwrap();
     let mut plan = SqlProvisionPlan {
+        wizard_setup: false,
+        sql_password: None,
         connection: connection.clone(),
         repair_metadata: false,
         login_name,
@@ -1473,6 +1479,7 @@ async fn sql_menu(client: &Client) -> anyhow::Result<()> {
         "5" => {
             client
                 .execute(Request::CheckSql {
+                    relay_route: None,
                     server: c.server,
                     port: c.port,
                     auth: c.auth,

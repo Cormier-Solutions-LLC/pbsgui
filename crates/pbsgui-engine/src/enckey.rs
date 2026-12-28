@@ -86,7 +86,7 @@ fn store(job_id: &str, key: &[u8; 32]) -> anyhow::Result<()> {
 }
 
 /// Decode a base64 key and confirm it is exactly 32 bytes.
-fn decode_key(key_base64: &str) -> anyhow::Result<[u8; 32]> {
+pub(crate) fn decode_key(key_base64: &str) -> anyhow::Result<[u8; 32]> {
     let bytes = STANDARD
         .decode(key_base64.trim())
         .map_err(|e| anyhow::anyhow!("the key is not valid base64: {e}"))?;

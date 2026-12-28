@@ -234,7 +234,7 @@
     return agents.filter(agent => !linked.has(agent.name));
   }
   function relayIssue(connection, agents) {
-    if (!connection.relay_agent) return "";
+    if (!connection.relay_agent || connection.relay_direct || connection.relay_fallback_direct) return "";
     const agent=agents.find(relay=>relay.name===connection.relay_agent);
     if (!agent?.connected) return `Relay ${connection.relay_agent} is offline or unenrolled`;
     if (agent.incompatible) return `Relay ${connection.relay_agent} requires an update`;

@@ -230,6 +230,24 @@ fn configured_router(config: Config, settings: Option<crate::settings::Context>)
             }),
         )
         .route(
+            "/staging-cleanup.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "application/javascript")],
+                    include_str!("../../../ui/staging-cleanup.js"),
+                )
+            }),
+        )
+        .route(
+            "/snapshot-browser.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "application/javascript")],
+                    include_str!("../../../ui/snapshot-browser.js"),
+                )
+            }),
+        )
+        .route(
             "/reports.js",
             get(|| async {
                 asset(
@@ -966,6 +984,7 @@ fn request_budget(request: &EngineRequest) -> (u8, Duration) {
         RunSqlRestoreWizard { .. }
         | RunJob { .. }
         | Restore { .. }
+        | RestorePbsSnapshot { .. }
         | RestoreSql { .. }
         | RestoreSqlToFile { .. }
         | DownloadUpdate
@@ -978,6 +997,7 @@ fn request_budget(request: &EngineRequest) -> (u8, Duration) {
         | GetSqlRestoreWindow { .. }
         | TestPbsServer { .. }
         | BrowsePbs { .. }
+        | VerifySqlSetup { .. }
         | CheckSqlBackup { .. } => (1, Duration::from_secs(40)),
         _ => (1, Duration::from_secs(120)),
     }
@@ -995,6 +1015,15 @@ async fn engine_request(
                 | EngineRequest::DiscoverIntegration { .. }
                 | EngineRequest::TestIntegration { .. }
                 | EngineRequest::SqlProvisionPreview { .. }
+                | EngineRequest::VerifySqlSetup { .. }
+                | EngineRequest::RestorePbsSnapshot {
+                    recovery_key: Some(_),
+                    ..
+                }
+                | EngineRequest::BrowsePbsSnapshotFiles {
+                    recovery_key: Some(_),
+                    ..
+                }
                 | EngineRequest::BackupConfiguration { .. }
                 | EngineRequest::InspectConfigurationBackup { .. }
                 | EngineRequest::RestoreConfiguration { .. }

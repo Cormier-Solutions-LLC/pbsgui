@@ -82,6 +82,8 @@ pub enum ControlMsg {
         update_transfer_capable: bool,
         #[serde(default)]
         staging_change_capable: bool,
+        #[serde(default)]
+        sql_connection_capable: bool,
     },
     /// A device session finished on the agent (its device-loop outcome; the
     /// byte count lets the proxy cross-check the stream it received).
@@ -103,6 +105,10 @@ pub enum ControlMsg {
     /// instance), drain its writes, and stream them over a new data connection
     /// for `session_id`. The proxy issues the BACKUP statement itself once the
     /// agent's data connection arrives.
+    OpenSqlConnection {
+        session_id: String,
+        port: u16,
+    },
     StartBackup {
         session_id: String,
         instance: Option<String>,
@@ -281,6 +287,7 @@ mod tests {
                 update_capable: false,
                 update_transfer_capable: false,
                 staging_change_capable: false,
+                sql_connection_capable: false,
             }),
             Frame::Data(vec![0u8; 65536]),
             Frame::Data(Vec::new()), // empty data frames are legal
@@ -342,6 +349,7 @@ mod tests {
             register,
             ControlMsg::Register {
                 staging_change_capable: false,
+                sql_connection_capable: false,
                 ..
             }
         ));

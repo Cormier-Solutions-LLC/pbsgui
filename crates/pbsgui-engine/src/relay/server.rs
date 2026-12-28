@@ -63,6 +63,7 @@ struct AgentConn {
     update_capable: bool,
     update_transfer_capable: bool,
     staging_change_capable: bool,
+    sql_connection_capable: bool,
     proto: u32,
     cancel: CancellationToken,
 }
@@ -435,6 +436,36 @@ impl RelayServer {
         Ok((tx, writer))
     }
 
+    /// A relay can connect only to its own SQL host. The inner SQL TLS session
+    /// authenticates the original configured endpoint.
+    pub async fn sql_connection(
+        &self,
+        agent: &str,
+        host: &str,
+        port: u16,
+    ) -> anyhow::Result<TlsStream> {
+        {
+            let agents = self.shared.agents.lock().unwrap();
+            let connection = agents
+                .get(agent)
+                .context("Selected SQL-host relay is offline")?;
+            anyhow::ensure!(
+                connection.sql_connection_capable,
+                "Update relay {agent} to use it for SQL connections"
+            );
+            anyhow::ensure!(
+                crate::sql::provision::same_server(host, &connection.host),
+                "Relay {agent} is on {}, while the SQL connection is for {host}",
+                connection.host
+            );
+        }
+        self.open_session(agent, |session_id| ControlMsg::OpenSqlConnection {
+            session_id,
+            port,
+        })
+        .await
+    }
+
     /// Command a device session on `agent` and wait for the matching data
     /// connection the agent dials back. Shared by backup and restore; only the
     /// command (`make_start`) and the direction of the data connection differ.
@@ -689,6 +720,7 @@ async fn handle_conn(shared: Arc<Shared>, stream: TlsStream) -> anyhow::Result<(
             update_capable,
             update_transfer_capable,
             staging_change_capable,
+            sql_connection_capable,
         }) => {
             serve_control(
                 shared,
@@ -702,6 +734,7 @@ async fn handle_conn(shared: Arc<Shared>, stream: TlsStream) -> anyhow::Result<(
                 update_capable,
                 update_transfer_capable,
                 staging_change_capable,
+                sql_connection_capable,
             )
             .await
         }
@@ -735,6 +768,7 @@ async fn serve_control(
     update_capable: bool,
     update_transfer_capable: bool,
     staging_change_capable: bool,
+    sql_connection_capable: bool,
 ) -> anyhow::Result<()> {
     let (mut rd, mut wr) = tokio::io::split(stream);
 
@@ -789,6 +823,7 @@ async fn serve_control(
                 update_capable,
                 update_transfer_capable,
                 staging_change_capable,
+                sql_connection_capable,
                 proto,
                 cancel: cancel.clone(),
             },

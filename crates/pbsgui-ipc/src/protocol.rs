@@ -353,6 +353,16 @@ fn default_metrics_bind() -> String {
 
 /// Summary of a snapshot for the browse view.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PbsSnapshotRef {
+    pub server_id: String,
+    pub namespace: String,
+    pub backup_type: String,
+    pub backup_id: String,
+    pub backup_time: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SnapshotInfo {
     /// Backup time, unix seconds.
     pub backup_time: i64,
@@ -535,10 +545,16 @@ pub struct SqlConnection {
     /// Reach this instance's VDI byte stream through the named relay agent on
     /// the SQL host (thin-agent mode: this machine is the proxy and carries the
     /// chunk/compress/encrypt work). `None` = the instance is local to this
-    /// machine, use VDI directly. T-SQL always goes straight to the instance
-    /// over TCP either way.
+    /// machine, use VDI directly. A supported relay can also carry the SQL
+    /// session unless direct routing is selected.
     #[serde(default)]
     pub relay_agent: Option<String>,
+    /// Prefer the direct route even when a relay is linked.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub relay_direct: bool,
+    /// Try the direct route if relay startup fails, before SQL authentication.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub relay_fallback_direct: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -585,6 +601,12 @@ pub struct SqlProvisionPlan {
     pub connection: SqlConnection,
     #[serde(default)]
     pub repair_metadata: bool,
+    /// Wizard applies to SQL Server in step two and saves the connection separately.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub wizard_setup: bool,
+    /// Password for an existing dedicated SQL login, also used for missing replicas.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sql_password: Option<String>,
     pub login_name: String,
     #[serde(default)]
     pub windows_account: Option<String>,
@@ -599,6 +621,14 @@ pub struct SqlProvisionPlan {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SqlRelayRoute {
+    pub relay_agent: String,
+    #[serde(default)]
+    pub fallback_direct: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SqlCertificateTrust {
     pub sha256: String,
 }
@@ -932,6 +962,12 @@ pub enum Request {
         #[serde(default)]
         confirmed: bool,
     },
+    VerifySqlSetup {
+        connection: SqlConnection,
+        secret: Option<String>,
+        databases: Vec<String>,
+        log_backups: bool,
+    },
     CheckSqlBackup {
         connection_id: String,
         databases: Vec<String>,
@@ -1123,6 +1159,28 @@ pub enum Request {
         preview_token: String,
     },
     /// List snapshots for a job's backup group, by date/time.
+    BrowsePbsSnapshots {
+        server_id: String,
+    },
+    BrowsePbsSnapshotFiles {
+        snapshot: PbsSnapshotRef,
+        #[serde(default)]
+        recovery_key: Option<String>,
+    },
+    RestorePbsSnapshot {
+        snapshot: PbsSnapshotRef,
+        #[serde(default)]
+        recovery_key: Option<String>,
+        files: Option<Vec<String>>,
+        destination: String,
+        #[serde(default)]
+        dest_credentials: Option<DestCredentials>,
+    },
+    ListStagingCleanup,
+    DeleteStagingItem {
+        operation: String,
+        confirmation: String,
+    },
     ListSnapshots {
         job_id: String,
     },
@@ -1159,6 +1217,8 @@ pub enum Request {
     /// absent and `connection_id` names a saved connection, its stored password
     /// is used, so the GUI never has to hold it.
     PreviewSqlCertificate {
+        #[serde(default)]
+        relay_route: Option<SqlRelayRoute>,
         server: String,
         #[serde(default)]
         port: Option<u16>,
@@ -1179,6 +1239,8 @@ pub enum Request {
     /// and the sysadmin role VDI requires), returning a hint for each failure.
     /// `password` and `connection_id` work as for [`Request::ProbeSql`].
     CheckSql {
+        #[serde(default)]
+        relay_route: Option<SqlRelayRoute>,
         server: String,
         #[serde(default)]
         port: Option<u16>,
@@ -1452,6 +1514,17 @@ pub enum Reply {
     SqlProvisioned {
         connection: SqlConnection,
         message: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        runtime_secret: Option<String>,
+    },
+    PbsSnapshots {
+        view: serde_json::Value,
+    },
+    StagingCleanup {
+        view: serde_json::Value,
+    },
+    SqlSetupVerification {
+        view: serde_json::Value,
     },
     SqlPending {
         operations: Vec<serde_json::Value>,
@@ -1664,6 +1737,9 @@ impl Reply {
                 | Reply::SqlBackupSettings { .. }
                 | Reply::Updates { .. }
                 | Reply::SqlProvisioned { .. }
+                | Reply::SqlSetupVerification { .. }
+                | Reply::PbsSnapshots { .. }
+                | Reply::StagingCleanup { .. }
                 | Reply::SqlPending { .. }
                 | Reply::AuthStatus { .. }
                 | Reply::ProxmoxAuth { .. }

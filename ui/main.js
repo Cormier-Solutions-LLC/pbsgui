@@ -1518,6 +1518,7 @@ async function populateBrowseJobs() {
     sel.append(opt);
   }
   onBrowseJobChange();
+  window.SnapshotBrowser?.open();
 }
 
 function selectedBrowseJob() {
@@ -1527,7 +1528,7 @@ function selectedBrowseJob() {
 // Show the database picker only for SQL jobs, populated from the job's databases.
 function onBrowseJobChange() {
   const job = selectedBrowseJob();
-  const isSql = job?.source?.type === "sql";
+  const isSql = job?.source?.type === "sql" && (!el("browse-mode") || el("browse-mode").value === "restore-points");
   el("browse-db-label").classList.toggle("hidden", !isSql);
   if (isSql) {
     const sel = el("browse-db");
@@ -1542,6 +1543,7 @@ function onBrowseJobChange() {
 }
 
 async function loadSnapshots() {
+  if (window.SnapshotBrowser && el("browse-mode").value !== "restore-points") return window.SnapshotBrowser.load();
   const job = selectedBrowseJob();
   if (!job) return alert("Create a job first, then browse its snapshots.");
   if (job.source?.type === "sql") return loadSqlRestore(job);
@@ -1844,7 +1846,11 @@ async function restoreSqlPit(jobId, database, unixTime) {
   });
 }
 
-async function loadFiles(jobId, backupTime, label) {
+let browsedPbsSnapshot = null;
+let browseFilesGeneration = 0;
+async function loadFiles(jobId, backupTime, label, snapshot = null) {
+  const generation = ++browseFilesGeneration;
+  browsedPbsSnapshot = snapshot;
   browseJobId = jobId;
   snapshotTime = backupTime;
   el("files-panel").classList.remove("hidden");
@@ -1857,15 +1863,17 @@ async function loadFiles(jobId, backupTime, label) {
   }, 200);
   let files;
   try {
-    files = await invoke("list_files", { jobId, backupTime });
+    files = snapshot
+      ? await invoke("browse_pbs_snapshot_files", {snapshot, recoveryKey: el("browse-snapshot-key").value.trim() || null})
+      : await invoke("list_files", { jobId, backupTime });
   } catch (err) {
     clearTimeout(spinner);
-    if (snapshotTime !== backupTime) return; // a newer selection superseded this
+    if (generation !== browseFilesGeneration) return;
     list.innerHTML = `<div class="placeholder">error: ${escapeHtml(err)}</div>`;
     return;
   }
   clearTimeout(spinner);
-  if (snapshotTime !== backupTime) return; // a newer selection superseded this
+  if (generation !== browseFilesGeneration) return;
   list.innerHTML = "";
   if (!files.length) {
     list.innerHTML = '<div class="muted">no files</div>';
@@ -1888,7 +1896,7 @@ async function loadFiles(jobId, backupTime, label) {
 }
 
 async function doRestore(all) {
-  if (!browseJobId || snapshotTime === null) return;
+  if ((!browseJobId && !browsedPbsSnapshot) || snapshotTime === null) return;
   let files = null;
   if (!all) {
     files = Array.from(el("files-list").querySelectorAll("input:checked")).map((c) => c.value);
@@ -1898,6 +1906,14 @@ async function doRestore(all) {
   if (!destination) return;
   const creds = await destCredsFor(destination);
   if (creds === "cancel") return;
+  if (browsedPbsSnapshot) {
+    const recoveryKey = el("browse-snapshot-key").value.trim() || null;
+    el("browse-snapshot-key").value = "";
+    streamRun(`Restoring to ${destination}`, "restore_pbs_snapshot", {
+      snapshot:browsedPbsSnapshot, recoveryKey, files, destination, ...creds,
+    });
+    return;
+  }
   streamRun(`Restoring to ${destination}`, "restore", {
     jobId: browseJobId,
     backupTime: snapshotTime,
@@ -2002,7 +2018,9 @@ async function previewSqlCertificate() {
   el("sqlc-cert-details").innerHTML = "";
   renderSqlCertificate();
   try {
-    const certificate = await invoke("preview_sql_certificate", { server: target.server, port: target.port });
+    const certificate = await invoke("preview_sql_certificate", {
+      server:target.server, port:target.port, ...sqlRelayRoute(),
+    });
     if (generation !== sqlCertGeneration || !el("sqlc-trust").checked) return;
     sqlCertPreview = { ...certificate, target: target.key };
     const rows = [["Server", `${certificate.server}:${certificate.port}`], ["Subject", certificate.subject], ["Issuer", certificate.issuer], ["Valid from", certificate.not_before], ["Valid until", certificate.not_after], ["Names", certificate.dns_names.join(", ")], ["SHA-256", certificate.sha256]];
@@ -2030,6 +2048,12 @@ const sqlAuthHelp = {
   sql_login: "A SQL Server login (the instance must allow mixed-mode authentication).",
 };
 
+function sqlRelayRoute() {
+  return sqlFormRelay && !el("sqlc-relay-direct").checked
+    ? {relayRoute:{relay_agent:sqlFormRelay, fallback_direct:!!el("sqlc-relay-fallback").checked}}
+    : {};
+}
+
 function needsPassword(kind) {
   return kind === "windows_account" || kind === "sql_login";
 }
@@ -2046,6 +2070,10 @@ function openSqlConnForm(conn, prefill) {
   el("sqlc-name").value = src.name || src.server || "";
   el("sqlc-server").value = src.server || "";
   sqlFormRelay = src.relay_agent ?? null;
+  el("sqlc-relay-options").classList.toggle("hidden", !sqlFormRelay);
+  el("sqlc-relay-direct").checked = !!src.relay_direct;
+  el("sqlc-relay-fallback").checked = !!src.relay_fallback_direct;
+  el("sqlc-relay-fallback").disabled = !!src.relay_direct;
   const relay = el("sqlc-relay-association");
   relay.classList.toggle("hidden", !sqlFormRelay);
   relay.textContent = sqlFormRelay ? `Backup service relay: ${sqlFormRelay}` : "";
@@ -2135,6 +2163,8 @@ function gatherSqlConnForm(provisioning = false) {
     ...window.SqlNative.fields(),
     failover_cluster: el("sqlc-fci").checked,
     relay_agent: sqlFormRelay,
+    ...(sqlFormRelay && el("sqlc-relay-direct").checked ? {relay_direct:true} : {}),
+    ...(sqlFormRelay && !el("sqlc-relay-direct").checked && el("sqlc-relay-fallback").checked ? {relay_fallback_direct:true} : {}),
     trust_server_certificate: null,
   };
   if (el("sqlc-trust").checked) {
@@ -2162,6 +2192,7 @@ async function testSqlConnForm() {
       port: form.connection.port,
       auth: form.connection.auth,
       password: form.secret,
+      ...sqlRelayRoute(),
       // With no new password, test with the one saved for this connection.
       connectionId: form.secret ? null : editingSqlConn?.id || null,
       trustServerCertificate: form.connection.trust_server_certificate,
@@ -2208,7 +2239,10 @@ async function submitSqlConnForm(ev) {
   ev.preventDefault();
   let form;
   try {
-    form = gatherSqlConnForm();
+    if (window.SqlNative.prepared?.()) {
+      if (!window.SqlNative.verified()) throw "Verify the backup setup before saving.";
+      form = window.SqlNative.preparedForm(gatherSqlConnForm(true));
+    } else form = gatherSqlConnForm();
   } catch (msg) {
     alert(msg);
     return;
@@ -2304,7 +2338,7 @@ async function loadSqlConnections() {
     main.className = "job-main";
     const fci = conn.failover_cluster ? ' <span class="badge">FCI</span>' : "";
     const relay = conn.relay_agent
-      ? ` <span class="badge">via relay ${escapeHtml(conn.relay_agent)}</span>`
+      ? ` <span class="badge">${conn.relay_direct ? "Direct · linked relay" : "Relay"} ${escapeHtml(conn.relay_agent)}${conn.relay_fallback_direct && !conn.relay_direct ? " · direct fallback" : ""}</span>`
       : "";
     main.innerHTML =
       `<div class="job-name">${escapeHtml(conn.name)}${fci}${relay}</div>` +
@@ -3217,6 +3251,11 @@ window.addEventListener("DOMContentLoaded", async () => {
   el("add-sql-conn").onclick = () => openSqlConnForm(null, null);
   el("sqlc-form").onsubmit = submitSqlConnForm;
   el("sqlc-auth").onchange = updateSqlAuthFields;
+  el("sqlc-relay-direct").onchange = () => {
+    el("sqlc-relay-fallback").disabled = el("sqlc-relay-direct").checked;
+    invalidateSqlConnCheck();
+  };
+  el("sqlc-relay-fallback").onchange = invalidateSqlConnCheck;
   el("sqlc-user").addEventListener("input", updateSqlAuthFields);
   el("sqlc-trust").onchange = () => { resetSqlCertificate(); if (el("sqlc-trust").checked) previewSqlCertificate(); };
   el("sqlc-server").addEventListener("input", resetSqlCertificate);
@@ -3327,6 +3366,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   window.addEventListener("popstate", restoreView);
   window.addEventListener("pbsgui-signed-in", () => {
     pbsServerIssues.clear();
+    el("browse-snapshot-key").value = "";
     jobsCache=[];relayInventory=null;webSettingsRestarting=false;checkEngine();loadJobs();restoreView();refreshSettingsNotice();refreshRelayInventory();
   });
   restoreView();

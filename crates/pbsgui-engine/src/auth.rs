@@ -612,6 +612,12 @@ fn allowed(role: UserRole, request: &Request) -> bool {
             | Request::PauseJob { .. }
             | Request::ResumeJob { .. }
             | Request::Restore { .. }
+            | Request::RestorePbsSnapshot { .. }
+            | Request::DeleteStagingItem { .. }
+            | Request::BrowsePbsSnapshotFiles {
+                recovery_key: Some(_),
+                ..
+            }
             | Request::SqlRestoreWizard { .. }
             | Request::RunSqlRestoreWizard { .. }
             | Request::RestoreSql { .. }
@@ -640,6 +646,8 @@ fn allowed(role: UserRole, request: &Request) -> bool {
             | Request::GetJobRunLog { .. }
             | Request::GetReports { .. }
             | Request::GetStorageReport
+            | Request::BrowsePbsSnapshots { .. }
+            | Request::BrowsePbsSnapshotFiles { .. }
             | Request::GetComponentVersions
             | Request::GetJobPauses
             | Request::ListRunning

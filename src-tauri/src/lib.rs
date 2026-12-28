@@ -603,7 +603,12 @@ async fn preview_sql_certificate(
     server: String,
     port: Option<u16>,
 ) -> Result<pbsgui_ipc::SqlCertificatePreview, String> {
-    let replies = request_all(Request::PreviewSqlCertificate { server, port }).await?;
+    let replies = request_all(Request::PreviewSqlCertificate {
+        relay_route: None,
+        server,
+        port,
+    })
+    .await?;
     if let Some(error) = first_error(&replies) {
         return Err(error);
     }
@@ -760,6 +765,31 @@ async fn restore_sql_to_file(
     .map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+async fn restore_pbs_snapshot(
+    snapshot: pbsgui_ipc::PbsSnapshotRef,
+    recovery_key: Option<String>,
+    files: Option<Vec<String>>,
+    destination: String,
+    dest_credentials: Option<DestCredentials>,
+    on_event: Channel<Reply>,
+) -> Result<(), String> {
+    ensure_engine().await?;
+    let name = pbsgui_ipc::socket_name(DEFAULT_SOCKET).map_err(|e| e.to_string())?;
+    let request = Request::RestorePbsSnapshot {
+        snapshot,
+        recovery_key,
+        files,
+        destination,
+        dest_credentials,
+    };
+    pbsgui_ipc::send_request(name, &authorize_request(request)?, move |reply| {
+        let _ = on_event.send(reply);
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
+
 /// Run readiness checks against a SQL Server instance.
 #[tauri::command]
 async fn check_sql(
@@ -771,6 +801,7 @@ async fn check_sql(
     trust_server_certificate: Option<pbsgui_ipc::SqlCertificateTrust>,
 ) -> Result<Vec<SqlCheck>, String> {
     let replies = request_all(Request::CheckSql {
+        relay_route: None,
         server,
         port,
         auth,
@@ -978,6 +1009,7 @@ pub fn run() {
         restore_sql,
         run_sql_restore_wizard,
         restore_sql_to_file,
+        restore_pbs_snapshot,
         list_sql_connections,
         save_sql_connection,
         delete_sql_connection,
