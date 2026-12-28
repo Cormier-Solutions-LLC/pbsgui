@@ -362,13 +362,14 @@
           <label>Backup command timeout (seconds)<input id="sqlc-backup-timeout" type="number" min="0" max="4294967295" step="1" placeholder="Inherit global setting"></label>
           <p>Leave blank to inherit the global SQL backup setting; 0 waits without a time limit. This controls waits between backup results. Metadata queries keep their normal limit.</p>
           <label>Authentication
-            <select id="sqlc-auth">
+            <select id="sqlc-auth" aria-describedby="sqlc-credential-setup-help">
               <option value="integrated">Service account (Windows, as the pbsgui service)</option>
               <option value="windows_account">Windows account</option>
               <option value="sql_login">SQL Server login</option>
             </select>
             <span id="sqlc-auth-help" class="help muted"></span>
           </label>
+          <p id="sqlc-credential-setup-help" class="help muted">If you set up a backup login in Credential Setup, PBSGui uses the credentials entered here for testing and setup. It saves the backup login and its password for future backups. If you skip credential creation, saving the connection keeps the login entered here.</p>
           <div id="sqlc-creds" class="hidden">
             <label>Username
               <input id="sqlc-user" type="text" />
@@ -828,6 +829,7 @@
     </div>
     <script src="startup-health.js?v=0.4.0-cs.rc.49"></script>
     <script src="transport.js?v=0.4.0-cs.rc.49"></script>
+    <script src="header-status.js?v=0.4.0-cs.rc.49"></script>
     <script src="login-recovery.js?v=0.4.0-cs.rc.49"></script>
       <script src="accounts.js?v=0.4.0-cs.rc.49"></script>
     <script src="integrations.js?v=0.4.0-cs.rc.49"></script>

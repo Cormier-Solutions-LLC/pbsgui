@@ -160,3 +160,43 @@ test("an excessive-credentials result for a changed SQL login cannot add the set
   assert.equal(results[0].length, 0);
   assert.equal(app.el("sqlc-checks").innerHTML, "");
 });
+
+test("the provisioned backup login replaces the setup credentials and retains its stored password", async () => {
+  const app = page();
+  app.context.openSqlConnForm(null, { server: "DB01" });
+  app.el("sqlc-auth").value = "windows_account";
+  app.el("sqlc-user").value = "setup-admin";
+  app.el("sqlc-pass").value = "temporary-password";
+
+  const provision = app.context.gatherSqlConnForm(true);
+  assert.equal(provision.connection.auth.kind, "integrated");
+  assert.equal(provision.secret, null);
+  app.context.openSqlConnForm({
+    ...provision.connection,
+    auth: { kind: "sql_login", username: "pbsBackupUser" },
+  });
+
+  assert.equal(app.el("sqlc-pass").value, "");
+  assert.match(app.el("sqlc-pass-note").textContent, /keep the saved password/);
+  await app.context.submitSqlConnForm({ preventDefault() {} });
+  const saved = app.calls.find(call => call.name === "save_sql_connection");
+  assert.equal(saved.args.connection.id, provision.connection.id);
+  assert.deepEqual(saved.args.connection.auth, { kind: "sql_login", username: "pbsBackupUser" });
+  assert.equal(saved.args.secret, null);
+});
+
+test("changing the login on a saved SQL connection requires its password", () => {
+  const app = page();
+  app.context.openSqlConnForm({
+    id: "saved-sql", name: "SQL", server: "DB01",
+    auth: { kind: "sql_login", username: "pbsBackupUser" },
+  });
+  app.el("sqlc-user").value = "replacement";
+  app.context.updateSqlAuthFields();
+  assert.equal(app.el("sqlc-pass-note").textContent, "");
+  assert.throws(() => app.context.gatherSqlConnForm(), /Enter a password/);
+  app.el("sqlc-pass").value = "replacement-password";
+  const form = app.context.gatherSqlConnForm();
+  assert.equal(form.connection.auth.username, "replacement");
+  assert.equal(form.secret, "replacement-password");
+});
