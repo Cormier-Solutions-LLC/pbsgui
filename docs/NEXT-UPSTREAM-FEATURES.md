@@ -63,6 +63,11 @@ publication conventions. The CS fork retains its 0.4.0 base and unique CS releas
 identifiers. Fork publication workflows and deployment packages remain separate
 from upstream contributions.
 
+PBSGui is an independent product in both repositories. Do not introduce Access,
+LicensingServer, Common.UI, Install Manager, shared settings/theme clients or
+suite host registration. Keep its local/Proxmox accounts and bundled interface.
+The owner's December 28 decision and registry cleanup are tracked as FM-011.
+
 Existing original installers lack the fork's extraction-only transport; account
 for that explicitly when preparing download and installation changes. Reconcile
 the prepared fork channel branch with current fork development before extracting

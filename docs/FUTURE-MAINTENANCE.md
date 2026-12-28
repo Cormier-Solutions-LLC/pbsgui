@@ -30,6 +30,7 @@ branch separately before bringing its new changes into the fork.
 | FM-008 | Rebuild the engine when PBSGUI_VERSION changes. | Optional when the build script is next touched. | [Review of #12](https://github.com/sol1/pbsgui/pull/12#pullrequestreview-6519910993) |
 | FM-009 | Add an explicit update-check proxy URL and manual-update failure hint. | Non-blocking follow-up. | [Review of #12](https://github.com/sol1/pbsgui/pull/12#pullrequestreview-6519910993) |
 | FM-010 | Verify installer asset signatures before future execution. | Required for future execution, not a blocker for read-only discovery. | [Review of #12](https://github.com/sol1/pbsgui/pull/12#pullrequestreview-6519910993) |
+| FM-011 | Keep PBSGui segregated from the Cormier application suite. | Owner-required boundary; live registry removal complete, fork source cleanup in draft review. | [Fork #142](https://github.com/Cormier-Solutions-LLC/pbsgui/pull/142) |
 
 ## FM-001: Windows service failure diagnostics
 
@@ -170,6 +171,35 @@ selection.** Carry this requirement into the UPD-03/UPD-04 design. Use establish
 verification mechanisms and qualify rejection of invalid or untrusted assets
 before enabling execution. No download, execution or trust-policy change is made
 by this tracking update.
+
+## FM-011: Independent product boundary
+
+On December 28, 2026, the owner requested removal of all Access, licensing and
+other suite integrations, and removal of PBSGui from suite application registries.
+This is an owner decision, not a maintainer review suggestion or an expansion of
+UPD-02/UPD-03.
+
+Status: **Required ongoing boundary.** The live PBSGui product, unused lifetime
+license, free entitlement and issuance event were removed from LicensingServer in
+one guarded transaction, after checking dependencies and protecting a scoped
+recovery snapshot. A second serving replica verified zero PBSGui matches across
+13 product/application registries. Access had no PBSGui client, settings profile,
+token or binding. Common.UI had no application or theme assignment. All three
+services passed readiness afterward; no other products or accounts were changed.
+
+[Fork draft PR #142](https://github.com/Cormier-Solutions-LLC/pbsgui/pull/142),
+head `7398c1f`, replaces bundled UI's remaining shared selectors and token names
+with PBSGui-owned styles, records the boundary and adds a source-level regression.
+All 230 local Node UI tests and the patch whitespace check passed. Hosted checks
+were pending at submission. This PR is not merged or released, and is not a
+second upstream submission. The primary checkout and its untracked feature
+inventory were preserved.
+
+Do not reintroduce suite OIDC, licensing, registration/check-ins, centralized
+settings or hosted theme dependencies when extracting future contributions.
+Preserve PBSGui local accounts, optional Proxmox VE sign-in, operator-owned
+notifications and GitHub update sources. Historical audit records and Git
+history are not active integrations and were not purged.
 
 ## Keeping this file current
 

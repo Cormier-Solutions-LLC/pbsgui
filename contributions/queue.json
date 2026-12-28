@@ -11,8 +11,10 @@
     "stop_on": "Any blocking review comment, changes requested, rejected/closed-without-merge PR, failing required check, unresolved validation failure, conflict, ambiguous requirement or missing access: record, notify user and pause automation until explicit user resumption.",
     "hold_on": "changes requested, failing CI, ambiguous feedback or rebase conflicts",
     "excluded_current_work": [
-      "Service-start logging implementation; deferred by user."
-    ]
+      "Service-start logging implementation; deferred by user.",
+      "Access, LicensingServer, Common.UI, Install Manager and other Cormier suite integrations; PBSGui is an independent product."
+    ],
+    "product_boundary": "Preserve PBSGui-owned local/Proxmox authentication, settings and bundled UI. Never enroll PBSGui in suite identity, licensing, host check-ins, shared settings or hosted themes. Owner decision tracked as FM-011."
   },
   "control_branch": "codex/upstream-series",
   "status": "awaiting_upstream_review",
