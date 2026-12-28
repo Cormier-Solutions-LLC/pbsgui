@@ -45,7 +45,7 @@ test("credential fields follow the runtime choice and stay hidden during metadat
 test("credential setup can execute before the staging paths are entered", async () => {
   const app = page(async name => name === "sql_provision_preview"
     ? {can_apply:true,preview_token:"reviewed",login_name:"pbsBackupUser",databases:["Orders"]}
-    : {connection:{...app.connection,auth:{kind:"sql_login",username:"pbsBackupUser"}},runtime_secret:"backup-password",message:"prepared"});
+    : {connection:{...app.connection,auth:{kind:"sql_login",username:"pbsBackupUser"}},message:"prepared"});
   app.context.window.SqlNative.open(null);
   app.el("sqln-admin-pass").value = "temporary-credential";
   app.el("sqln-databases").value = "Orders";
@@ -89,7 +89,7 @@ test("approved credentials remain temporary through verification and replace set
     if(name==="sql_provision_preview")return {can_apply:true,preview_token:"reviewed",unreviewed_replicas:[]};
     if(name==="sql_provision_apply"){
       applied=args;
-      return {connection:{...app.connection,auth:{kind:"sql_login",username:"backup-user"}},runtime_secret:"backup-secret",message:"created"};
+      return {connection:{...app.connection,auth:{kind:"sql_login",username:"backup-user"}},message:"created"};
     }
     if(name==="verify_sql_setup")return {checks:[{section:"login",host:"DB01",status:"ok",detail:"Verified"}]};
   });
@@ -109,11 +109,11 @@ test("approved credentials remain temporary through verification and replace set
   assert.equal(app.context.window.SqlNative.verified(),false);
   assert.equal(app.calls.some(call=>call.name==="save_sql_connection"),false);
   await app.el("sqln-final-preview").onclick();
-  assert.equal(app.calls.at(-1).args.secret,"backup-secret");
+  assert.equal(app.calls.at(-1).args.secret,applied.plan.sql_password);
   assert.equal(app.context.window.SqlNative.verified(),true);
   const form=app.context.window.SqlNative.preparedForm({connection:{id:"single-profile",auth:{kind:"sql_login",username:"setup"}},secret:"temporary-credential"});
   assert.equal(form.connection.auth.username,"backup-user");
-  assert.equal(form.secret,"backup-secret");
+  assert.equal(form.secret,applied.plan.sql_password);
   app.context.window.SqlNative.clear();
   assert.equal(app.context.window.SqlNative.prepared(),undefined);
 });
@@ -167,7 +167,7 @@ test("preview failures display a reason beside the disabled button",async()=>{
 test("repreviewing reviewed replicas enables creation only after a fresh confirmation",async()=>{
  let previews=0,applied;
  const app=page(async(name,args)=>{
-  if(name==="sql_provision_apply"){applied=args;return {connection:{...app.connection,auth:{kind:"sql_login",username:"backup-user"}},runtime_secret:"backup-secret",message:"created"};}
+  if(name==="sql_provision_apply"){applied=args;return {connection:{...app.connection,auth:{kind:"sql_login",username:"backup-user"}},message:"created"};}
   if(name==="preview_sql_certificate")return replicaCertificate;
   previews++;
   return {can_apply:previews>1,preview_token:`review-${previews}`,databases:["Orders"],targets:[{server:"DB02",identity:"sa",can_provision:previews>1,login_exists:false,mixed_mode:true,databases:[{database:"Orders",can_grant:true}]}],unreviewed_replicas:previews===1?[{server:"DB01",port:1433,trust_server_certificate:null}]:[]};

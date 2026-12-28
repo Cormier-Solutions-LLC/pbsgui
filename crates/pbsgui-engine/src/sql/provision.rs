@@ -475,8 +475,9 @@ pub async fn apply(
         .into_iter()
         .flatten()
         .find_map(|row| row["login_sid"].as_str().filter(|sid| !sid.is_empty()));
-    let sid = if plan.windows_account.is_none() && plan.wizard_setup && saved_sid.is_some() {
-        let sid = saved_sid.unwrap();
+    let sid = if let Some(sid) =
+        saved_sid.filter(|_| plan.windows_account.is_none() && plan.wizard_setup)
+    {
         ensure!(
             sid.len() == 34
                 && sid.starts_with("0x")
@@ -697,10 +698,9 @@ async fn runtime_checks(
         });
         for db in databases {
             let result = async {
-                let query = format!("USE master; SELECT CAST(sys.fn_hadr_is_primary_replica({db}) AS int) AS is_primary, CAST(DATABASEPROPERTYEX({db},'Updateability') AS nvarchar(128)) AS writable", db=literal(db));
-                let state = rows(&mut client, query).await?.into_iter().next().context("Database state is unavailable")?;
-                if state.get::<i32, _>("is_primary") == Some(0) { return Ok(false); }
-                ensure!(text(&state, "writable") == "READ_WRITE", "Database is unavailable or read-only");
+                let state = super::native::state(&mut client, db).await?;
+                if state.role == super::plan::Role::Secondary { return Ok(false); }
+                ensure!(!state.read_only, "Database is read-only");
                 let query = format!("USE {}; SELECT CAST(HAS_PERMS_BY_NAME(DB_NAME(),'DATABASE','BACKUP DATABASE') AS int) AS can_backup, CAST(HAS_PERMS_BY_NAME(DB_NAME(),'DATABASE','BACKUP LOG') AS int) AS can_log, CAST(IS_MEMBER('db_owner') AS int) AS owner_role, CAST(HAS_PERMS_BY_NAME(DB_NAME(),'DATABASE','CONTROL') AS int) AS control_db, CAST(DATABASEPROPERTYEX(DB_NAME(),'Recovery') AS nvarchar(128)) AS recovery", ident(db));
                 let row = rows(&mut client, query).await?.into_iter().next().context("Database backup rights are unavailable")?;
                 ensure!(row.get::<i32, _>("owner_role") == Some(0) && row.get::<i32, _>("control_db") == Some(0), "Backup login has database owner or CONTROL permissions");
@@ -820,7 +820,6 @@ impl Applied {
         pbsgui_ipc::Reply::SqlProvisioned {
             connection: self.connection,
             message: self.message,
-            runtime_secret: self.password,
         }
     }
 }
@@ -833,7 +832,6 @@ pub fn save_applied(applied: Applied) -> anyhow::Result<pbsgui_ipc::Reply> {
     Ok(pbsgui_ipc::Reply::SqlProvisioned {
         connection: applied.connection,
         message: applied.message,
-        runtime_secret: None,
     })
 }
 

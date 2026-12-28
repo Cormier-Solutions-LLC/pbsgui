@@ -127,7 +127,7 @@ pub async fn run(socket: &str) -> anyhow::Result<()> {
                             },
                         )
                         .await;
-                        match saved{Ok(Reply::Saved{..})=>Ok(Reply::SqlProvisioned{connection,message,runtime_secret:None}),Ok(_)=>Err(anyhow::anyhow!("SQL users/login were created, but connection saving was not confirmed. Review the partial result; do not reset existing passwords.")),Err(e)=>Err(e.context("SQL users/login were created but runtime credentials could not be saved. Review newly created unused users/login before retrying; never reset/adopt existing accounts automatically"))}
+                        match saved{Ok(Reply::Saved{..})=>Ok(Reply::SqlProvisioned{connection,message}),Ok(_)=>Err(anyhow::anyhow!("SQL users/login were created, but connection saving was not confirmed. Review the partial result; do not reset existing passwords.")),Err(e)=>Err(e.context("SQL users/login were created but runtime credentials could not be saved. Review newly created unused users/login before retrying; never reset/adopt existing accounts automatically"))}
                     }
                     Err(e) => Err(e),
                 }

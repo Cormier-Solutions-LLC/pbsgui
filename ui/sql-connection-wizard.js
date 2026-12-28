@@ -38,8 +38,9 @@
     const stage = window.SqlNative.fields().staging;
     const prepared = window.SqlNative.prepared?.();
     $("sqlc-save").disabled = (!!stage && !stage.databases.length) ||
-      (!!prepared && !window.SqlNative.verified());
-    if (stage && !stage.databases.length) $("sqlw-error").textContent = "Select at least one backup database before saving SQL staging.";
+      window.SqlNative.provisioningChanged?.() || (!!prepared && !window.SqlNative.verified());
+    if (window.SqlNative.provisioningChanged?.()) $("sqlw-error").textContent = "Return to Credential Setup and execute the updated login changes before saving.";
+    else if (stage && !stage.databases.length) $("sqlw-error").textContent = "Select at least one backup database before saving SQL staging.";
     const values = [
       ["Connection", $("sqlc-name").value], ["Endpoint", $("sqlc-server").value + ":" + ($("sqlc-port").value || "1433")],
       ["Backup login", prepared?.username || $("sqlc-auth").selectedOptions[0]?.textContent || $("sqlc-auth").value],

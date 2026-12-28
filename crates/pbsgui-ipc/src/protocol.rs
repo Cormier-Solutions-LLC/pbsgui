@@ -1514,8 +1514,6 @@ pub enum Reply {
     SqlProvisioned {
         connection: SqlConnection,
         message: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        runtime_secret: Option<String>,
     },
     PbsSnapshots {
         view: serde_json::Value,

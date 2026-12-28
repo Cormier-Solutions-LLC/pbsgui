@@ -2239,6 +2239,7 @@ async function submitSqlConnForm(ev) {
   ev.preventDefault();
   let form;
   try {
+    if (window.SqlNative.provisioningChanged?.()) throw "Execute the updated credential setup before saving.";
     if (window.SqlNative.prepared?.()) {
       if (!window.SqlNative.verified()) throw "Verify the backup setup before saving.";
       form = window.SqlNative.preparedForm(gatherSqlConnForm(true));

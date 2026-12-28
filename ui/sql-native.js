@@ -7,7 +7,7 @@
   let replicas = [], preview = null, revision = 0, savedId = null;
   let connectionCredentialsAvailable = false;
   let prepared = null, verification = null, verificationRevision = -1, verificationBusy = false, applying = false;
-  let linkedRelay = null;
+  let linkedRelay = null, provisioningChanged = false;
   const section = document.createElement("fieldset");
   section.id = "sql-native";
   section.innerHTML = `<legend>SQL backup method and setup</legend>
@@ -113,7 +113,10 @@
   $("sqln-json-toggle").onclick=()=>{const show=$("sqln-json-toggle").ariaExpanded!=="true";$("sqln-json-toggle").ariaExpanded=String(show);$("sqln-json-toggle").textContent=show?"Hide JSON":"See JSON";$("sqln-output").classList.toggle("hidden",!show);};
   function invalidate(clearPrepared = true) {
     invalidateVerification();
-    if (clearPrepared) prepared = null;
+    if (clearPrepared && prepared) {
+      prepared = null;
+      provisioningChanged = true;
+    }
     preview = null;
     $("sqln-confirm").checked = false;
     $("sqln-confirm").disabled = true;
@@ -141,7 +144,10 @@
     if (discover) return `${identity} ${reasons.join(" ")} Select databases and then review the login and grants.`;
     if (view.can_apply === true) {
       const repair = $("sqln-repair").checked;
-      return `${identity} ${repair ? "Confirm metadata helper repair" : `Confirm setup of ${view.login_name} for ${view.databases?.join(", ") || "the selected databases"}`}, then click Execute credential setup.`;
+      const actions = (view.targets || []).map(target => `${target.server}: ${target.login_exists ? "verify and update grants" : "create login and grant access"}`);
+      const summary = repair ? "Confirm metadata helper repair" :
+        `Confirm setup of ${view.login_name} for ${view.databases?.join(", ") || "the selected databases"}. ${actions.join(". ")}`;
+      return `${identity} ${summary.trim().replace(/\.$/, "")}. Then click Execute credential setup.`;
     }
     return `${identity} ${reasons.join(" ") || "Select at least one writable database and review the login and grants again."}`;
   }
@@ -297,7 +303,9 @@
     $("sqlc-pass").value = "";
     $("sqln-use-connection-credentials").checked = false;
     updateProvisioner();
-    output("Setup credentials cleared.");
+    output(provisioningChanged
+      ? "Setup credentials cleared. Execute credential setup again before saving this change."
+      : "Setup credentials cleared.");
   };
   $("sqln-apply").onclick=()=>work(async()=>{
     if (applying || !preview || preview.revision!==revision || !$("sqln-confirm").checked) throw new Error("Review and confirm the SQL changes first.");
@@ -317,8 +325,9 @@
       const result = await invoke("sql_provision_apply", {plan,provision:temporary(),previewToken:reviewed.token,confirmed:true});
       if (generation !== revision) return;
       if (result.connection) {
-        if (!result.runtime_secret) throw new Error("The controller did not return a backup credential for this wizard. Update the controller before retrying.");
-        prepared = {auth:result.connection.auth, secret:result.runtime_secret};
+        const secret = plan.windows_account ? plan.windows_password : plan.sql_password;
+        prepared = {auth:result.connection.auth, secret};
+        provisioningChanged = false;
         if (prepared.auth.kind === "sql_login") $("sqln-sql-pass").value = prepared.secret;
         $("sqln-enabled").checked = true;
         $("sqln-vdi").checked = false;
@@ -401,8 +410,9 @@
   $("sqln-pending").onclick=()=>work(async()=>output(await invoke("list_sql_pending")));
   window.SqlNative={fields,clear,verify,preparedForm,
     prepared: () => prepared?.auth,
+    provisioningChanged: () => provisioningChanged,
     verified: () => !prepared || (verification?.checks?.length > 0 && !verification.checks.some(check => check.status === "fail")),
-    open(connection){clear();updateProvisioner(true);savedId=connection?.id||null;linkedRelay=connection?.relay_agent||null;const stage=connection?.staging;
+    open(connection){clear();provisioningChanged=false;updateProvisioner(true);savedId=connection?.id||null;linkedRelay=connection?.relay_agent||null;const stage=connection?.staging;
     $("sqln-repair").checked=false;$("sqln-view-server-state").checked=false;updateRuntimeFields();$("sqln-sql-pass").value="";
     const policy=connection?.recovery_policy||{};for(const[id,key]of[["retry-full","retry_full_after_failure"],["cleanup-full","cleanup_after_full"],["cleanup-retained","cleanup_retained"],["cleanup-failed","cleanup_failed"],["cleanup-cancelled","cleanup_cancelled"]])$("sqln-"+id).checked=policy[key]??(id.startsWith("cleanup-")&&id!=="cleanup-full");
     const useStaging=!!connection&&connection.backup_method!=="vdi";$("sqln-enabled").checked=useStaging;$("sqln-vdi").checked=!useStaging;$("sqln-fallback").checked=!!connection?.fallback_to_staging;$("sqln-fallback-panel").classList.toggle("hidden",useStaging);$("sqln-fields").classList.toggle("hidden",!needsStaging());

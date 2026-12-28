@@ -118,6 +118,11 @@ pub(super) async fn browse(store: &JobStore, server_id: &str) -> anyhow::Result<
     }
     let deadline = tokio::time::Instant::now() + Duration::from_secs(75);
     let jobs = store.list();
+    let hosts: std::collections::HashMap<_, _> = connstore::sql_connections()
+        .list()
+        .into_iter()
+        .map(|connection| (connection.id, connection.server))
+        .collect();
     let mut rows = Vec::new();
     let mut errors = Vec::new();
     for namespace in namespaces {
@@ -161,11 +166,18 @@ pub(super) async fn browse(store: &JobStore, server_id: &str) -> anyhow::Result<
             };
             let matched = matching_job(&jobs, &reference, root);
             let db = matched.and_then(|(_, db, _)| db);
+            let source = matched.and_then(|(job, _, _)| match &job.source {
+                JobSource::Sql { connection_id, .. } => {
+                    hosts.get(connection_id).map(String::as_str)
+                }
+                _ => None,
+            });
             rows.push(json!({
                 "snapshot": reference,
                 "job_id": matched.map(|(job, _, _)| job.id.as_str()),
                 "job_name": matched.map(|(job, _, _)| job.name.as_str()),
                 "database": db,
+                "sql_host": source,
                 "log": matched.is_some_and(|(_, _, log)| log),
                 "category": category(&snapshot, db.is_some()),
                 "size": snapshot.size,
@@ -317,4 +329,35 @@ pub(super) async fn restore(
         "Saved {name} ({}) in {destination}",
         human_size(size)
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn snapshot_namespace_never_escapes_the_configured_repository() {
+        assert!(namespace_allowed("team/sql", "team/sql"));
+        assert!(namespace_allowed("team/sql", "team/sql/archive"));
+        assert!(namespace_allowed("", ""));
+        assert!(!namespace_allowed("team/sql", "team/sql2"));
+        assert!(!namespace_allowed("team/sql", ""));
+        assert!(!namespace_allowed("team/sql", "team/sql/../private"));
+    }
+
+    #[test]
+    fn a_snapshot_can_be_classified_without_a_saved_job() {
+        let sql: Snapshot = serde_json::from_value(json!({
+            "backup-id":"an-older-sql-backup","backup-type":"host","backup-time":1,
+            "files":[{"filename":"meta.json.blob"},{"filename":"orders.didx"}]
+        }))
+        .unwrap();
+        assert_eq!(category(&sql, false), "sql");
+        let files: Snapshot = serde_json::from_value(json!({
+            "backup-id":"formerly-configured-host","backup-type":"host","backup-time":1,
+            "files":[{"filename":"files.didx"}]
+        }))
+        .unwrap();
+        assert_eq!(category(&files, false), "files");
+    }
 }

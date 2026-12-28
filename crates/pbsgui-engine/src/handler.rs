@@ -409,8 +409,18 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
             databases,
             log_backups,
         } => {
-            let reply = match sql_password(secret, Some(&connection.id)) {
-                Ok(secret) => Reply::SqlSetupVerification {
+            let reply = if matches!(
+                connection.auth,
+                SqlAuth::SqlLogin { .. } | SqlAuth::WindowsAccount { .. }
+            ) && secret.as_deref().is_none_or(str::is_empty)
+            {
+                Reply::Error {
+                    message:
+                        "Enter the runtime backup login password to verify this draft connection"
+                            .into(),
+                }
+            } else {
+                Reply::SqlSetupVerification {
                     view: crate::sql::provision::verify_setup(
                         &connection,
                         secret.as_deref(),
@@ -418,10 +428,7 @@ pub async fn handle(store: Arc<JobStore>, request: Request, mut responder: Respo
                         log_backups,
                     )
                     .await,
-                },
-                Err(error) => Reply::Error {
-                    message: format!("{error:#}"),
-                },
+                }
             };
             let _ = responder.send(&reply).await;
         }

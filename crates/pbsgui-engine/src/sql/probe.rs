@@ -236,7 +236,7 @@ pub(crate) async fn connect_route(
     let port = port.unwrap_or(1433);
 
     let mut config = Config::new();
-    config.host(&host);
+    config.host(host);
     config.port(port);
     config.authentication(auth_method(auth, password)?);
     // Require encryption and authenticate the SQL host. Install the server's

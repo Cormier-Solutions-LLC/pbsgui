@@ -14,13 +14,14 @@
   }
 
   const group = row => `${row.snapshot.backup_type}/${row.snapshot.backup_id}`;
-  const key = row => mode() === "job" ? row.job_id || "(unassigned)" : group(row);
+  const host = row => row.sql_host || group(row);
+  const key = row => mode() === "job" ? row.job_id || "(unassigned)" : host(row);
 
   function renderFilters() {
     const filter = $("browse-snapshot-filter");
     const previous = filter.value;
     $("browse-snapshot-filter-label").firstChild.textContent = mode() === "job" ? "Job " : "Host / backup group ";
-    const names = new Map((response?.rows || []).map(row => [key(row), mode() === "job" ? row.job_name || "No saved job" : group(row)]));
+    const names = new Map((response?.rows || []).map(row => [key(row), mode() === "job" ? row.job_name || "No saved job" : host(row)]));
     filter.replaceChildren(option("", mode() === "job" ? "All jobs and unassigned" : "All hosts / groups"),
       ...[...names].sort((a,b) => a[1].localeCompare(b[1])).map(([id, name]) => option(id, name)));
     if (names.has(previous)) filter.value = previous;
@@ -62,7 +63,7 @@
       const line = document.createElement("div");
       line.className = "snap-row";
       const title = document.createElement("span");
-      title.textContent = [group(row), row.database, row.snapshot.namespace || "Root",
+      title.textContent = [row.sql_host, group(row), row.database, row.snapshot.namespace || "Root",
         new Date(row.snapshot.backup_time * 1000).toLocaleString(), row.size == null ? null : formatBytes(row.size)].filter(Boolean).join(" · ");
       const actions = document.createElement("span");
       actions.className = "snap-actions";
