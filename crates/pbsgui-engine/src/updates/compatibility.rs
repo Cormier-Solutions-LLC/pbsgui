@@ -13,6 +13,14 @@ pub(super) struct Contract {
 }
 
 impl Contract {
+    pub(super) fn for_tag(releases: &Value, tag: &str) -> Option<Self> {
+        let release = releases
+            .as_array()?
+            .iter()
+            .find(|entry| entry["tag_name"] == tag)?;
+        Self::from_release(release["body"].as_str()?)
+    }
+
     pub(super) fn from_release(body: &str) -> Option<Self> {
         let values = body.lines().find_map(|line| {
             line.trim()

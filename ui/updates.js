@@ -150,9 +150,14 @@
       try{const value=await invoke("get_updates");if(window.pbsgui.user!==user||document.body?.classList.contains("app-locked"))return;if(admin)display(value,fill);else window.SettingsEditors?.update(value);}
       catch(error){if(admin){el("updates-status").textContent=String(error);window.HeaderStatus?.section("settings","updates","error","Update status could not be loaded");}}
     }
-    function cancelReview(){pendingReview=null;el("updates-compatibility").classList.add("hidden");}
+    function cancelReview(){
+      pendingReview=null;el("updates-compatibility").classList.add("hidden");
+      window.HeaderStatus?.mark(el("updates-panel-pane-0-tab"),null);
+    }
     function renderReview(review,args){
       pendingReview={...args,compatibilityReview:review.token};
+      el("updates-panel-pane-0-tab")?.click?.();
+      window.HeaderStatus?.mark(el("updates-panel-pane-0-tab"),"warning","Review release compatibility");
       const area=el("updates-compatibility-impact");area.replaceChildren();
       const message=document.createElement("p");
       message.textContent=review.configuration_verified
@@ -176,7 +181,12 @@
         if(result.compatibility_review){renderReview(result.compatibility_review,args);return;}
         display(result,saving);
         if(saving){cancelReview();window.SettingsEditors?.saved("updates-panel");}
-      }catch(error){el("updates-status").textContent=String(error);window.HeaderStatus?.section("settings","update-action","error","An update operation failed");if(installing)window.UpgradeStatus?.failed(error);}
+      }catch(error){
+        el("updates-status").textContent=String(error);
+        if(saving&&!el("updates-source-release").disabled){el("updates-release-picker-status").textContent=String(error);el("updates-panel-pane-0-tab")?.click?.();}
+        window.HeaderStatus?.section("settings","update-action","error","An update operation failed");
+        if(installing)window.UpgradeStatus?.failed(error);
+      }
       finally{busy=false;buttons();}
     }
     el("updates-compatibility-cancel").onclick=cancelReview;

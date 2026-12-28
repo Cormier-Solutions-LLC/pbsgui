@@ -484,8 +484,10 @@ async fn check_inner(settings: &UpdateSettings, state: &mut State) -> anyhow::Re
     save_state(state)?;
     let releases = recent_releases(&settings.repository).await?;
     let available = match &state.selected_release {
-        Some(tag) => select_source_release(&releases, tag, settings)
-            .filter(|release| state.reviewed_release.as_ref() == Some(release)),
+        Some(tag) => select_source_release(&releases, tag, settings).filter(|release| {
+            state.reviewed_release.as_ref() == Some(release)
+                && state.switch_contract == compatibility::Contract::for_tag(&releases, tag)
+        }),
         None => choose_release(&releases, settings, current()),
     };
     select_available(state, available);
@@ -1008,11 +1010,7 @@ pub async fn configure(
         let releases = recent_releases(&settings.repository).await?;
         let release = select_source_release(&releases, tag, &settings)
             .context("The selected release is unavailable or outside the chosen channel")?;
-        let contract = releases
-            .as_array()
-            .and_then(|releases| releases.iter().find(|entry| entry["tag_name"] == tag))
-            .and_then(|entry| entry["body"].as_str())
-            .and_then(compatibility::Contract::from_release);
+        let contract = compatibility::Contract::for_tag(&releases, tag);
         Some((release, contract))
     } else {
         None
