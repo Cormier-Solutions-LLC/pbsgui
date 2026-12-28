@@ -15,7 +15,13 @@
       "Access, LicensingServer, Common.UI, Install Manager and other Cormier suite integrations; PBSGui is an independent product."
     ],
     "product_boundary": "Preserve PBSGui-owned local/Proxmox authentication, settings and bundled UI. Never enroll PBSGui in suite identity, licensing, host check-ins, shared settings or hosted themes. Owner decision tracked as FM-011.",
-    "fork_only_material": "Keep suite separation policies, tests, registry-cleanup records and related commentary only in the fork. Exclude them from extracted upstream commits, PR titles, descriptions and comments."
+    "fork_only_material": "Keep suite separation policies, tests, registry-cleanup records and related commentary only in the fork. Exclude them from extracted upstream commits, PR titles, descriptions and comments.",
+    "excluded_upstream_commits": [
+      "7398c1f18355d6161e906b10a5dafa42efaac2c0",
+      "6049815ab9792a971fab10fa2cb72287256409dd"
+    ],
+    "excluded_upstream_change_set": "All of fork PR #142, including UI selector/token renames, tests, policy and registry-cleanup notes. Later upstream features must be independently adapted from accepted upstream code.",
+    "release_work": "Stopped by user. Resuming this upstream monitor does not authorize merging fork PR #142 or preparing/publishing a release."
   },
   "control_branch": "codex/upstream-series",
   "status": "awaiting_upstream_review",

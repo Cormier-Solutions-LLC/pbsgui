@@ -208,6 +208,12 @@ PR #13's branch tree, both commit messages and live PR description were checked:
 they contain none of these product references, so its head and description were
 left unchanged. The merged #12 description also contains no such reference.
 
+The owner stopped release work, then explicitly resumed only the 30-minute
+upstream monitor. Fork #142 remains unmerged and release preparation remains
+stopped. The queue excludes both #142 commits and its entire change set, including
+UI selector/token renames, from upstream contributions. Future features must be
+adapted independently from accepted upstream code. The monitor never merges PRs.
+
 ## Keeping this file current
 
 1. Add feedback with a stable ID, source link, scope and initial status.
